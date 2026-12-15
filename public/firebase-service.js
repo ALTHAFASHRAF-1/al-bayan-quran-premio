@@ -39,35 +39,116 @@ export function ensureFirebaseReady() {
   return { app, db };
 }
 
-export function uploadToFreeStorage(folder, file, onProgress) {
+const compressedImageCache = new WeakMap();
+
+async function compressImageFile(file, maxDimension = 1280, quality = 0.8) {
+  if (
+    !file ||
+    !file.type ||
+    !file.type.startsWith('image/') ||
+    file.type === 'image/gif' ||
+    file.type === 'image/svg+xml' ||
+    file.size <= 160 * 1024
+  ) {
+    return file;
+  }
+
+  let bitmap = null;
+  let objectUrl = null;
+  try {
+    let width = 0;
+    let height = 0;
+    let drawSource = null;
+
+    if (typeof createImageBitmap === 'function') {
+      bitmap = await createImageBitmap(file);
+      width = bitmap.width;
+      height = bitmap.height;
+      drawSource = bitmap;
+    } else {
+      objectUrl = URL.createObjectURL(file);
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = objectUrl;
+      });
+      width = img.naturalWidth || img.width;
+      height = img.naturalHeight || img.height;
+      drawSource = img;
+    }
+
+    if (!width || !height) return file;
+
+    const scale = Math.min(1, maxDimension / Math.max(width, height));
+    const targetW = Math.max(1, Math.round(width * scale));
+    const targetH = Math.max(1, Math.round(height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+
+    // White background in case transparent PNG is converted to JPEG
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.drawImage(drawSource, 0, 0, targetW, targetH);
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    if (!blob || blob.size >= file.size) return file;
+
+    const baseName = (file.name || 'upload').replace(/\.[^/.]+$/, '');
+    return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+  } catch {
+    return file;
+  } finally {
+    if (bitmap && typeof bitmap.close === 'function') {
+      bitmap.close();
+    }
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+}
+
+export function precompressImage(file) {
+  if (!file || !file.type || !file.type.startsWith('image/')) {
+    return Promise.resolve(file);
+  }
+  if (!compressedImageCache.has(file)) {
+    compressedImageCache.set(file, compressImageFile(file));
+  }
+  return compressedImageCache.get(file);
+}
+
+export async function uploadToFreeStorage(folder, file, onProgress) {
   if (!isCloudinaryConfigured()) {
-    return Promise.reject(
-      new Error('Free file storage (Cloudinary) is not configured yet. Please add your Cloud Name and Unsigned Upload Preset in public/firebase-config.js.')
-    );
+    throw new Error('Free file storage (Cloudinary) is not configured yet. Please add your Cloud Name and Unsigned Upload Preset in public/firebase-config.js.');
   }
 
   const isVideo = file.type && file.type.startsWith('video/');
   const maxBytes = isVideo ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
   if (file.size > maxBytes) {
-    return Promise.reject(
-      new Error(
-        isVideo
-          ? 'Video must be 100 MB or smaller on the free storage plan. Please compress/trim the video and try again.'
-          : 'Image must be 10 MB or smaller.'
-      )
+    throw new Error(
+      isVideo
+        ? 'Video must be 100 MB or smaller on the free storage plan. Please compress/trim the video and try again.'
+        : 'Image must be 10 MB or smaller.'
     );
   }
 
+  const fileToUpload = isVideo ? file : await precompressImage(file);
   const resourceType = isVideo ? 'video' : 'image';
   const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudinaryConfig.cloudName)}/${resourceType}/upload`;
   const formData = new FormData();
-  formData.append('file', file);
+  formData.append('file', fileToUpload);
   formData.append('upload_preset', cloudinaryConfig.uploadPreset);
   formData.append('folder', `al-bayan/${folder}`);
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', endpoint, true);
+    xhr.timeout = isVideo ? 300000 : 45000;
 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && typeof onProgress === 'function') {
@@ -82,6 +163,7 @@ export function uploadToFreeStorage(folder, file, onProgress) {
         data = JSON.parse(xhr.responseText || '{}');
       } catch {}
       if (xhr.status >= 200 && xhr.status < 300 && data.secure_url) {
+        if (typeof onProgress === 'function') onProgress(100, fileToUpload.size, fileToUpload.size);
         resolve({ url: data.secure_url, storagePath: data.public_id || '' });
       } else {
         reject(new Error(data.error?.message || `Upload failed (${xhr.status}). Check your Cloudinary upload preset.`));
@@ -89,6 +171,7 @@ export function uploadToFreeStorage(folder, file, onProgress) {
     };
 
     xhr.onerror = () => reject(new Error('Network error during file upload.'));
+    xhr.ontimeout = () => reject(new Error('Upload timed out. Please check your internet connection and try again.'));
     xhr.send(formData);
   });
 }
@@ -143,7 +226,7 @@ export async function fetchUserProfile(userId) {
   return { id: snap.id, ...data };
 }
 
-export async function registerParticipant({ p1, p2 }) {
+export async function registerParticipant({ p1, p2, onProgress }) {
   const { db } = ensureFirebaseReady();
   if (!p1?.name || !p1?.place || !p1?.whatsapp || !p1?.dob || !p1?.college) {
     throw new Error('All Participant 1 fields are required.');
@@ -158,16 +241,36 @@ export async function registerParticipant({ p1, p2 }) {
     throw new Error('Participant 2 requires Profile Picture and ID Card.');
   }
 
-  const uploads = [
-    uploadToFreeStorage('profiles', p1.profileFile),
-    uploadToFreeStorage('idcards', p1.idCardFile),
-    uploadToFreeStorage('payments', p1.paymentFile),
-    uploadToFreeStorage('profiles', p2.profileFile),
-    uploadToFreeStorage('idcards', p2.idCardFile),
-    p2.paymentFile ? uploadToFreeStorage('payments', p2.paymentFile) : Promise.resolve(null)
+  const uploadSpecs = [
+    ['profiles', p1.profileFile],
+    ['idcards', p1.idCardFile],
+    ['payments', p1.paymentFile],
+    ['profiles', p2.profileFile],
+    ['idcards', p2.idCardFile],
+    p2.paymentFile ? ['payments', p2.paymentFile] : null
   ];
 
+  const activeCount = uploadSpecs.filter(Boolean).length;
+  const pcts = new Array(uploadSpecs.length).fill(0);
+  const report = (stage) => {
+    if (typeof onProgress !== 'function') return;
+    const sum = pcts.reduce((a, b) => a + b, 0);
+    const percent = activeCount ? Math.min(100, Math.round(sum / activeCount)) : 100;
+    onProgress({ stage, percent });
+  };
+
+  report('uploading');
+  const uploads = uploadSpecs.map((spec, idx) => {
+    if (!spec) return Promise.resolve(null);
+    const [folder, file] = spec;
+    return uploadToFreeStorage(folder, file, (pct) => {
+      pcts[idx] = pct;
+      report('uploading');
+    });
+  });
+
   const [p1Prof, p1Id, p1Pay, p2Prof, p2Id, p2Pay] = await Promise.all(uploads);
+  report('saving');
 
   await addDoc(collection(db, 'users'), {
     name: p1.name,

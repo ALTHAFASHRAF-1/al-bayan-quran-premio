@@ -76,7 +76,7 @@ import * as fb from './firebase-service.js';
       .replace(/'/g, '&#39;');
   }
 
-  function toast(msg, type = 'info') {
+  function toast(msg, type = 'info', durationMs = 3800) {
     const container = $('toast-container');
     const el = document.createElement('div');
     el.className = `toast ${type}`;
@@ -84,7 +84,7 @@ import * as fb from './firebase-service.js';
     container.appendChild(el);
     setTimeout(() => {
       el.remove();
-    }, 3800);
+    }, durationMs);
   }
 
   function saveLocalSession(role, user, activePage = state.activePage) {
@@ -349,7 +349,6 @@ import * as fb from './firebase-service.js';
     viewport.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      viewport.setPointerCapture(e.pointerId);
 
       if (activePointers.size === 2) {
         dragMode = 'pinch';
@@ -392,15 +391,21 @@ import * as fb from './firebase-service.js';
         return;
       }
 
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (dragMode && Math.hypot(dx, dy) >= 6 && !viewport.hasPointerCapture(e.pointerId)) {
+        try {
+          viewport.setPointerCapture(e.pointerId);
+        } catch {}
+      }
+
       if (dragMode === 'pan' && activePointers.size === 1) {
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
         const clamped = clampPan(baseTx + dx, baseTy + dy, lightboxState.scale);
         lightboxState.tx = clamped.tx;
         lightboxState.ty = clamped.ty;
         applyLightboxTransform(true);
       } else if (dragMode === 'slide' && activePointers.size === 1) {
-        lightboxState.dragOffsetX = e.clientX - startX;
+        lightboxState.dragOffsetX = dx;
         applyLightboxTransform(true);
       }
     });
@@ -411,6 +416,11 @@ import * as fb from './firebase-service.js';
       const dy = e.clientY - startY;
       activePointers.delete(e.pointerId);
       viewport.classList.remove('is-panning');
+      if (viewport.hasPointerCapture(e.pointerId)) {
+        try {
+          viewport.releasePointerCapture(e.pointerId);
+        } catch {}
+      }
 
       if (dragMode === 'slide' && activePointers.size === 0) {
         if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 0.7) {
@@ -552,17 +562,21 @@ import * as fb from './firebase-service.js';
         dragStartX = e.clientX;
         dragStartScroll = track.scrollLeft;
         suppressNextClick = false;
-        track.classList.add('is-dragging');
-        track.setPointerCapture(e.pointerId);
       });
 
       track.addEventListener('pointermove', (e) => {
         if (!mouseDragging) return;
         const dx = e.clientX - dragStartX;
-        if (Math.abs(dx) >= 8) {
+        if (!suppressNextClick && Math.abs(dx) >= 8) {
           suppressNextClick = true;
+          track.classList.add('is-dragging');
+          try {
+            track.setPointerCapture(e.pointerId);
+          } catch {}
         }
-        track.scrollLeft = dragStartScroll - dx;
+        if (suppressNextClick) {
+          track.scrollLeft = dragStartScroll - dx;
+        }
       });
 
       function finishMouseDrag(e) {
@@ -570,8 +584,11 @@ import * as fb from './firebase-service.js';
         mouseDragging = false;
         track.classList.remove('is-dragging');
         if (track.hasPointerCapture(e.pointerId)) {
-          track.releasePointerCapture(e.pointerId);
+          try {
+            track.releasePointerCapture(e.pointerId);
+          } catch {}
         }
+        if (!suppressNextClick) return;
         const width = track.clientWidth || 1;
         const dx = e.clientX - dragStartX;
         let target = Math.round(track.scrollLeft / width);
@@ -592,8 +609,7 @@ import * as fb from './firebase-service.js';
           return;
         }
         const slide = e.target.closest('[data-poster-index]');
-        if (!slide) return;
-        const idx = Number(slide.getAttribute('data-poster-index')) || 0;
+        const idx = slide ? (Number(slide.getAttribute('data-poster-index')) || 0) : currentIdx;
         window.openPosterLightbox(idx);
       });
     });
@@ -744,6 +760,7 @@ import * as fb from './firebase-service.js';
       img.src = url;
       img.classList.remove('hidden');
       $(labelId).textContent = file.name;
+      fb.precompressImage(file);
     });
   }
 
@@ -754,15 +771,17 @@ import * as fb from './firebase-service.js';
   bindImagePreview('reg-p2-idcard', 'reg-p2-idcard-preview', 'reg-p2-idcard-label');
   bindImagePreview('reg-p2-payment', 'reg-p2-payment-preview', 'reg-p2-payment-label');
 
-  $('reg-qr-zoom-btn').addEventListener('click', () => {
-    window.openImageLightbox('/assets/qrcode.jpg', 'Payment QR Code');
+  document.querySelectorAll('[data-qr-zoom]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      window.openImageLightbox('/assets/qrcode.jpg', 'Payment QR Code (₹100)');
+    });
   });
 
   $('register-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('reg-submit-btn');
     btn.disabled = true;
-    btn.textContent = 'Uploading & Submitting...';
+    btn.textContent = 'Preparing images...';
     try {
       const message = await fb.registerParticipant({
         p1: {
@@ -784,14 +803,20 @@ import * as fb from './firebase-service.js';
           profileFile: $('reg-p2-profile').files?.[0],
           idCardFile: $('reg-p2-idcard').files?.[0],
           paymentFile: $('reg-p2-payment').files?.[0] || null
+        },
+        onProgress: ({ stage, percent }) => {
+          if (stage === 'saving') {
+            btn.textContent = 'Saving registration...';
+          } else {
+            btn.textContent = `Uploading (${percent}%)...`;
+          }
         }
       });
       resetRegisterForm();
-      toast(message, 'success');
-      alert(message);
       showLoginScreen();
+      toast(message, 'success', 7500);
     } catch (err) {
-      toast(err.message, 'error');
+      toast(err.message, 'error', 5500);
     } finally {
       btn.disabled = false;
       btn.textContent = 'Submit Team Registration';
