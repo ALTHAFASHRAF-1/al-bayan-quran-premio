@@ -176,11 +176,428 @@ import * as fb from './firebase-service.js';
     }
   });
 
-  window.openImageLightbox = function (src, title) {
-    $('image-modal-title').textContent = title || 'Image Preview';
-    $('image-modal-src').src = src;
-    openModal('image-modal');
+  // ==================== POSTER SLIDER & ZOOMABLE IMAGE LIGHTBOX ====================
+  const OFFICIAL_POSTERS = [
+    { src: '/assets/poster.jpg', title: 'Official Program Poster (1 / 5)' },
+    { src: '/assets/poster1.jpg', title: 'Official Program Poster (2 / 5)' },
+    { src: '/assets/poster2.jpg', title: 'Official Program Poster (3 / 5)' },
+    { src: '/assets/poster3.jpg', title: 'Official Program Poster (4 / 5)' },
+    { src: '/assets/poster4.jpg', title: 'Official Program Poster (5 / 5)' }
+  ];
+
+  const lightboxState = {
+    items: [],
+    index: 0,
+    scale: 1,
+    tx: 0,
+    ty: 0,
+    dragOffsetX: 0
   };
+
+  function clampPan(tx, ty, scale) {
+    if (scale <= 1) return { tx: 0, ty: 0 };
+    const stage = $('image-modal-stage');
+    const maxX = Math.max(80, (stage.clientWidth * (scale - 1)) / 2 + 40);
+    const maxY = Math.max(80, (stage.clientHeight * (scale - 1)) / 2 + 40);
+    return {
+      tx: Math.max(-maxX, Math.min(maxX, tx)),
+      ty: Math.max(-maxY, Math.min(maxY, ty))
+    };
+  }
+
+  function applyLightboxTransform(skipTransition = false) {
+    const img = $('image-modal-src');
+    const viewport = $('image-modal-viewport');
+    img.classList.toggle('no-transition', skipTransition);
+    const x = lightboxState.tx + lightboxState.dragOffsetX;
+    const y = lightboxState.ty;
+    img.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${lightboxState.scale})`;
+    $('image-zoom-level').textContent = `${Math.round(lightboxState.scale * 100)}%`;
+    viewport.classList.toggle('is-zoomed', lightboxState.scale > 1);
+  }
+
+  function resetLightboxZoom() {
+    lightboxState.scale = 1;
+    lightboxState.tx = 0;
+    lightboxState.ty = 0;
+    lightboxState.dragOffsetX = 0;
+    applyLightboxTransform(false);
+  }
+
+  function setLightboxZoom(nextScale) {
+    const clamped = Math.max(1, Math.min(4, Math.round(nextScale * 100) / 100));
+    lightboxState.scale = clamped;
+    if (clamped <= 1) {
+      lightboxState.tx = 0;
+      lightboxState.ty = 0;
+    } else {
+      const clampedPan = clampPan(lightboxState.tx, lightboxState.ty, clamped);
+      lightboxState.tx = clampedPan.tx;
+      lightboxState.ty = clampedPan.ty;
+    }
+    lightboxState.dragOffsetX = 0;
+    applyLightboxTransform(false);
+  }
+
+  function renderLightboxCurrentItem() {
+    const item = lightboxState.items[lightboxState.index];
+    if (!item) return;
+    $('image-modal-title').textContent = item.title || 'Image Preview';
+    $('image-modal-src').src = item.src;
+
+    const multi = lightboxState.items.length > 1;
+    const counter = $('image-modal-counter');
+    const prevBtn = $('image-prev-btn');
+    const nextBtn = $('image-next-btn');
+    const dotsWrap = $('image-modal-dots');
+
+    counter.classList.toggle('hidden', !multi);
+    prevBtn.classList.toggle('hidden', !multi);
+    nextBtn.classList.toggle('hidden', !multi);
+    dotsWrap.classList.toggle('hidden', !multi);
+
+    if (multi) {
+      counter.textContent = `${lightboxState.index + 1} / ${lightboxState.items.length}`;
+      dotsWrap.innerHTML = lightboxState.items.map((_, i) => `
+        <button
+          type="button"
+          class="poster-dot ${i === lightboxState.index ? 'active' : ''}"
+          data-lightbox-dot="${i}"
+          aria-label="View poster ${i + 1}"
+        ></button>
+      `).join('');
+    } else {
+      dotsWrap.innerHTML = '';
+    }
+
+    resetLightboxZoom();
+  }
+
+  function stepLightboxSlide(delta) {
+    const len = lightboxState.items.length;
+    if (len <= 1) return;
+    lightboxState.index = (lightboxState.index + delta + len) % len;
+    renderLightboxCurrentItem();
+  }
+
+  function openLightboxGallery(items, startIndex = 0) {
+    lightboxState.items = items;
+    lightboxState.index = Math.max(0, Math.min(items.length - 1, startIndex));
+    renderLightboxCurrentItem();
+    openModal('image-modal');
+  }
+
+  window.openImageLightbox = function (src, title) {
+    openLightboxGallery([{ src, title: title || 'Image Preview' }], 0);
+  };
+
+  window.openPosterLightbox = function (startIndex = 0) {
+    openLightboxGallery(OFFICIAL_POSTERS, startIndex);
+  };
+
+  (function initLightboxControls() {
+    const zoomInBtn = $('image-zoom-in');
+    const zoomOutBtn = $('image-zoom-out');
+    const zoomResetBtn = $('image-zoom-reset');
+    const prevBtn = $('image-prev-btn');
+    const nextBtn = $('image-next-btn');
+    const stage = $('image-modal-stage');
+    const viewport = $('image-modal-viewport');
+    const dotsWrap = $('image-modal-dots');
+
+    zoomInBtn.addEventListener('click', () => setLightboxZoom(lightboxState.scale + 0.5));
+    zoomOutBtn.addEventListener('click', () => setLightboxZoom(lightboxState.scale - 0.5));
+    zoomResetBtn.addEventListener('click', resetLightboxZoom);
+    prevBtn.addEventListener('click', () => stepLightboxSlide(-1));
+    nextBtn.addEventListener('click', () => stepLightboxSlide(1));
+
+    dotsWrap.addEventListener('click', (e) => {
+      const dot = e.target.closest('[data-lightbox-dot]');
+      if (!dot) return;
+      lightboxState.index = Number(dot.getAttribute('data-lightbox-dot')) || 0;
+      renderLightboxCurrentItem();
+    });
+
+    stage.addEventListener('wheel', (e) => {
+      if ($('image-modal').classList.contains('hidden')) return;
+      e.preventDefault();
+      const step = e.deltaY < 0 ? 0.25 : -0.25;
+      setLightboxZoom(lightboxState.scale + step);
+    }, { passive: false });
+
+    viewport.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      setLightboxZoom(lightboxState.scale > 1 ? 1 : 2.2);
+    });
+
+    const activePointers = new Map();
+    let dragMode = null; // 'pan' | 'slide' | null
+    let startX = 0;
+    let startY = 0;
+    let baseTx = 0;
+    let baseTy = 0;
+    let pinchStartDist = 0;
+    let pinchStartScale = 1;
+    let lastTapAt = 0;
+
+    function getPinchDistance() {
+      const pts = Array.from(activePointers.values());
+      if (pts.length < 2) return 0;
+      return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    }
+
+    viewport.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      viewport.setPointerCapture(e.pointerId);
+
+      if (activePointers.size === 2) {
+        dragMode = 'pinch';
+        pinchStartDist = getPinchDistance();
+        pinchStartScale = lightboxState.scale;
+        return;
+      }
+
+      if (activePointers.size === 1) {
+        startX = e.clientX;
+        startY = e.clientY;
+        baseTx = lightboxState.tx;
+        baseTy = lightboxState.ty;
+        if (lightboxState.scale > 1) {
+          dragMode = 'pan';
+          viewport.classList.add('is-panning');
+        } else if (lightboxState.items.length > 1) {
+          dragMode = 'slide';
+        } else {
+          dragMode = null;
+        }
+      }
+    });
+
+    viewport.addEventListener('pointermove', (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (dragMode === 'pinch' && activePointers.size >= 2) {
+        const dist = getPinchDistance();
+        if (pinchStartDist > 0) {
+          const next = Math.max(1, Math.min(4, pinchStartScale * (dist / pinchStartDist)));
+          lightboxState.scale = Math.round(next * 100) / 100;
+          if (lightboxState.scale <= 1) {
+            lightboxState.tx = 0;
+            lightboxState.ty = 0;
+          }
+          applyLightboxTransform(true);
+        }
+        return;
+      }
+
+      if (dragMode === 'pan' && activePointers.size === 1) {
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        const clamped = clampPan(baseTx + dx, baseTy + dy, lightboxState.scale);
+        lightboxState.tx = clamped.tx;
+        lightboxState.ty = clamped.ty;
+        applyLightboxTransform(true);
+      } else if (dragMode === 'slide' && activePointers.size === 1) {
+        lightboxState.dragOffsetX = e.clientX - startX;
+        applyLightboxTransform(true);
+      }
+    });
+
+    function endPointer(e) {
+      if (!activePointers.has(e.pointerId)) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      activePointers.delete(e.pointerId);
+      viewport.classList.remove('is-panning');
+
+      if (dragMode === 'slide' && activePointers.size === 0) {
+        if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 0.7) {
+          stepLightboxSlide(dx < 0 ? 1 : -1);
+        } else {
+          lightboxState.dragOffsetX = 0;
+          applyLightboxTransform(false);
+        }
+      } else if (dragMode === 'pan' && activePointers.size === 0) {
+        applyLightboxTransform(false);
+      }
+
+      // Double-tap zoom support for touch
+      if (e.pointerType === 'touch' && Math.hypot(dx, dy) < 8 && activePointers.size === 0) {
+        const now = Date.now();
+        if (now - lastTapAt < 280) {
+          setLightboxZoom(lightboxState.scale > 1 ? 1 : 2.2);
+          lastTapAt = 0;
+        } else {
+          lastTapAt = now;
+        }
+      }
+
+      if (activePointers.size < 2 && dragMode === 'pinch') {
+        dragMode = null;
+      }
+    }
+
+    viewport.addEventListener('pointerup', endPointer);
+    viewport.addEventListener('pointercancel', endPointer);
+
+    document.addEventListener('keydown', (e) => {
+      if (quizSessionActive || $('image-modal').classList.contains('hidden')) return;
+      if (e.key === 'Escape') {
+        closeModal('image-modal');
+      } else if (e.key === 'ArrowLeft') {
+        stepLightboxSlide(-1);
+      } else if (e.key === 'ArrowRight') {
+        stepLightboxSlide(1);
+      } else if (e.key === '+' || e.key === '=') {
+        setLightboxZoom(lightboxState.scale + 0.5);
+      } else if (e.key === '-') {
+        setLightboxZoom(lightboxState.scale - 0.5);
+      } else if (e.key === '0') {
+        resetLightboxZoom();
+      }
+    });
+  })();
+
+  function renderPosterSliderHtml() {
+    const slidesHtml = OFFICIAL_POSTERS.map((poster, i) => `
+      <div class="poster-slide" data-poster-index="${i}">
+        <img
+          src="${escapeHtml(poster.src)}"
+          alt="Al-Bayan Qur'an Premio Poster ${i + 1}"
+          class="poster-img"
+          draggable="false"
+        />
+      </div>
+    `).join('');
+
+    const dotsHtml = OFFICIAL_POSTERS.map((_, i) => `
+      <button
+        type="button"
+        class="poster-dot ${i === 0 ? 'active' : ''}"
+        data-poster-dot="${i}"
+        aria-label="Show poster ${i + 1}"
+      ></button>
+    `).join('');
+
+    return `
+      <div class="poster-slider" data-poster-slider>
+        <div class="poster-slider-viewport">
+          <div class="poster-slider-track">${slidesHtml}</div>
+          <button type="button" class="poster-nav-btn prev" aria-label="Previous poster">&#10094;</button>
+          <button type="button" class="poster-nav-btn next" aria-label="Next poster">&#10095;</button>
+          <span class="poster-counter" data-poster-counter>1 / ${OFFICIAL_POSTERS.length}</span>
+          <span class="poster-zoom-hint">Click poster to zoom</span>
+        </div>
+        <div class="poster-dots" role="tablist" aria-label="Official posters">${dotsHtml}</div>
+      </div>
+    `;
+  }
+
+  function initPosterSliders(root) {
+    root.querySelectorAll('[data-poster-slider]').forEach((slider) => {
+      const track = slider.querySelector('.poster-slider-track');
+      const prevBtn = slider.querySelector('.poster-nav-btn.prev');
+      const nextBtn = slider.querySelector('.poster-nav-btn.next');
+      const counter = slider.querySelector('[data-poster-counter]');
+      const dots = Array.from(slider.querySelectorAll('[data-poster-dot]'));
+      const total = OFFICIAL_POSTERS.length;
+      let currentIdx = 0;
+
+      function syncIndicators(idx) {
+        currentIdx = Math.max(0, Math.min(total - 1, idx));
+        counter.textContent = `${currentIdx + 1} / ${total}`;
+        dots.forEach((dot, i) => dot.classList.toggle('active', i === currentIdx));
+      }
+
+      function goToSlide(idx, instant = false) {
+        const targetIdx = (idx + total) % total;
+        const width = track.clientWidth || 1;
+        track.scrollTo({
+          left: targetIdx * width,
+          behavior: instant ? 'auto' : 'smooth'
+        });
+        syncIndicators(targetIdx);
+      }
+
+      prevBtn.addEventListener('click', () => goToSlide(currentIdx - 1));
+      nextBtn.addEventListener('click', () => goToSlide(currentIdx + 1));
+      dots.forEach((dot) => {
+        dot.addEventListener('click', () => {
+          const idx = Number(dot.getAttribute('data-poster-dot')) || 0;
+          goToSlide(idx);
+        });
+      });
+
+      let scrollTimer = null;
+      track.addEventListener('scroll', () => {
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => {
+          const width = track.clientWidth || 1;
+          const idx = Math.round(track.scrollLeft / width);
+          syncIndicators(idx);
+        }, 40);
+      }, { passive: true });
+
+      // Mouse drag-by-hand support (touch uses native smooth horizontal scroll-snap)
+      let mouseDragging = false;
+      let dragStartX = 0;
+      let dragStartScroll = 0;
+      let suppressNextClick = false;
+
+      track.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        mouseDragging = true;
+        dragStartX = e.clientX;
+        dragStartScroll = track.scrollLeft;
+        suppressNextClick = false;
+        track.classList.add('is-dragging');
+        track.setPointerCapture(e.pointerId);
+      });
+
+      track.addEventListener('pointermove', (e) => {
+        if (!mouseDragging) return;
+        const dx = e.clientX - dragStartX;
+        if (Math.abs(dx) >= 8) {
+          suppressNextClick = true;
+        }
+        track.scrollLeft = dragStartScroll - dx;
+      });
+
+      function finishMouseDrag(e) {
+        if (!mouseDragging) return;
+        mouseDragging = false;
+        track.classList.remove('is-dragging');
+        if (track.hasPointerCapture(e.pointerId)) {
+          track.releasePointerCapture(e.pointerId);
+        }
+        const width = track.clientWidth || 1;
+        const dx = e.clientX - dragStartX;
+        let target = Math.round(track.scrollLeft / width);
+        if (Math.abs(dx) > 40 && Math.abs(dx) < width * 0.5) {
+          target = dx < 0 ? currentIdx + 1 : currentIdx - 1;
+        }
+        target = Math.max(0, Math.min(total - 1, target));
+        track.scrollTo({ left: target * width, behavior: 'smooth' });
+        syncIndicators(target);
+      }
+
+      track.addEventListener('pointerup', finishMouseDrag);
+      track.addEventListener('pointercancel', finishMouseDrag);
+
+      track.addEventListener('click', (e) => {
+        if (suppressNextClick) {
+          suppressNextClick = false;
+          return;
+        }
+        const slide = e.target.closest('[data-poster-index]');
+        if (!slide) return;
+        const idx = Number(slide.getAttribute('data-poster-index')) || 0;
+        window.openPosterLightbox(idx);
+      });
+    });
+  }
 
   // ==================== INITIALIZATION ====================
   async function init() {
@@ -336,6 +753,10 @@ import * as fb from './firebase-service.js';
   bindImagePreview('reg-p2-profile', 'reg-p2-profile-preview', 'reg-p2-profile-label');
   bindImagePreview('reg-p2-idcard', 'reg-p2-idcard-preview', 'reg-p2-idcard-label');
   bindImagePreview('reg-p2-payment', 'reg-p2-payment-preview', 'reg-p2-payment-label');
+
+  $('reg-qr-zoom-btn').addEventListener('click', () => {
+    window.openImageLightbox('/assets/qrcode.jpg', 'Payment QR Code');
+  });
 
   $('register-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -539,8 +960,8 @@ import * as fb from './firebase-service.js';
               </div>
             </div>
             <div class="card">
-              <h2 class="card-title" style="margin-bottom:14px;">Official Program Poster</h2>
-              <img src="/assets/poster.jpg" alt="Al-Bayan Qur'an Premio Poster" class="poster-img" />
+              <h2 class="card-title" style="margin-bottom:14px;">Official Program Posters</h2>
+              ${renderPosterSliderHtml()}
             </div>
           </div>
         `;
@@ -585,12 +1006,14 @@ import * as fb from './firebase-service.js';
               </div>
             </div>
             <div class="card">
-              <h2 class="card-title" style="margin-bottom:14px;">Program Guidelines</h2>
-              <img src="/assets/poster.jpg" alt="Al-Bayan Qur'an Premio Poster" class="poster-img" />
+              <h2 class="card-title" style="margin-bottom:14px;">Program Guidelines &amp; Posters</h2>
+              ${renderPosterSliderHtml()}
             </div>
           </div>
         `;
       }
+
+      initPosterSliders(main);
 
       main.querySelectorAll('[data-jump]').forEach(btn => {
         btn.addEventListener('click', () => navigateTo(btn.getAttribute('data-jump')));

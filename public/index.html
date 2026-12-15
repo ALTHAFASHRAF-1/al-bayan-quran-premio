@@ -125,6 +125,15 @@
             </div>
             <div class="form-group full-span">
               <label for="reg-p1-payment">Payment Screenshot Upload *</label>
+              <div class="payment-qr-card">
+                <div class="payment-qr-header">
+                  <span class="badge badge-indigo">Scan &amp; Pay</span>
+                  <span class="payment-qr-note">Scan this QR code to pay, then upload your payment screenshot below. Click QR to zoom.</span>
+                </div>
+                <button type="button" id="reg-qr-zoom-btn" class="payment-qr-btn" title="Click to zoom QR code" aria-label="View payment QR code">
+                  <img src="/assets/qrcode.jpg" alt="Al-Bayan Qur'an Premio Payment QR Code" class="payment-qr-img" draggable="false" />
+                </button>
+              </div>
               <label class="file-drop" for="reg-p1-payment">
                 <input type="file" id="reg-p1-payment" accept="image/*" required hidden />
                 <img id="reg-p1-payment-preview" class="upload-preview rect-preview hidden" alt="P1 Payment" />
@@ -349,17 +358,38 @@
     </div>
   </div>
 
-  <!-- Image Lightbox Modal -->
-  <div id="image-modal" class="modal hidden" role="dialog" aria-modal="true">
+  <!-- Image Lightbox Modal (supports zoom, pan, hand slide, and top-right close) -->
+  <div id="image-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="image-modal-title">
     <div class="modal-backdrop" data-close-modal="image-modal"></div>
-    <div class="modal-dialog modal-lg image-modal-dialog">
-      <div class="modal-header">
-        <h2 id="image-modal-title">Preview</h2>
-        <button type="button" class="icon-btn" data-close-modal="image-modal">&times;</button>
+    <div class="modal-dialog image-modal-dialog">
+      <div class="image-modal-topbar">
+        <div class="image-modal-meta">
+          <h2 id="image-modal-title">Preview</h2>
+          <span id="image-modal-counter" class="image-modal-counter hidden">1 / 5</span>
+        </div>
+        <div class="image-zoom-controls">
+          <button type="button" id="image-zoom-out" class="image-ctrl-btn" title="Zoom out" aria-label="Zoom out">&minus;</button>
+          <span id="image-zoom-level" class="image-zoom-level">100%</span>
+          <button type="button" id="image-zoom-in" class="image-ctrl-btn" title="Zoom in" aria-label="Zoom in">+</button>
+          <button type="button" id="image-zoom-reset" class="image-ctrl-btn image-ctrl-reset" title="Reset zoom">Reset</button>
+        </div>
       </div>
-      <div class="modal-body image-modal-body">
-        <img id="image-modal-src" src="" alt="Preview" draggable="false" />
+      <div id="image-modal-stage" class="modal-body image-modal-body">
+        <button
+          type="button"
+          id="image-modal-close-btn"
+          class="lightbox-close-btn"
+          data-close-modal="image-modal"
+          title="Close preview"
+          aria-label="Close image preview"
+        >&times;</button>
+        <button type="button" id="image-prev-btn" class="lightbox-nav-btn prev hidden" aria-label="Previous image">&#10094;</button>
+        <div id="image-modal-viewport" class="image-modal-viewport">
+          <img id="image-modal-src" src="" alt="Preview" draggable="false" />
+        </div>
+        <button type="button" id="image-next-btn" class="lightbox-nav-btn next hidden" aria-label="Next image">&#10095;</button>
       </div>
+      <div id="image-modal-dots" class="image-modal-dots hidden"></div>
     </div>
   </div>
 
