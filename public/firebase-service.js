@@ -13,13 +13,11 @@ import {
   where
 } from 'https://www.gstatic.com/firebasejs/11.3.1/firebase-firestore.js';
 import {
-  getStorage,
-  ref,
-  uploadBytesResumable,
-  getDownloadURL,
-  deleteObject
-} from 'https://www.gstatic.com/firebasejs/11.3.1/firebase-storage.js';
-import { firebaseConfig, isFirebaseConfigured } from './firebase-config.js';
+  firebaseConfig,
+  cloudinaryConfig,
+  isFirebaseConfigured,
+  isCloudinaryConfigured
+} from './firebase-config.js';
 
 const DEFAULT_INSTRUCTIONS =
   '1. Read every question carefully before answering.\n' +
@@ -29,7 +27,6 @@ const DEFAULT_INSTRUCTIONS =
 
 let app = null;
 let db = null;
-let storage = null;
 
 export function ensureFirebaseReady() {
   if (!isFirebaseConfigured()) {
@@ -38,55 +35,62 @@ export function ensureFirebaseReady() {
   if (!app) {
     app = initializeApp(firebaseConfig);
     db = getFirestore(app);
-    storage = getStorage(app);
   }
-  return { app, db, storage };
+  return { app, db };
 }
 
-function sanitizeFileName(name) {
-  return String(name || 'file').replace(/[^a-zA-Z0-9._-]/g, '_');
-}
+export function uploadToFreeStorage(folder, file, onProgress) {
+  if (!isCloudinaryConfigured()) {
+    return Promise.reject(
+      new Error('Free file storage (Cloudinary) is not configured yet. Please add your Cloud Name and Unsigned Upload Preset in public/firebase-config.js.')
+    );
+  }
 
-export function uploadToFirebaseStorage(folder, file, onProgress) {
-  const { storage } = ensureFirebaseReady();
-  const storagePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${sanitizeFileName(file.name)}`;
-  const storageRef = ref(storage, storagePath);
-  const task = uploadBytesResumable(storageRef, file, {
-    contentType: file.type || undefined
-  });
+  const isVideo = file.type && file.type.startsWith('video/');
+  const maxBytes = isVideo ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    return Promise.reject(
+      new Error(
+        isVideo
+          ? 'Video must be 100 MB or smaller on the free storage plan. Please compress/trim the video and try again.'
+          : 'Image must be 10 MB or smaller.'
+      )
+    );
+  }
+
+  const resourceType = isVideo ? 'video' : 'image';
+  const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudinaryConfig.cloudName)}/${resourceType}/upload`;
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('upload_preset', cloudinaryConfig.uploadPreset);
+  formData.append('folder', `al-bayan/${folder}`);
 
   return new Promise((resolve, reject) => {
-    task.on(
-      'state_changed',
-      (snapshot) => {
-        if (typeof onProgress === 'function' && snapshot.totalBytes > 0) {
-          const pct = Math.min(100, Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
-          onProgress(pct, snapshot.bytesTransferred, snapshot.totalBytes);
-        }
-      },
-      (err) => reject(err),
-      async () => {
-        try {
-          const url = await getDownloadURL(task.snapshot.ref);
-          resolve({ url, storagePath });
-        } catch (err) {
-          reject(err);
-        }
-      }
-    );
-  });
-}
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', endpoint, true);
 
-export async function deleteFromFirebaseStorage(storagePath) {
-  if (!storagePath) return;
-  try {
-    const { storage } = ensureFirebaseReady();
-    await deleteObject(ref(storage, storagePath));
-  } catch (err) {
-    if (err?.code !== 'storage/object-not-found') {
-      console.warn('Storage delete warning:', err);
-    }
-  }
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && typeof onProgress === 'function') {
+        const pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
+        onProgress(pct, e.loaded, e.total);
+      }
+    };
+
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText || '{}');
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300 && data.secure_url) {
+        resolve({ url: data.secure_url, storagePath: data.public_id || '' });
+      } else {
+        reject(new Error(data.error?.message || `Upload failed (${xhr.status}). Check your Cloudinary upload preset.`));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error('Network error during file upload.'));
+    xhr.send(formData);
+  });
 }
 
 // ==================== AUTH & REGISTRATION ====================
@@ -149,8 +153,8 @@ export async function registerParticipant({ name, place, whatsapp, profileFile, 
   }
 
   const [profileUp, paymentUp] = await Promise.all([
-    uploadToFirebaseStorage('profiles', profileFile),
-    uploadToFirebaseStorage('payments', paymentFile)
+    uploadToFreeStorage('profiles', profileFile),
+    uploadToFreeStorage('payments', paymentFile)
   ]);
 
   await addDoc(collection(db, 'users'), {
@@ -207,12 +211,12 @@ export async function createUserByAdmin({ name, place, whatsapp, registerId, pas
   let paymentScreenshotPath = '';
 
   if (profileFile) {
-    const up = await uploadToFirebaseStorage('profiles', profileFile);
+    const up = await uploadToFreeStorage('profiles', profileFile);
     profilePic = up.url;
     profilePicPath = up.storagePath;
   }
   if (paymentFile) {
-    const up = await uploadToFirebaseStorage('payments', paymentFile);
+    const up = await uploadToFreeStorage('payments', paymentFile);
     paymentScreenshot = up.url;
     paymentScreenshotPath = up.storagePath;
   }
@@ -256,15 +260,13 @@ export async function updateUserByAdmin(userId, fields) {
   const updates = { name, place, whatsapp, registerId, password };
 
   if (fields.profileFile) {
-    const up = await uploadToFirebaseStorage('profiles', fields.profileFile);
-    await deleteFromFirebaseStorage(existing.profilePicPath);
+    const up = await uploadToFreeStorage('profiles', fields.profileFile);
     updates.profilePic = up.url;
     updates.profilePicPath = up.storagePath;
   }
 
   if (fields.paymentFile) {
-    const up = await uploadToFirebaseStorage('payments', fields.paymentFile);
-    await deleteFromFirebaseStorage(existing.paymentScreenshotPath);
+    const up = await uploadToFreeStorage('payments', fields.paymentFile);
     updates.paymentScreenshot = up.url;
     updates.paymentScreenshotPath = up.storagePath;
   }
@@ -278,12 +280,6 @@ export async function deleteUserByAdmin(userId) {
   const userRef = doc(db, 'users', userId);
   const snap = await getDoc(userRef);
   if (snap.exists()) {
-    const data = snap.data();
-    await Promise.all([
-      deleteFromFirebaseStorage(data.profilePicPath),
-      deleteFromFirebaseStorage(data.paymentScreenshotPath),
-      deleteFromFirebaseStorage(data.video?.storagePath)
-    ]);
     await deleteDoc(userRef);
   }
   await deleteDoc(doc(db, 'quiz_submissions', userId));
@@ -338,16 +334,14 @@ export async function uploadUserVideo(userId, file, onProgress) {
   const user = await fetchUserProfile(userId);
   if (!user) throw new Error('User account not found.');
 
-  const up = await uploadToFirebaseStorage(`videos/${userId}`, file, onProgress);
+  const up = await uploadToFreeStorage(`videos/${userId}`, file, onProgress);
 
   // Re-check deadline after upload completes
   const latestDeadline = await getVideoDeadline();
   if (latestDeadline && Date.now() > new Date(latestDeadline).getTime()) {
-    await deleteFromFirebaseStorage(up.storagePath);
     throw new Error('Video upload deadline has passed.');
   }
 
-  const oldPath = user.video?.storagePath;
   const videoData = {
     originalName: file.name,
     url: up.url,
@@ -357,9 +351,6 @@ export async function uploadUserVideo(userId, file, onProgress) {
   };
 
   await updateDoc(doc(db, 'users', userId), { video: videoData });
-  if (oldPath) {
-    await deleteFromFirebaseStorage(oldPath);
-  }
   return videoData;
 }
 

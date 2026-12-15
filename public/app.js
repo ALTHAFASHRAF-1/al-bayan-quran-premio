@@ -1,4 +1,4 @@
-import { isFirebaseConfigured } from './firebase-config.js';
+import { isFirebaseConfigured, isCloudinaryConfigured } from './firebase-config.js';
 import * as fb from './firebase-service.js';
 
 (() => {
@@ -172,6 +172,12 @@ import * as fb from './firebase-service.js';
       $('firebase-setup-banner').classList.remove('hidden');
       showLoginScreen();
       return;
+    }
+
+    if (!isCloudinaryConfigured()) {
+      $('firebase-setup-banner').innerHTML =
+        '<strong>Free File Storage Setup Required:</strong> Create a free Cloudinary account (no card needed) and paste your <code>cloudName</code> &amp; unsigned <code>uploadPreset</code> in <code>public/firebase-config.js</code> (see <code>FIREBASE_VERCEL_SETUP.md</code>) so profile pics, payment screenshots, and videos can upload.';
+      $('firebase-setup-banner').classList.remove('hidden');
     }
 
     try {

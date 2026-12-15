@@ -1,43 +1,31 @@
-# Al-Bayan Qur'an Premio — Firebase & Vercel Setup Guide
+# Al-Bayan Qur'an Premio — Free Backend & Hosting Setup
 
-This project uses **Firebase Firestore** (database), **Firebase Storage** (profile pics, payment screenshots, and participant videos), and **Vercel** (global web hosting) so every participant and admin can use the site from any phone or computer.
-
----
-
-## Step 1: Create & Configure Firebase Project
-
-1. Go to [Firebase Console](https://console.firebase.google.com/) and click **Add project** (e.g., `al-bayan-quran-premio`).
-2. **Enable Firestore Database**:
-   - In the left sidebar, open **Build -> Firestore Database -> Create database**.
-   - Start in **Test mode** (or paste the contents of `firestore.rules` into the **Rules** tab and click **Publish**).
-3. **Enable Firebase Storage**:
-   - In the left sidebar, open **Build -> Storage -> Get started**.
-   - Paste the contents of `storage.rules` into **Storage -> Rules** and click **Publish**.
-4. **Register a Web App & Copy Config**:
-   - Click the **Gear Icon -> Project settings -> General -> Your apps -> `</>` (Web)**.
-   - Copy the `firebaseConfig` object and paste it into `public/firebase-config.js`.
+This project runs **100% Free with NO credit card required**:
+- **Database & Rules:** Firebase Cloud Firestore (Spark Free Plan — already created & live at `albayan-quran-premio-2026`).
+- **File Storage (Images & Videos):** Cloudinary Free Plan (**25 GB / 25 monthly credits**, up to **100 MB per video** and **10 MB per image**, **no credit card required**).
+- **Web Hosting:** Vercel Hobby Free Plan (connected to GitHub `ALTHAFASHRAF-1/al-bayan-quran-premio`).
 
 ---
 
-## Step 2: Deploy to Vercel
+## Step 1: Set Up Free Cloudinary Storage (2 Minutes, No Card)
 
-### Option A: Using Vercel CLI (Fastest)
-1. Install Vercel CLI (once):
-   ```powershell
-   npm install -g vercel
+1. Go to https://cloudinary.com/users/register_free and sign up for free (using Google, GitHub, or email — **no credit card required**).
+2. On your Cloudinary **Dashboard**, copy your **Cloud name** (for example: `dxyz123abc`).
+3. Click the **Settings (gear icon)** at the bottom-left -> **Upload** -> scroll to **Upload presets** -> click **Add upload preset**.
+4. Set **Signing Mode** to **`Unsigned`**, copy the **Upload preset name** (e.g. `albayan_unsigned`), and click **Save**.
+5. Open `public/firebase-config.js` and replace:
+   ```js
+   export const cloudinaryConfig = {
+     cloudName: "YOUR_CLOUDINARY_CLOUD_NAME",
+     uploadPreset: "YOUR_UNSIGNED_UPLOAD_PRESET"
+   };
    ```
-2. Inside this project folder (`al-bayan`), run:
-   ```powershell
-   vercel --prod
-   ```
-   `vercel.json` is already configured with `"outputDirectory": "public"`, so it deploys cleanly as a fast global site.
-
-### Option B: Using GitHub + Vercel Dashboard
-1. Push this folder to a GitHub repository.
-2. Go to [Vercel](https://vercel.com/new), import the repository, and click **Deploy** (leave Build Command empty; Output Directory is `public` from `vercel.json`).
+   *(Or reply to the assistant with your `cloudName` and `uploadPreset`, and I will update `public/firebase-config.js` and push to GitHub automatically!)*
 
 ---
 
-## Step 3: Verify Multi-Device Access
-- Open your live `https://<your-site>.vercel.app` URL on a phone and submit a registration.
-- Log in as Admin (`albayan` / `2026premio`) from your computer to see the registration, approve & assign a Register ID + Password, and manage videos and quizzes in real time.
+## Step 2: Deploy on Vercel
+
+1. Go to https://vercel.com/new and sign in with GitHub.
+2. Import **`ALTHAFASHRAF-1/al-bayan-quran-premio`**.
+3. Click **Deploy** (`vercel.json` automatically sets Output Directory to `public`).
