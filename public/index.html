@@ -13,12 +13,12 @@
   <!-- Toast Notifications -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- Setup Warning Banner (shown only if firebase-config.js still has placeholders) -->
+  <!-- Setup Warning Banner (shown only if config still has placeholders) -->
   <div id="firebase-setup-banner" class="setup-banner hidden">
-    <strong>Firebase Setup Required:</strong> Add your Firebase Web App credentials in <code>public/firebase-config.js</code> (see <code>FIREBASE_VERCEL_SETUP.md</code>) so registrations, videos, and quiz data sync across all devices.
+    <strong>Setup Required:</strong> Add your configuration keys in <code>public/firebase-config.js</code>.
   </div>
 
-  <!-- ==================== LOGIN & REGISTRATION VIEW ==================== -->
+  <!-- ==================== LOGIN VIEW ==================== -->
   <div id="login-view" class="login-screen hidden">
     <div class="login-card">
       <!-- Left Side: Responsive banner.jpg -->
@@ -50,58 +50,151 @@
         </form>
 
         <div class="register-cta-wrap">
-          <span class="muted-text">New participant?</span>
+          <span class="muted-text">New team?</span>
           <button type="button" id="open-register-btn" class="btn btn-outline btn-sm">Register</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Registration Modal -->
-  <div id="register-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="register-modal-title">
-    <div class="modal-backdrop" data-close-modal="register-modal"></div>
-    <div class="modal-dialog modal-md">
-      <div class="modal-header">
-        <div>
-          <h2 id="register-modal-title">Participant Registration</h2>
-          <p class="modal-sub">Admin will verify your payment and send your Register ID &amp; Password via WhatsApp.</p>
-        </div>
-        <button type="button" class="icon-btn" data-close-modal="register-modal" aria-label="Close">&times;</button>
+  <!-- ==================== DEDICATED REGISTRATION PAGE (NO POPUP) ==================== -->
+  <div id="register-view" class="register-page hidden">
+    <div class="register-page-container">
+      <div class="register-page-topbar">
+        <button type="button" id="back-to-login-btn" class="btn btn-ghost btn-sm">&larr; Back to Login</button>
+        <span class="brand-pill" style="margin-bottom:0;">Team Registration (2 Participants)</span>
       </div>
-      <form id="register-form" class="modal-body" enctype="multipart/form-data">
-        <div class="form-grid">
-          <div class="form-group">
-            <label for="reg-name">Full Name *</label>
-            <input type="text" id="reg-name" name="name" placeholder="Enter participant name" required />
-          </div>
-          <div class="form-group">
-            <label for="reg-place">Place *</label>
-            <input type="text" id="reg-place" name="place" placeholder="City / Institution / District" required />
-          </div>
-          <div class="form-group full-span">
-            <label for="reg-whatsapp">WhatsApp Number *</label>
-            <input type="tel" id="reg-whatsapp" name="whatsapp" placeholder="e.g. +91 9876543210" required />
-          </div>
-          <div class="form-group">
-            <label for="reg-profile-pic">Profile Picture *</label>
-            <label class="file-drop" for="reg-profile-pic">
-              <input type="file" id="reg-profile-pic" name="profilePic" accept="image/*" required hidden />
-              <img id="reg-profile-preview" class="upload-preview circle-preview hidden" alt="Profile Preview" />
-              <span class="file-drop-text" id="reg-profile-label">Choose Profile Photo</span>
-            </label>
-          </div>
-          <div class="form-group">
-            <label for="reg-payment-pic">Payment Screenshot *</label>
-            <label class="file-drop" for="reg-payment-pic">
-              <input type="file" id="reg-payment-pic" name="paymentScreenshot" accept="image/*" required hidden />
-              <img id="reg-payment-preview" class="upload-preview rect-preview hidden" alt="Payment Preview" />
-              <span class="file-drop-text" id="reg-payment-label">Upload Payment Screenshot</span>
-            </label>
-          </div>
+
+      <div class="register-hero-card">
+        <img src="/assets/banner.jpg" alt="Al-Bayan Qur'an Premio" class="register-banner-thumb" draggable="false" />
+        <div>
+          <h1>Al-Bayan Qur'an Premio — Team Registration</h1>
+          <p class="subtitle" style="margin-bottom:0;">
+            Register both Participant 1 and Participant 2 (Teammate). After payment verification, Admin will send your team's Register ID, Password, and WhatsApp Group link via WhatsApp.
+          </p>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-ghost" data-close-modal="register-modal">Cancel</button>
-          <button type="submit" id="reg-submit-btn" class="btn btn-primary">Submit Registration</button>
+      </div>
+
+      <form id="register-form" class="register-form-sections" enctype="multipart/form-data">
+        <!-- Participant 1 -->
+        <section class="card register-section-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Participant 1 (Team Lead)</h2>
+              <p class="modal-sub">All fields including Payment Screenshot are required for Participant 1.</p>
+            </div>
+            <span class="badge badge-indigo">Member 1</span>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="reg-p1-name">Participant 1 Name *</label>
+              <input type="text" id="reg-p1-name" placeholder="Full name" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-p1-place">Place *</label>
+              <input type="text" id="reg-p1-place" placeholder="City / District" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-p1-whatsapp">WhatsApp Number *</label>
+              <input type="tel" id="reg-p1-whatsapp" placeholder="e.g. +91 9876543210" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-p1-dob">Date of Birth *</label>
+              <input type="date" id="reg-p1-dob" required />
+            </div>
+            <div class="form-group full-span">
+              <label for="reg-p1-college">College / Institution *</label>
+              <input type="text" id="reg-p1-college" placeholder="College or Institution name" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-p1-profile">Profile Pic Upload *</label>
+              <label class="file-drop" for="reg-p1-profile">
+                <input type="file" id="reg-p1-profile" accept="image/*" required hidden />
+                <img id="reg-p1-profile-preview" class="upload-preview circle-preview hidden" alt="P1 Profile" />
+                <span class="file-drop-text" id="reg-p1-profile-label">Upload Profile Photo</span>
+              </label>
+            </div>
+            <div class="form-group">
+              <label for="reg-p1-idcard">ID Card Upload *</label>
+              <label class="file-drop" for="reg-p1-idcard">
+                <input type="file" id="reg-p1-idcard" accept="image/*" required hidden />
+                <img id="reg-p1-idcard-preview" class="upload-preview rect-preview hidden" alt="P1 ID Card" />
+                <span class="file-drop-text" id="reg-p1-idcard-label">Upload College ID Card</span>
+              </label>
+            </div>
+            <div class="form-group full-span">
+              <label for="reg-p1-payment">Payment Screenshot Upload *</label>
+              <label class="file-drop" for="reg-p1-payment">
+                <input type="file" id="reg-p1-payment" accept="image/*" required hidden />
+                <img id="reg-p1-payment-preview" class="upload-preview rect-preview hidden" alt="P1 Payment" />
+                <span class="file-drop-text" id="reg-p1-payment-label">Upload Team Payment Screenshot</span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- Participant 2 -->
+        <section class="card register-section-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Participant 2 (Teammate)</h2>
+              <p class="modal-sub">Enter teammate details. Payment screenshot is optional for Participant 2.</p>
+            </div>
+            <span class="badge badge-amber">Member 2</span>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="reg-p2-name">Participant 2 Name *</label>
+              <input type="text" id="reg-p2-name" placeholder="Teammate full name" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-p2-place">Place *</label>
+              <input type="text" id="reg-p2-place" placeholder="City / District" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-p2-whatsapp">WhatsApp Number *</label>
+              <input type="tel" id="reg-p2-whatsapp" placeholder="e.g. +91 9876543210" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-p2-dob">Date of Birth *</label>
+              <input type="date" id="reg-p2-dob" required />
+            </div>
+            <div class="form-group full-span">
+              <label for="reg-p2-college">College / Institution *</label>
+              <input type="text" id="reg-p2-college" placeholder="College or Institution name" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-p2-profile">Profile Pic Upload *</label>
+              <label class="file-drop" for="reg-p2-profile">
+                <input type="file" id="reg-p2-profile" accept="image/*" required hidden />
+                <img id="reg-p2-profile-preview" class="upload-preview circle-preview hidden" alt="P2 Profile" />
+                <span class="file-drop-text" id="reg-p2-profile-label">Upload Profile Photo</span>
+              </label>
+            </div>
+            <div class="form-group">
+              <label for="reg-p2-idcard">ID Card Upload *</label>
+              <label class="file-drop" for="reg-p2-idcard">
+                <input type="file" id="reg-p2-idcard" accept="image/*" required hidden />
+                <img id="reg-p2-idcard-preview" class="upload-preview rect-preview hidden" alt="P2 ID Card" />
+                <span class="file-drop-text" id="reg-p2-idcard-label">Upload College ID Card</span>
+              </label>
+            </div>
+            <div class="form-group full-span">
+              <label for="reg-p2-payment">Payment Screenshot (Optional)</label>
+              <label class="file-drop" for="reg-p2-payment">
+                <input type="file" id="reg-p2-payment" accept="image/*" hidden />
+                <img id="reg-p2-payment-preview" class="upload-preview rect-preview hidden" alt="P2 Payment" />
+                <span class="file-drop-text" id="reg-p2-payment-label">Upload Payment Screenshot (Optional)</span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <div class="register-submit-bar">
+          <button type="button" id="reg-cancel-btn" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="reg-submit-btn" class="btn btn-primary">Submit Team Registration</button>
         </div>
       </form>
     </div>
@@ -109,7 +202,7 @@
 
   <!-- ==================== AUTHENTICATED APP VIEW ==================== -->
   <div id="app-view" class="app-shell hidden">
-    <!-- Top Bar: Left Profile, Right Three-Line Menu Button -->
+    <!-- Top Bar: Solid Sticky Navbar with Left Profile, Right Three-Line Menu Button -->
     <header class="topbar">
       <div class="topbar-left" id="topbar-profile">
         <!-- Populated dynamically for Admin or User -->
@@ -156,13 +249,27 @@
   <!-- Add / Edit User Modal -->
   <div id="user-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop" data-close-modal="user-modal"></div>
-    <div class="modal-dialog modal-md">
+    <div class="modal-dialog modal-lg">
       <div class="modal-header">
         <h2 id="user-modal-title">Add User</h2>
         <button type="button" class="icon-btn" data-close-modal="user-modal">&times;</button>
       </div>
       <form id="user-modal-form" class="modal-body" enctype="multipart/form-data">
         <input type="hidden" id="um-id" />
+
+        <h3 class="modal-section-heading">Team Credentials</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="um-regid">Register ID</label>
+            <input type="text" id="um-regid" placeholder="Assign Register ID (e.g. ALB001)" />
+          </div>
+          <div class="form-group">
+            <label for="um-password">Password</label>
+            <input type="text" id="um-password" placeholder="Assign Password" />
+          </div>
+        </div>
+
+        <h3 class="modal-section-heading">Participant 1 (Lead)</h3>
         <div class="form-grid">
           <div class="form-group">
             <label for="um-name">Name *</label>
@@ -172,27 +279,68 @@
             <label for="um-place">Place *</label>
             <input type="text" id="um-place" required />
           </div>
-          <div class="form-group full-span">
+          <div class="form-group">
             <label for="um-whatsapp">WhatsApp Number *</label>
             <input type="tel" id="um-whatsapp" required />
           </div>
           <div class="form-group">
-            <label for="um-regid">Register ID</label>
-            <input type="text" id="um-regid" placeholder="Assign Register ID (e.g. ALB001)" />
+            <label for="um-dob">Date of Birth</label>
+            <input type="date" id="um-dob" />
           </div>
-          <div class="form-group">
-            <label for="um-password">Password</label>
-            <input type="text" id="um-password" placeholder="Assign Password" />
+          <div class="form-group full-span">
+            <label for="um-college">College / Institution</label>
+            <input type="text" id="um-college" />
           </div>
           <div class="form-group">
             <label for="um-profile-pic">Profile Picture</label>
             <input type="file" id="um-profile-pic" accept="image/*" />
           </div>
           <div class="form-group">
+            <label for="um-idcard-pic">ID Card</label>
+            <input type="file" id="um-idcard-pic" accept="image/*" />
+          </div>
+          <div class="form-group full-span">
             <label for="um-payment-pic">Payment Screenshot</label>
             <input type="file" id="um-payment-pic" accept="image/*" />
           </div>
         </div>
+
+        <h3 class="modal-section-heading">Participant 2 (Teammate)</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="um-p2-name">Teammate Name</label>
+            <input type="text" id="um-p2-name" />
+          </div>
+          <div class="form-group">
+            <label for="um-p2-place">Place</label>
+            <input type="text" id="um-p2-place" />
+          </div>
+          <div class="form-group">
+            <label for="um-p2-whatsapp">WhatsApp Number</label>
+            <input type="tel" id="um-p2-whatsapp" />
+          </div>
+          <div class="form-group">
+            <label for="um-p2-dob">Date of Birth</label>
+            <input type="date" id="um-p2-dob" />
+          </div>
+          <div class="form-group full-span">
+            <label for="um-p2-college">College / Institution</label>
+            <input type="text" id="um-p2-college" />
+          </div>
+          <div class="form-group">
+            <label for="um-p2-profile-pic">Profile Picture</label>
+            <input type="file" id="um-p2-profile-pic" accept="image/*" />
+          </div>
+          <div class="form-group">
+            <label for="um-p2-idcard-pic">ID Card</label>
+            <input type="file" id="um-p2-idcard-pic" accept="image/*" />
+          </div>
+          <div class="form-group full-span">
+            <label for="um-p2-payment-pic">Payment Screenshot (Optional)</label>
+            <input type="file" id="um-p2-payment-pic" accept="image/*" />
+          </div>
+        </div>
+
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" data-close-modal="user-modal">Cancel</button>
           <button type="submit" class="btn btn-primary">Save User</button>

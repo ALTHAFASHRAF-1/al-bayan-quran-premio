@@ -143,35 +143,64 @@ export async function fetchUserProfile(userId) {
   return { id: snap.id, ...data };
 }
 
-export async function registerParticipant({ name, place, whatsapp, profileFile, paymentFile }) {
+export async function registerParticipant({ p1, p2 }) {
   const { db } = ensureFirebaseReady();
-  if (!name || !place || !whatsapp) {
-    throw new Error('Name, Place, and WhatsApp Number are required.');
+  if (!p1?.name || !p1?.place || !p1?.whatsapp || !p1?.dob || !p1?.college) {
+    throw new Error('All Participant 1 fields are required.');
   }
-  if (!profileFile || !paymentFile) {
-    throw new Error('Both Profile Picture and Payment Screenshot are required.');
+  if (!p1.profileFile || !p1.idCardFile || !p1.paymentFile) {
+    throw new Error('Participant 1 requires Profile Picture, ID Card, and Payment Screenshot.');
+  }
+  if (!p2?.name || !p2?.place || !p2?.whatsapp || !p2?.dob || !p2?.college) {
+    throw new Error('All Participant 2 (Teammate) fields are required.');
+  }
+  if (!p2.profileFile || !p2.idCardFile) {
+    throw new Error('Participant 2 requires Profile Picture and ID Card.');
   }
 
-  const [profileUp, paymentUp] = await Promise.all([
-    uploadToFreeStorage('profiles', profileFile),
-    uploadToFreeStorage('payments', paymentFile)
-  ]);
+  const uploads = [
+    uploadToFreeStorage('profiles', p1.profileFile),
+    uploadToFreeStorage('idcards', p1.idCardFile),
+    uploadToFreeStorage('payments', p1.paymentFile),
+    uploadToFreeStorage('profiles', p2.profileFile),
+    uploadToFreeStorage('idcards', p2.idCardFile),
+    p2.paymentFile ? uploadToFreeStorage('payments', p2.paymentFile) : Promise.resolve(null)
+  ];
+
+  const [p1Prof, p1Id, p1Pay, p2Prof, p2Id, p2Pay] = await Promise.all(uploads);
 
   await addDoc(collection(db, 'users'), {
-    name,
-    place,
-    whatsapp,
-    profilePic: profileUp.url,
-    profilePicPath: profileUp.storagePath,
-    paymentScreenshot: paymentUp.url,
-    paymentScreenshotPath: paymentUp.storagePath,
+    name: p1.name,
+    place: p1.place,
+    whatsapp: p1.whatsapp,
+    dob: p1.dob,
+    college: p1.college,
+    profilePic: p1Prof.url,
+    profilePicPath: p1Prof.storagePath,
+    idCard: p1Id.url,
+    idCardPath: p1Id.storagePath,
+    paymentScreenshot: p1Pay.url,
+    paymentScreenshotPath: p1Pay.storagePath,
+    teammate: {
+      name: p2.name,
+      place: p2.place,
+      whatsapp: p2.whatsapp,
+      dob: p2.dob,
+      college: p2.college,
+      profilePic: p2Prof.url,
+      profilePicPath: p2Prof.storagePath,
+      idCard: p2Id.url,
+      idCardPath: p2Id.storagePath,
+      paymentScreenshot: p2Pay ? p2Pay.url : '',
+      paymentScreenshotPath: p2Pay ? p2Pay.storagePath : ''
+    },
     registerId: '',
     password: '',
     createdAt: new Date().toISOString(),
     video: null
   });
 
-  return 'Registration submitted successfully! Admin will verify your payment and send your Register ID and Password to your WhatsApp number.';
+  return 'Team registration submitted successfully! Admin will verify your payment and send your Register ID, Password, and WhatsApp Group link via WhatsApp.';
 }
 
 // ==================== USERS (ADMIN) ====================
@@ -198,44 +227,67 @@ async function assertUniqueRegisterId(registerId, excludeUserId = null) {
   }
 }
 
-export async function createUserByAdmin({ name, place, whatsapp, registerId, password, profileFile, paymentFile }) {
+export async function createUserByAdmin({
+  name,
+  place,
+  whatsapp,
+  dob = '',
+  college = '',
+  registerId,
+  password,
+  profileFile,
+  idCardFile,
+  paymentFile,
+  teammate = {}
+}) {
   const { db } = ensureFirebaseReady();
   if (!name || !place || !whatsapp) {
-    throw new Error('Name, Place, and WhatsApp Number are required.');
+    throw new Error('Participant 1 Name, Place, and WhatsApp Number are required.');
   }
   await assertUniqueRegisterId(registerId);
 
-  let profilePic = '';
-  let profilePicPath = '';
-  let paymentScreenshot = '';
-  let paymentScreenshotPath = '';
+  const [p1Prof, p1Id, p1Pay, p2Prof, p2Id, p2Pay] = await Promise.all([
+    profileFile ? uploadToFreeStorage('profiles', profileFile) : Promise.resolve(null),
+    idCardFile ? uploadToFreeStorage('idcards', idCardFile) : Promise.resolve(null),
+    paymentFile ? uploadToFreeStorage('payments', paymentFile) : Promise.resolve(null),
+    teammate.profileFile ? uploadToFreeStorage('profiles', teammate.profileFile) : Promise.resolve(null),
+    teammate.idCardFile ? uploadToFreeStorage('idcards', teammate.idCardFile) : Promise.resolve(null),
+    teammate.paymentFile ? uploadToFreeStorage('payments', teammate.paymentFile) : Promise.resolve(null)
+  ]);
 
-  if (profileFile) {
-    const up = await uploadToFreeStorage('profiles', profileFile);
-    profilePic = up.url;
-    profilePicPath = up.storagePath;
-  }
-  if (paymentFile) {
-    const up = await uploadToFreeStorage('payments', paymentFile);
-    paymentScreenshot = up.url;
-    paymentScreenshotPath = up.storagePath;
-  }
-
-  const docRef = await addDoc(collection(db, 'users'), {
+  const docData = {
     name,
     place,
     whatsapp,
-    profilePic,
-    profilePicPath,
-    paymentScreenshot,
-    paymentScreenshotPath,
+    dob,
+    college,
+    profilePic: p1Prof ? p1Prof.url : '',
+    profilePicPath: p1Prof ? p1Prof.storagePath : '',
+    idCard: p1Id ? p1Id.url : '',
+    idCardPath: p1Id ? p1Id.storagePath : '',
+    paymentScreenshot: p1Pay ? p1Pay.url : '',
+    paymentScreenshotPath: p1Pay ? p1Pay.storagePath : '',
+    teammate: {
+      name: teammate.name || '',
+      place: teammate.place || '',
+      whatsapp: teammate.whatsapp || '',
+      dob: teammate.dob || '',
+      college: teammate.college || '',
+      profilePic: p2Prof ? p2Prof.url : '',
+      profilePicPath: p2Prof ? p2Prof.storagePath : '',
+      idCard: p2Id ? p2Id.url : '',
+      idCardPath: p2Id ? p2Id.storagePath : '',
+      paymentScreenshot: p2Pay ? p2Pay.url : '',
+      paymentScreenshotPath: p2Pay ? p2Pay.storagePath : ''
+    },
     registerId: registerId || '',
     password: password || '',
     createdAt: new Date().toISOString(),
     video: null
-  });
+  };
 
-  return { id: docRef.id };
+  const docRef = await addDoc(collection(db, 'users'), docData);
+  return { id: docRef.id, ...docData };
 }
 
 export async function updateUserByAdmin(userId, fields) {
@@ -248,6 +300,8 @@ export async function updateUserByAdmin(userId, fields) {
   const name = fields.name !== undefined ? fields.name : existing.name;
   const place = fields.place !== undefined ? fields.place : existing.place;
   const whatsapp = fields.whatsapp !== undefined ? fields.whatsapp : existing.whatsapp;
+  const dob = fields.dob !== undefined ? fields.dob : (existing.dob || '');
+  const college = fields.college !== undefined ? fields.college : (existing.college || '');
   const registerId = fields.registerId !== undefined ? fields.registerId : existing.registerId;
   const password = fields.password !== undefined ? fields.password : existing.password;
 
@@ -257,18 +311,37 @@ export async function updateUserByAdmin(userId, fields) {
 
   await assertUniqueRegisterId(registerId, userId);
 
-  const updates = { name, place, whatsapp, registerId, password };
+  const updates = { name, place, whatsapp, dob, college, registerId, password };
 
-  if (fields.profileFile) {
-    const up = await uploadToFreeStorage('profiles', fields.profileFile);
-    updates.profilePic = up.url;
-    updates.profilePicPath = up.storagePath;
-  }
+  const [p1Prof, p1Id, p1Pay, p2Prof, p2Id, p2Pay] = await Promise.all([
+    fields.profileFile ? uploadToFreeStorage('profiles', fields.profileFile) : Promise.resolve(null),
+    fields.idCardFile ? uploadToFreeStorage('idcards', fields.idCardFile) : Promise.resolve(null),
+    fields.paymentFile ? uploadToFreeStorage('payments', fields.paymentFile) : Promise.resolve(null),
+    fields.teammate?.profileFile ? uploadToFreeStorage('profiles', fields.teammate.profileFile) : Promise.resolve(null),
+    fields.teammate?.idCardFile ? uploadToFreeStorage('idcards', fields.teammate.idCardFile) : Promise.resolve(null),
+    fields.teammate?.paymentFile ? uploadToFreeStorage('payments', fields.teammate.paymentFile) : Promise.resolve(null)
+  ]);
 
-  if (fields.paymentFile) {
-    const up = await uploadToFreeStorage('payments', fields.paymentFile);
-    updates.paymentScreenshot = up.url;
-    updates.paymentScreenshotPath = up.storagePath;
+  if (p1Prof) { updates.profilePic = p1Prof.url; updates.profilePicPath = p1Prof.storagePath; }
+  if (p1Id) { updates.idCard = p1Id.url; updates.idCardPath = p1Id.storagePath; }
+  if (p1Pay) { updates.paymentScreenshot = p1Pay.url; updates.paymentScreenshotPath = p1Pay.storagePath; }
+
+  if (fields.teammate !== undefined) {
+    const prevT = existing.teammate || {};
+    const nextT = {
+      name: fields.teammate.name !== undefined ? fields.teammate.name : (prevT.name || ''),
+      place: fields.teammate.place !== undefined ? fields.teammate.place : (prevT.place || ''),
+      whatsapp: fields.teammate.whatsapp !== undefined ? fields.teammate.whatsapp : (prevT.whatsapp || ''),
+      dob: fields.teammate.dob !== undefined ? fields.teammate.dob : (prevT.dob || ''),
+      college: fields.teammate.college !== undefined ? fields.teammate.college : (prevT.college || ''),
+      profilePic: p2Prof ? p2Prof.url : (prevT.profilePic || ''),
+      profilePicPath: p2Prof ? p2Prof.storagePath : (prevT.profilePicPath || ''),
+      idCard: p2Id ? p2Id.url : (prevT.idCard || ''),
+      idCardPath: p2Id ? p2Id.storagePath : (prevT.idCardPath || ''),
+      paymentScreenshot: p2Pay ? p2Pay.url : (prevT.paymentScreenshot || ''),
+      paymentScreenshotPath: p2Pay ? p2Pay.storagePath : (prevT.paymentScreenshotPath || '')
+    };
+    updates.teammate = nextT;
   }
 
   await updateDoc(userRef, updates);
@@ -286,6 +359,19 @@ export async function deleteUserByAdmin(userId) {
 }
 
 // ==================== VIDEOS ====================
+
+export async function getWhatsappGroupLink() {
+  const { db } = ensureFirebaseReady();
+  const snap = await getDoc(doc(db, 'settings', 'general'));
+  return snap.exists() ? (snap.data().whatsappGroupLink || '') : '';
+}
+
+export async function saveWhatsappGroupLink(whatsappGroupLink) {
+  const { db } = ensureFirebaseReady();
+  const clean = String(whatsappGroupLink || '').trim();
+  await setDoc(doc(db, 'settings', 'general'), { whatsappGroupLink: clean }, { merge: true });
+  return clean;
+}
 
 export async function getVideoDeadline() {
   const { db } = ensureFirebaseReady();
@@ -410,7 +496,7 @@ export async function saveQuizQuestion(questionId, payload) {
   }
 
   if (questionId) {
-    await updateDoc(doc(db, 'quiz_questions', questionId), {
+    const updated = {
       type,
       text,
       options,
@@ -418,9 +504,11 @@ export async function saveQuizQuestion(questionId, payload) {
       points,
       timeLimit,
       required
-    });
+    };
+    await updateDoc(doc(db, 'quiz_questions', questionId), updated);
+    return { id: questionId, ...updated };
   } else {
-    await addDoc(collection(db, 'quiz_questions'), {
+    const newDoc = {
       type,
       text,
       options,
@@ -429,7 +517,9 @@ export async function saveQuizQuestion(questionId, payload) {
       timeLimit,
       required,
       order: Date.now()
-    });
+    };
+    const docRef = await addDoc(collection(db, 'quiz_questions'), newDoc);
+    return { id: docRef.id, ...newDoc };
   }
 }
 
@@ -740,5 +830,45 @@ export async function getOverviewStats(role, userId) {
     quizPublished: Boolean(sub?.published),
     quizScore: sub?.published ? sub.totalScore : null,
     maxQuizScore: sub?.published ? sub.maxScore : maxQuizScore
+  };
+}
+
+// ==================== NEXT-ROUND RESULTS (ADMIN & USER) ====================
+
+export async function getAdminResultsData() {
+  const { db } = ensureFirebaseReady();
+  const [users, resSnap] = await Promise.all([getAllUsers(), getDoc(doc(db, 'settings', 'results'))]);
+  const resData = resSnap.exists() ? resSnap.data() : {};
+  return {
+    users,
+    published: Boolean(resData.published),
+    updatedAt: resData.updatedAt || '',
+    statuses: resData.statuses || {}
+  };
+}
+
+export async function saveAndPublishResults(statuses, publish = true) {
+  const { db } = ensureFirebaseReady();
+  const payload = {
+    statuses: statuses || {},
+    published: Boolean(publish),
+    updatedAt: new Date().toISOString()
+  };
+  await setDoc(doc(db, 'settings', 'results'), payload, { merge: true });
+  return payload;
+}
+
+export async function getUserResultStatus(userId) {
+  const { db } = ensureFirebaseReady();
+  const [user, resSnap] = await Promise.all([fetchUserProfile(userId), getDoc(doc(db, 'settings', 'results'))]);
+  if (!user) throw new Error('User profile not found.');
+  const resData = resSnap.exists() ? resSnap.data() : {};
+  const published = Boolean(resData.published);
+  const status = resData.statuses?.[userId] || '';
+  return {
+    user,
+    published,
+    updatedAt: resData.updatedAt || '',
+    status
   };
 }

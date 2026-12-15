@@ -4,7 +4,7 @@ import * as fb from './firebase-service.js';
 (() => {
   'use strict';
 
-  const SESSION_STORAGE_KEY = 'al_bayan_firebase_session_v1';
+  const SESSION_STORAGE_KEY = 'al_bayan_firebase_session_v2';
 
   // ==================== GLOBAL ANTI-SHORTCUT & ANTI-RIGHT-CLICK ====================
   document.addEventListener('contextmenu', (e) => {
@@ -51,6 +51,7 @@ import * as fb from './firebase-service.js';
     user: null,
     activePage: 'home',
     adminUsers: [],
+    whatsappGroupLink: '',
     adminQuizData: null,
     editingQuestionId: null,
     quizQuestions: [],
@@ -86,12 +87,13 @@ import * as fb from './firebase-service.js';
     }, 3800);
   }
 
-  function saveLocalSession(role, user) {
+  function saveLocalSession(role, user, activePage = state.activePage) {
     localStorage.setItem(
       SESSION_STORAGE_KEY,
       JSON.stringify({
         role,
-        userId: user?.id || null
+        userId: user?.id || null,
+        activePage: activePage || 'home'
       })
     );
   }
@@ -107,6 +109,20 @@ import * as fb from './firebase-service.js';
 
   function clearLocalSession() {
     localStorage.removeItem(SESSION_STORAGE_KEY);
+  }
+
+  function getAllowedPages(role) {
+    return role === 'admin'
+      ? ['home', 'users', 'video', 'quiz', 'result']
+      : ['home', 'video', 'quiz', 'result'];
+  }
+
+  function getInitialPageForRole(role, savedPage) {
+    const allowed = getAllowedPages(role);
+    const hashPage = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+    if (allowed.includes(hashPage)) return hashPage;
+    if (allowed.includes(savedPage)) return savedPage;
+    return 'home';
   }
 
   function toLocalInputValue(isoStr) {
@@ -176,7 +192,7 @@ import * as fb from './firebase-service.js';
 
     if (!isCloudinaryConfigured()) {
       $('firebase-setup-banner').innerHTML =
-        '<strong>Free File Storage Setup Required:</strong> Create a free Cloudinary account (no card needed) and paste your <code>cloudName</code> &amp; unsigned <code>uploadPreset</code> in <code>public/firebase-config.js</code> (see <code>FIREBASE_VERCEL_SETUP.md</code>) so profile pics, payment screenshots, and videos can upload.';
+        '<strong>Free File Storage Setup Required:</strong> Create a free Cloudinary account (no card needed) and paste your <code>cloudName</code> &amp; unsigned <code>uploadPreset</code> in <code>public/firebase-config.js</code>.';
       $('firebase-setup-banner').classList.remove('hidden');
     }
 
@@ -187,7 +203,8 @@ import * as fb from './firebase-service.js';
         state.authenticated = true;
         state.role = 'admin';
         state.user = { name: 'admin', registerId: 'albayan' };
-        showAppShell();
+        const initialPage = getInitialPageForRole('admin', saved.activePage);
+        showAppShell(initialPage);
         return;
       }
 
@@ -197,13 +214,18 @@ import * as fb from './firebase-service.js';
           state.authenticated = true;
           state.role = 'user';
           state.user = user;
-          showAppShell();
+          const initialPage = getInitialPageForRole('user', saved.activePage);
+          showAppShell(initialPage);
           return;
         }
         clearLocalSession();
       }
 
-      showLoginScreen();
+      if (window.location.hash === '#register') {
+        showRegisterPage();
+      } else {
+        showLoginScreen();
+      }
     } catch (err) {
       toast(err.message, 'error');
       showLoginScreen();
@@ -215,18 +237,30 @@ import * as fb from './firebase-service.js';
     state.role = null;
     state.user = null;
     $('app-view').classList.add('hidden');
+    $('register-view').classList.add('hidden');
     $('login-view').classList.remove('hidden');
+    if (window.location.hash) {
+      history.replaceState(null, '', window.location.pathname);
+    }
   }
 
-  function showAppShell() {
+  function showRegisterPage() {
     $('login-view').classList.add('hidden');
+    $('app-view').classList.add('hidden');
+    $('register-view').classList.remove('hidden');
+    window.location.hash = 'register';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function showAppShell(initialPage = 'home') {
+    $('login-view').classList.add('hidden');
+    $('register-view').classList.add('hidden');
     $('app-view').classList.remove('hidden');
     renderTopbarProfile();
-    renderNavMenu();
-    navigateTo('home');
+    navigateTo(initialPage);
   }
 
-  // ==================== LOGIN & REGISTRATION ====================
+  // ==================== LOGIN & DEDICATED REGISTRATION PAGE ====================
   $('toggle-login-password').addEventListener('click', () => {
     const inp = $('login-password');
     const btn = $('toggle-login-password');
@@ -247,10 +281,10 @@ import * as fb from './firebase-service.js';
       state.authenticated = true;
       state.role = data.role;
       state.user = data.user;
-      saveLocalSession(data.role, data.user);
+      saveLocalSession(data.role, data.user, 'home');
       $('login-form').reset();
       toast('Welcome back!', 'success');
-      showAppShell();
+      showAppShell('home');
     } catch (err) {
       toast(err.message, 'error');
     } finally {
@@ -259,14 +293,30 @@ import * as fb from './firebase-service.js';
     }
   });
 
-  $('open-register-btn').addEventListener('click', () => {
+  function resetRegisterForm() {
     $('register-form').reset();
-    $('reg-profile-preview').classList.add('hidden');
-    $('reg-payment-preview').classList.add('hidden');
-    $('reg-profile-label').textContent = 'Choose Profile Photo';
-    $('reg-payment-label').textContent = 'Upload Payment Screenshot';
-    openModal('register-modal');
+    const previewReset = [
+      ['reg-p1-profile-preview', 'reg-p1-profile-label', 'Upload Profile Photo'],
+      ['reg-p1-idcard-preview', 'reg-p1-idcard-label', 'Upload College ID Card'],
+      ['reg-p1-payment-preview', 'reg-p1-payment-label', 'Upload Team Payment Screenshot'],
+      ['reg-p2-profile-preview', 'reg-p2-profile-label', 'Upload Profile Photo'],
+      ['reg-p2-idcard-preview', 'reg-p2-idcard-label', 'Upload College ID Card'],
+      ['reg-p2-payment-preview', 'reg-p2-payment-label', 'Upload Payment Screenshot (Optional)']
+    ];
+    for (const [prevId, lblId, text] of previewReset) {
+      $(prevId).classList.add('hidden');
+      $(prevId).src = '';
+      $(lblId).textContent = text;
+    }
+  }
+
+  $('open-register-btn').addEventListener('click', () => {
+    resetRegisterForm();
+    showRegisterPage();
   });
+
+  $('back-to-login-btn').addEventListener('click', showLoginScreen);
+  $('reg-cancel-btn').addEventListener('click', showLoginScreen);
 
   function bindImagePreview(inputId, previewId, labelId) {
     $(inputId).addEventListener('change', (e) => {
@@ -280,8 +330,12 @@ import * as fb from './firebase-service.js';
     });
   }
 
-  bindImagePreview('reg-profile-pic', 'reg-profile-preview', 'reg-profile-label');
-  bindImagePreview('reg-payment-pic', 'reg-payment-preview', 'reg-payment-label');
+  bindImagePreview('reg-p1-profile', 'reg-p1-profile-preview', 'reg-p1-profile-label');
+  bindImagePreview('reg-p1-idcard', 'reg-p1-idcard-preview', 'reg-p1-idcard-label');
+  bindImagePreview('reg-p1-payment', 'reg-p1-payment-preview', 'reg-p1-payment-label');
+  bindImagePreview('reg-p2-profile', 'reg-p2-profile-preview', 'reg-p2-profile-label');
+  bindImagePreview('reg-p2-idcard', 'reg-p2-idcard-preview', 'reg-p2-idcard-label');
+  bindImagePreview('reg-p2-payment', 'reg-p2-payment-preview', 'reg-p2-payment-label');
 
   $('register-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -290,20 +344,36 @@ import * as fb from './firebase-service.js';
     btn.textContent = 'Uploading & Submitting...';
     try {
       const message = await fb.registerParticipant({
-        name: $('reg-name').value.trim(),
-        place: $('reg-place').value.trim(),
-        whatsapp: $('reg-whatsapp').value.trim(),
-        profileFile: $('reg-profile-pic').files?.[0],
-        paymentFile: $('reg-payment-pic').files?.[0]
+        p1: {
+          name: $('reg-p1-name').value.trim(),
+          place: $('reg-p1-place').value.trim(),
+          whatsapp: $('reg-p1-whatsapp').value.trim(),
+          dob: $('reg-p1-dob').value,
+          college: $('reg-p1-college').value.trim(),
+          profileFile: $('reg-p1-profile').files?.[0],
+          idCardFile: $('reg-p1-idcard').files?.[0],
+          paymentFile: $('reg-p1-payment').files?.[0]
+        },
+        p2: {
+          name: $('reg-p2-name').value.trim(),
+          place: $('reg-p2-place').value.trim(),
+          whatsapp: $('reg-p2-whatsapp').value.trim(),
+          dob: $('reg-p2-dob').value,
+          college: $('reg-p2-college').value.trim(),
+          profileFile: $('reg-p2-profile').files?.[0],
+          idCardFile: $('reg-p2-idcard').files?.[0],
+          paymentFile: $('reg-p2-payment').files?.[0] || null
+        }
       });
-      closeModal('register-modal');
+      resetRegisterForm();
       toast(message, 'success');
       alert(message);
+      showLoginScreen();
     } catch (err) {
       toast(err.message, 'error');
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Submit Registration';
+      btn.textContent = 'Submit Team Registration';
     }
   });
 
@@ -322,10 +392,11 @@ import * as fb from './firebase-service.js';
       const avatar = state.user.profilePic
         ? `<img src="${escapeHtml(state.user.profilePic)}" alt="Profile" class="profile-avatar-circle" />`
         : `<div class="admin-avatar-badge">${escapeHtml((state.user.name || 'U')[0].toUpperCase())}</div>`;
+      const teammateLabel = state.user.teammate?.name ? ` & ${state.user.teammate.name}` : '';
       container.innerHTML = `
         ${avatar}
         <div class="profile-meta">
-          <span class="profile-name">${escapeHtml(state.user.name)}</span>
+          <span class="profile-name">${escapeHtml(state.user.name + teammateLabel)}</span>
           <span class="profile-regid">ID: ${escapeHtml(state.user.registerId)}</span>
         </div>
       `;
@@ -338,12 +409,14 @@ import * as fb from './firebase-service.js';
           { id: 'home', label: 'Home' },
           { id: 'users', label: 'Users' },
           { id: 'video', label: 'Video' },
-          { id: 'quiz', label: 'Quiz' }
+          { id: 'quiz', label: 'Quiz' },
+          { id: 'result', label: 'Result' }
         ]
       : [
           { id: 'home', label: 'Home' },
           { id: 'video', label: 'Video' },
-          { id: 'quiz', label: 'Quiz' }
+          { id: 'quiz', label: 'Quiz' },
+          { id: 'result', label: 'Result' }
         ];
 
     const list = $('nav-menu-list');
@@ -389,18 +462,34 @@ import * as fb from './firebase-service.js';
   $('nav-drawer-backdrop').addEventListener('click', closeNavDrawer);
 
   function navigateTo(page) {
-    state.activePage = page;
+    const allowed = getAllowedPages(state.role);
+    const target = allowed.includes(page) ? page : 'home';
+    state.activePage = target;
+    saveLocalSession(state.role, state.user, target);
+    window.location.hash = target;
     renderNavMenu();
-    if (page === 'home') renderHomePage();
-    else if (page === 'users' && state.role === 'admin') renderAdminUsersPage();
-    else if (page === 'video') {
+
+    if (target === 'home') renderHomePage();
+    else if (target === 'users' && state.role === 'admin') renderAdminUsersPage();
+    else if (target === 'video') {
       if (state.role === 'admin') renderAdminVideoPage();
       else renderUserVideoPage();
-    } else if (page === 'quiz') {
+    } else if (target === 'quiz') {
       if (state.role === 'admin') renderAdminQuizPage();
       else renderUserQuizPage();
+    } else if (target === 'result') {
+      if (state.role === 'admin') renderAdminResultPage();
+      else renderUserResultPage();
     }
   }
+
+  window.addEventListener('hashchange', () => {
+    if (!state.authenticated) return;
+    const next = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+    if (next && next !== state.activePage && getAllowedPages(state.role).includes(next)) {
+      navigateTo(next);
+    }
+  });
 
   // ==================== HOME PAGE ====================
   async function renderHomePage() {
@@ -413,7 +502,7 @@ import * as fb from './firebase-service.js';
         main.innerHTML = `
           <div class="stats-grid">
             <div class="stat-card">
-              <div class="stat-label">Registered Users</div>
+              <div class="stat-label">Registered Teams</div>
               <div class="stat-value">${s.totalUsers}</div>
               <div class="stat-sub">${s.assignedUsers} with credentials assigned</div>
             </div>
@@ -440,12 +529,13 @@ import * as fb from './firebase-service.js';
                 <span class="badge badge-indigo">Al-Bayan 2026</span>
               </div>
               <p class="subtitle" style="margin-bottom:18px;">
-                Manage participant registrations, verify payment screenshots, assign Register IDs &amp; Passwords, review uploaded Qur'an recitation videos, and configure &amp; grade the timed quiz.
+                Manage team registrations, verify ID cards &amp; payment screenshots, assign Register IDs &amp; Passwords, configure your WhatsApp Group link, review videos, grade quizzes, and publish next-round results.
               </p>
               <div style="display:flex; flex-wrap:wrap; gap:10px;">
                 <button type="button" class="btn btn-primary" data-jump="users">Manage Users</button>
                 <button type="button" class="btn btn-outline" data-jump="video">Review Videos</button>
-                <button type="button" class="btn btn-outline" data-jump="quiz">Manage Quiz &amp; Scores</button>
+                <button type="button" class="btn btn-outline" data-jump="quiz">Quiz &amp; Scores</button>
+                <button type="button" class="btn btn-outline" data-jump="result">Publish Results</button>
               </div>
             </div>
             <div class="card">
@@ -483,14 +573,15 @@ import * as fb from './firebase-service.js';
             <div class="card">
               <div class="card-header">
                 <h2 class="card-title">Welcome, ${escapeHtml(state.user.name)}</h2>
-                <span class="badge badge-indigo">Participant</span>
+                <span class="badge badge-indigo">Team Participant</span>
               </div>
               <p class="subtitle" style="margin-bottom:18px;">
-                Use the menu in the top-right corner to upload your Qira'at &amp; Tajweed selection round video before the deadline and attend the online quiz during the scheduled window.
+                Use the top-right menu to upload your selection round video before the deadline, attend the online quiz during the scheduled window, and check your selection result.
               </p>
               <div style="display:flex; flex-wrap:wrap; gap:10px;">
-                <button type="button" class="btn btn-primary" data-jump="video">Go to Video Upload</button>
-                <button type="button" class="btn btn-outline" data-jump="quiz">Go to Quiz</button>
+                <button type="button" class="btn btn-primary" data-jump="video">Video Upload</button>
+                <button type="button" class="btn btn-outline" data-jump="quiz">Quiz</button>
+                <button type="button" class="btn btn-outline" data-jump="result">View Result</button>
               </div>
             </div>
             <div class="card">
@@ -514,96 +605,190 @@ import * as fb from './firebase-service.js';
     const main = $('main-content');
     main.innerHTML = `<div class="card">Loading registered users...</div>`;
     try {
-      state.adminUsers = await fb.getAllUsers();
-      drawAdminUsers('');
+      const [users, groupLink] = await Promise.all([fb.getAllUsers(), fb.getWhatsappGroupLink()]);
+      state.adminUsers = users;
+      state.whatsappGroupLink = groupLink;
+      drawAdminUsersShell('');
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }
   }
 
-  function drawAdminUsers(searchQuery) {
+  function buildWhatsAppShareUrl(u) {
+    const digits = (u.whatsapp || '').replace(/[^\d]/g, '');
+    if (!digits) return '';
+    const groupText = state.whatsappGroupLink ? state.whatsappGroupLink : 'Currently not set';
+    const teamLine = u.teammate?.name ? `${u.name} & ${u.teammate.name}` : u.name;
+    const msg =
+      `Assalamu Alaikum ${teamLine},\n` +
+      `Your Al-Bayan Qur'an Premio login details:\n` +
+      `Register ID: ${u.registerId}\n` +
+      `Password: ${u.password}\n` +
+      `Website: ${window.location.origin}\n` +
+      `WhatsApp Group Link: ${groupText}`;
+    return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+  }
+
+  function drawAdminUsersShell(searchQuery) {
     const main = $('main-content');
-    const q = searchQuery.trim().toLowerCase();
-    const filtered = state.adminUsers.filter(u =>
-      !q ||
-      (u.name || '').toLowerCase().includes(q) ||
-      (u.place || '').toLowerCase().includes(q) ||
-      (u.whatsapp || '').toLowerCase().includes(q) ||
-      (u.registerId || '').toLowerCase().includes(q)
-    );
+    const hasLink = Boolean(state.whatsappGroupLink);
 
     main.innerHTML = `
+      <!-- WhatsApp Group Link Card -->
+      <div class="card group-link-card">
+        <div class="card-header" style="margin-bottom:12px;">
+          <div>
+            <h2 class="card-title">WhatsApp Group Link</h2>
+            <p class="modal-sub">Included automatically when sharing Register ID &amp; Password via WhatsApp.</p>
+          </div>
+          <span id="wa-group-status-badge" class="badge ${hasLink ? 'badge-green' : 'badge-amber'}">
+            ${hasLink ? 'Group Link Active' : 'Currently Not Set'}
+          </span>
+        </div>
+        <form id="wa-group-link-form" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+          <input type="text" id="wa-group-link-input" class="inline-input" style="flex:1 1 260px;" placeholder="Paste WhatsApp group invite link (e.g. https://chat.whatsapp.com/...)" value="${escapeHtml(state.whatsappGroupLink)}" />
+          <button type="submit" class="btn btn-success btn-sm">Save Group Link</button>
+          <button type="button" id="wa-group-clear-btn" class="btn btn-ghost btn-sm">Clear</button>
+        </form>
+      </div>
+
+      <!-- Registered Teams Card -->
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Registered Users (${state.adminUsers.length})</h2>
-            <p class="modal-sub">Verify payment screenshots, edit profiles, add users manually, and assign Register ID &amp; Password.</p>
+            <h2 class="card-title">Registered Teams &amp; Users (<span id="users-count-span">${state.adminUsers.length}</span>)</h2>
+            <p class="modal-sub">Inspect Participant 1 &amp; 2 documents, edit profiles, add users manually, and share credentials via WhatsApp.</p>
           </div>
           <button type="button" id="add-user-btn" class="btn btn-primary">+ Add User Manually</button>
         </div>
 
         <div class="toolbar">
-          <input type="text" id="user-search-input" class="search-input" placeholder="Search by name, place, WhatsApp, or Register ID..." value="${escapeHtml(searchQuery)}" />
+          <input type="text" id="user-search-input" class="search-input" placeholder="Search by name, teammate, place, college, WhatsApp, or ID..." value="${escapeHtml(searchQuery)}" />
         </div>
 
-        <div class="users-list">
-          ${filtered.length === 0 ? `<p class="muted-text">No users found.</p>` : filtered.map(u => {
-            const digits = (u.whatsapp || '').replace(/[^\d]/g, '');
-            const waText = encodeURIComponent(`Assalamu Alaikum ${u.name},\nYour Al-Bayan Qur'an Premio credentials:\nRegister ID: ${u.registerId}\nPassword: ${u.password}`);
-            const waLink = digits ? `https://wa.me/${digits}?text=${waText}` : '#';
-            const hasCreds = Boolean(u.registerId && u.password);
-
-            return `
-              <div class="user-row-card" data-user-id="${escapeHtml(u.id)}">
-                <div class="user-row-pics">
-                  ${u.profilePic
-                    ? `<img src="${escapeHtml(u.profilePic)}" alt="Profile" class="user-avatar-lg" onclick="openImageLightbox('${escapeHtml(u.profilePic)}', '${escapeHtml(u.name)} — Profile Photo')" style="cursor:pointer;" />`
-                    : `<div class="user-avatar-lg" style="display:flex;align-items:center;justify-content:center;font-weight:800;color:#28258a;">${escapeHtml((u.name || 'U')[0].toUpperCase())}</div>`}
-                  ${u.paymentScreenshot
-                    ? `<img src="${escapeHtml(u.paymentScreenshot)}" alt="Payment Screenshot" class="payment-thumb" title="Click to enlarge payment screenshot" onclick="openImageLightbox('${escapeHtml(u.paymentScreenshot)}', '${escapeHtml(u.name)} — Payment Screenshot')" />`
-                    : `<div class="payment-thumb" style="display:flex;align-items:center;justify-content:center;font-size:0.7rem;color:#64748b;text-align:center;padding:4px;">No Payment</div>`}
-                </div>
-
-                <div class="user-row-info">
-                  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <h3>${escapeHtml(u.name)}</h3>
-                    <span class="badge ${hasCreds ? 'badge-green' : 'badge-amber'}">${hasCreds ? 'Active' : 'Pending ID'}</span>
-                  </div>
-                  <div class="user-meta-line">
-                    <span><strong>Place:</strong> ${escapeHtml(u.place)}</span>
-                    <span><strong>WhatsApp:</strong> ${escapeHtml(u.whatsapp)}</span>
-                  </div>
-                  <form class="cred-inline-form" data-cred-form="${escapeHtml(u.id)}">
-                    <input type="text" class="inline-input" name="registerId" placeholder="Register ID" value="${escapeHtml(u.registerId || '')}" />
-                    <input type="text" class="inline-input" name="password" placeholder="Password" value="${escapeHtml(u.password || '')}" />
-                    <button type="submit" class="btn btn-primary btn-sm">Save ID &amp; Pass</button>
-                    ${hasCreds && digits ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">Send WhatsApp</a>` : ''}
-                  </form>
-                </div>
-
-                <div class="user-row-actions">
-                  <button type="button" class="btn btn-outline btn-sm" data-edit-user="${escapeHtml(u.id)}">Edit Details</button>
-                  <button type="button" class="btn btn-danger btn-sm" data-delete-user="${escapeHtml(u.id)}">Delete</button>
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
+        <div id="users-list-container" class="users-list"></div>
       </div>
     `;
 
     $('add-user-btn').addEventListener('click', () => openUserModal(null));
 
-    const searchInput = $('user-search-input');
-    searchInput.addEventListener('input', (e) => {
-      const pos = e.target.selectionStart;
-      drawAdminUsers(e.target.value);
-      const nextInput = $('user-search-input');
-      nextInput.focus();
-      nextInput.setSelectionRange(pos, pos);
+    $('wa-group-link-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const saved = await fb.saveWhatsappGroupLink($('wa-group-link-input').value);
+        state.whatsappGroupLink = saved;
+        const badge = $('wa-group-status-badge');
+        badge.className = `badge ${saved ? 'badge-green' : 'badge-amber'}`;
+        badge.textContent = saved ? 'Group Link Active' : 'Currently Not Set';
+        renderAdminUsersList($('user-search-input').value);
+        toast('WhatsApp Group link saved!', 'success');
+      } catch (err) {
+        toast(err.message, 'error');
+      }
     });
 
-    main.querySelectorAll('[data-cred-form]').forEach(form => {
+    $('wa-group-clear-btn').addEventListener('click', async () => {
+      $('wa-group-link-input').value = '';
+      await fb.saveWhatsappGroupLink('');
+      state.whatsappGroupLink = '';
+      const badge = $('wa-group-status-badge');
+      badge.className = 'badge badge-amber';
+      badge.textContent = 'Currently Not Set';
+      renderAdminUsersList($('user-search-input').value);
+      toast('WhatsApp Group link cleared.', 'info');
+    });
+
+    $('user-search-input').addEventListener('input', (e) => {
+      renderAdminUsersList(e.target.value);
+    });
+
+    renderAdminUsersList(searchQuery);
+  }
+
+  function renderAdminUsersList(searchQuery) {
+    const container = $('users-list-container');
+    $('users-count-span').textContent = String(state.adminUsers.length);
+    const q = (searchQuery || '').trim().toLowerCase();
+    const filtered = state.adminUsers.filter(u =>
+      !q ||
+      (u.name || '').toLowerCase().includes(q) ||
+      (u.place || '').toLowerCase().includes(q) ||
+      (u.college || '').toLowerCase().includes(q) ||
+      (u.whatsapp || '').toLowerCase().includes(q) ||
+      (u.registerId || '').toLowerCase().includes(q) ||
+      (u.teammate?.name || '').toLowerCase().includes(q) ||
+      (u.teammate?.college || '').toLowerCase().includes(q)
+    );
+
+    if (filtered.length === 0) {
+      container.innerHTML = `<p class="muted-text">No users found.</p>`;
+      return;
+    }
+
+    container.innerHTML = filtered.map(u => {
+      const hasCreds = Boolean(u.registerId && u.password);
+      const waLink = buildWhatsAppShareUrl(u);
+      const t = u.teammate || {};
+
+      return `
+        <div class="user-row-card" data-user-id="${escapeHtml(u.id)}">
+          <div class="user-row-pics">
+            ${u.profilePic
+              ? `<img src="${escapeHtml(u.profilePic)}" alt="P1 Profile" class="user-avatar-lg" title="Participant 1 Profile" onclick="openImageLightbox('${escapeHtml(u.profilePic)}', '${escapeHtml(u.name)} — Profile Photo')" style="cursor:pointer;" />`
+              : `<div class="user-avatar-lg" style="display:flex;align-items:center;justify-content:center;font-weight:800;color:#28258a;">${escapeHtml((u.name || 'U')[0].toUpperCase())}</div>`}
+          </div>
+
+          <div class="user-row-info">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <h3>${escapeHtml(u.name)}${t.name ? ` &amp; ${escapeHtml(t.name)}` : ''}</h3>
+              <span class="badge ${hasCreds ? 'badge-green' : 'badge-amber'}">${hasCreds ? 'Active' : 'Pending ID'}</span>
+            </div>
+
+            <div class="team-members-grid">
+              <div class="team-member-box">
+                <div><strong>Participant 1:</strong> ${escapeHtml(u.name)}</div>
+                <div><strong>Place:</strong> ${escapeHtml(u.place)} &bull; <strong>WA:</strong> ${escapeHtml(u.whatsapp)}</div>
+                ${u.dob ? `<div><strong>DOB:</strong> ${escapeHtml(u.dob)}</div>` : ''}
+                ${u.college ? `<div><strong>College:</strong> ${escapeHtml(u.college)}</div>` : ''}
+                <div class="thumb-strip">
+                  ${u.profilePic ? `<img src="${escapeHtml(u.profilePic)}" class="mini-doc-thumb circle" title="P1 Profile Pic" onclick="openImageLightbox('${escapeHtml(u.profilePic)}', '${escapeHtml(u.name)} — Profile Photo')" />` : ''}
+                  ${u.idCard ? `<img src="${escapeHtml(u.idCard)}" class="mini-doc-thumb" title="P1 ID Card" onclick="openImageLightbox('${escapeHtml(u.idCard)}', '${escapeHtml(u.name)} — ID Card')" />` : ''}
+                  ${u.paymentScreenshot ? `<img src="${escapeHtml(u.paymentScreenshot)}" class="mini-doc-thumb" title="P1 Payment Screenshot" onclick="openImageLightbox('${escapeHtml(u.paymentScreenshot)}', '${escapeHtml(u.name)} — Payment Screenshot')" />` : ''}
+                </div>
+              </div>
+
+              ${t.name ? `
+                <div class="team-member-box">
+                  <div><strong>Participant 2:</strong> ${escapeHtml(t.name)}</div>
+                  <div><strong>Place:</strong> ${escapeHtml(t.place || '-')} &bull; <strong>WA:</strong> ${escapeHtml(t.whatsapp || '-')}</div>
+                  ${t.dob ? `<div><strong>DOB:</strong> ${escapeHtml(t.dob)}</div>` : ''}
+                  ${t.college ? `<div><strong>College:</strong> ${escapeHtml(t.college)}</div>` : ''}
+                  <div class="thumb-strip">
+                    ${t.profilePic ? `<img src="${escapeHtml(t.profilePic)}" class="mini-doc-thumb circle" title="P2 Profile Pic" onclick="openImageLightbox('${escapeHtml(t.profilePic)}', '${escapeHtml(t.name)} — Profile Photo')" />` : ''}
+                    ${t.idCard ? `<img src="${escapeHtml(t.idCard)}" class="mini-doc-thumb" title="P2 ID Card" onclick="openImageLightbox('${escapeHtml(t.idCard)}', '${escapeHtml(t.name)} — ID Card')" />` : ''}
+                    ${t.paymentScreenshot ? `<img src="${escapeHtml(t.paymentScreenshot)}" class="mini-doc-thumb" title="P2 Payment Screenshot" onclick="openImageLightbox('${escapeHtml(t.paymentScreenshot)}', '${escapeHtml(t.name)} — Payment Screenshot')" />` : ''}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+
+            <form class="cred-inline-form" data-cred-form="${escapeHtml(u.id)}">
+              <input type="text" class="inline-input" name="registerId" placeholder="Register ID" value="${escapeHtml(u.registerId || '')}" />
+              <input type="text" class="inline-input" name="password" placeholder="Password" value="${escapeHtml(u.password || '')}" />
+              <button type="submit" class="btn btn-primary btn-sm">Save ID &amp; Pass</button>
+              ${hasCreds && waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">Share WhatsApp</a>` : ''}
+            </form>
+          </div>
+
+          <div class="user-row-actions">
+            <button type="button" class="btn btn-outline btn-sm" data-edit-user="${escapeHtml(u.id)}">Edit Details</button>
+            <button type="button" class="btn btn-danger btn-sm" data-delete-user="${escapeHtml(u.id)}">Delete</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.querySelectorAll('[data-cred-form]').forEach(form => {
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const uid = form.getAttribute('data-cred-form');
@@ -613,30 +798,30 @@ import * as fb from './firebase-service.js';
           const updated = await fb.updateUserByAdmin(uid, { registerId, password });
           const idx = state.adminUsers.findIndex(x => x.id === uid);
           if (idx > -1) state.adminUsers[idx] = updated;
-          toast('Credentials updated!', 'success');
-          drawAdminUsers($('user-search-input').value);
+          toast('Register ID & Password saved!', 'success');
+          renderAdminUsersList($('user-search-input').value);
         } catch (err) {
           toast(err.message, 'error');
         }
       });
     });
 
-    main.querySelectorAll('[data-edit-user]').forEach(btn => {
+    container.querySelectorAll('[data-edit-user]').forEach(btn => {
       btn.addEventListener('click', () => {
         const u = state.adminUsers.find(x => x.id === btn.getAttribute('data-edit-user'));
         if (u) openUserModal(u);
       });
     });
 
-    main.querySelectorAll('[data-delete-user]').forEach(btn => {
+    container.querySelectorAll('[data-delete-user]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const uid = btn.getAttribute('data-delete-user');
-        if (!confirm('Delete this user and all their uploads/quiz data?')) return;
+        if (!confirm('Delete this team and all their uploads/quiz data?')) return;
         try {
           await fb.deleteUserByAdmin(uid);
           state.adminUsers = state.adminUsers.filter(x => x.id !== uid);
           toast('User deleted.', 'info');
-          drawAdminUsers($('user-search-input').value);
+          renderAdminUsersList($('user-search-input').value);
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -647,12 +832,23 @@ import * as fb from './firebase-service.js';
   function openUserModal(user) {
     $('user-modal-form').reset();
     $('um-id').value = user ? user.id : '';
-    $('user-modal-title').textContent = user ? `Edit User — ${user.name}` : 'Add New User Manually';
+    $('user-modal-title').textContent = user ? `Edit Team — ${user.name}` : 'Add New Team / User Manually';
+    $('um-regid').value = user ? (user.registerId || '') : '';
+    $('um-password').value = user ? (user.password || '') : '';
+
     $('um-name').value = user ? user.name : '';
     $('um-place').value = user ? user.place : '';
     $('um-whatsapp').value = user ? user.whatsapp : '';
-    $('um-regid').value = user ? (user.registerId || '') : '';
-    $('um-password').value = user ? (user.password || '') : '';
+    $('um-dob').value = user ? (user.dob || '') : '';
+    $('um-college').value = user ? (user.college || '') : '';
+
+    const t = user?.teammate || {};
+    $('um-p2-name').value = t.name || '';
+    $('um-p2-place').value = t.place || '';
+    $('um-p2-whatsapp').value = t.whatsapp || '';
+    $('um-p2-dob').value = t.dob || '';
+    $('um-p2-college').value = t.college || '';
+
     openModal('user-modal');
   }
 
@@ -667,22 +863,38 @@ import * as fb from './firebase-service.js';
       name: $('um-name').value.trim(),
       place: $('um-place').value.trim(),
       whatsapp: $('um-whatsapp').value.trim(),
+      dob: $('um-dob').value,
+      college: $('um-college').value.trim(),
       registerId: $('um-regid').value.trim(),
       password: $('um-password').value.trim(),
       profileFile: $('um-profile-pic').files[0] || null,
-      paymentFile: $('um-payment-pic').files[0] || null
+      idCardFile: $('um-idcard-pic').files[0] || null,
+      paymentFile: $('um-payment-pic').files[0] || null,
+      teammate: {
+        name: $('um-p2-name').value.trim(),
+        place: $('um-p2-place').value.trim(),
+        whatsapp: $('um-p2-whatsapp').value.trim(),
+        dob: $('um-p2-dob').value,
+        college: $('um-p2-college').value.trim(),
+        profileFile: $('um-p2-profile-pic').files[0] || null,
+        idCardFile: $('um-p2-idcard-pic').files[0] || null,
+        paymentFile: $('um-p2-payment-pic').files[0] || null
+      }
     };
 
     try {
       if (id) {
-        await fb.updateUserByAdmin(id, fields);
-        toast('User updated successfully.', 'success');
+        const updated = await fb.updateUserByAdmin(id, fields);
+        const idx = state.adminUsers.findIndex(x => x.id === id);
+        if (idx > -1) state.adminUsers[idx] = updated;
+        toast('Team details updated!', 'success');
       } else {
-        await fb.createUserByAdmin(fields);
+        const created = await fb.createUserByAdmin(fields);
+        state.adminUsers.unshift(created);
         toast('User added successfully.', 'success');
       }
       closeModal('user-modal');
-      renderAdminUsersPage();
+      renderAdminUsersList($('user-search-input')?.value || '');
     } catch (err) {
       toast(err.message, 'error');
     } finally {
@@ -707,12 +919,12 @@ import * as fb from './firebase-service.js';
               <h2 class="card-title">Video Submission Deadline</h2>
               <p class="modal-sub">Set the last date and time until participants can upload or re-upload their video.</p>
             </div>
-            <span class="badge ${isClosed ? 'badge-red' : 'badge-green'}">
+            <span id="admin-vd-badge" class="badge ${isClosed ? 'badge-red' : 'badge-green'}">
               ${data.videoDeadline ? (isClosed ? 'Deadline Passed' : 'Accepting Uploads') : 'No Deadline Set'}
             </span>
           </div>
           <form id="video-deadline-form" style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end;">
-            <div class="form-group" style="margin-bottom:0; min-width:260px; flex:1;">
+            <div class="form-group" style="margin-bottom:0; min-width:240px; flex:1;">
               <label for="admin-video-deadline">Last Date &amp; Time for Upload</label>
               <input type="datetime-local" id="admin-video-deadline" value="${escapeHtml(deadlineLocal)}" />
             </div>
@@ -757,8 +969,11 @@ import * as fb from './firebase-service.js';
         const iso = fromLocalInputValue($('admin-video-deadline').value);
         try {
           await fb.setVideoDeadline(iso);
+          const closed = iso && Date.now() > new Date(iso).getTime();
+          const badge = $('admin-vd-badge');
+          badge.className = `badge ${closed ? 'badge-red' : 'badge-green'}`;
+          badge.textContent = iso ? (closed ? 'Deadline Passed' : 'Accepting Uploads') : 'No Deadline Set';
           toast('Video deadline saved!', 'success');
-          renderAdminVideoPage();
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -766,8 +981,11 @@ import * as fb from './firebase-service.js';
 
       $('clear-video-deadline-btn').addEventListener('click', async () => {
         await fb.setVideoDeadline('');
+        $('admin-video-deadline').value = '';
+        const badge = $('admin-vd-badge');
+        badge.className = 'badge badge-green';
+        badge.textContent = 'No Deadline Set';
         toast('Video deadline cleared.', 'info');
-        renderAdminVideoPage();
       });
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
@@ -898,22 +1116,30 @@ import * as fb from './firebase-service.js';
     }
   }
 
-  // ==================== ADMIN: QUIZ PAGE ====================
+  // ==================== ADMIN: QUIZ PAGE (IN-PLACE UPDATES, ZERO REFRESH) ====================
   async function renderAdminQuizPage() {
     const main = $('main-content');
     main.innerHTML = `<div class="card">Loading quiz setup and scores...</div>`;
     try {
       state.adminQuizData = await fb.getAdminQuizData();
+      state.editingQuestionId = null;
       drawAdminQuizPage();
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }
   }
 
+  function recalcAdminQuizMaxScore() {
+    const questions = state.adminQuizData.quiz.questions || [];
+    const max = questions.reduce((sum, q) => sum + (Number(q.points) || 0), 0);
+    state.adminQuizData.quiz.maxScore = max;
+    const badge = $('admin-quiz-max-badge');
+    if (badge) badge.textContent = `Max Score: ${max} pts`;
+  }
+
   function drawAdminQuizPage() {
     const main = $('main-content');
-    const { quiz, submissions } = state.adminQuizData;
-    const questions = quiz.questions || [];
+    const { quiz } = state.adminQuizData;
 
     main.innerHTML = `
       <!-- 1. Quiz Schedule & Instructions -->
@@ -923,7 +1149,7 @@ import * as fb from './firebase-service.js';
             <h2 class="card-title">Quiz Schedule &amp; Instructions</h2>
             <p class="modal-sub">Participants can attend the quiz only once between the starting and ending date &amp; time.</p>
           </div>
-          <span class="badge badge-indigo">Max Score: ${quiz.maxScore} pts</span>
+          <span id="admin-quiz-max-badge" class="badge badge-indigo">Max Score: ${quiz.maxScore} pts</span>
         </div>
         <form id="quiz-config-form">
           <div class="form-group">
@@ -940,15 +1166,15 @@ import * as fb from './firebase-service.js';
               <input type="datetime-local" id="qc-end" value="${escapeHtml(toLocalInputValue(quiz.endTime))}" />
             </div>
           </div>
-          <button type="submit" class="btn btn-primary">Save Instructions &amp; Schedule</button>
+          <button type="submit" id="qc-save-btn" class="btn btn-primary">Save Instructions &amp; Schedule</button>
         </form>
       </div>
 
-      <!-- 2. Question Builder -->
+      <!-- 2. Question Builder (updates Questions List in-place without refreshing page) -->
       <div class="card">
         <div class="card-header">
-          <h2 class="card-title" id="qb-heading">${state.editingQuestionId ? 'Edit Question' : 'Add Quiz Question'}</h2>
-          ${state.editingQuestionId ? `<button type="button" id="qb-cancel-edit" class="btn btn-ghost btn-sm">Cancel Edit</button>` : ''}
+          <h2 class="card-title" id="qb-heading">Add Quiz Question</h2>
+          <button type="button" id="qb-cancel-edit" class="btn btn-ghost btn-sm hidden">Cancel Edit</button>
         </div>
         <form id="question-builder-form">
           <div class="form-grid">
@@ -992,141 +1218,303 @@ import * as fb from './firebase-service.js';
               <input type="checkbox" id="qb-required" checked />
               Mark this question as Required
             </label>
-            <button type="submit" class="btn btn-primary">${state.editingQuestionId ? 'Update Question' : 'Add Question'}</button>
+            <button type="submit" id="qb-submit-btn" class="btn btn-primary">Add Question</button>
           </div>
         </form>
 
         <hr style="border:none; border-top:1px solid var(--slate-200); margin:24px 0;" />
 
-        <h3 style="margin:0 0 14px; color:var(--indigo-950);">Questions List (${questions.length})</h3>
-        ${questions.length === 0 ? `<p class="muted-text">No questions added yet.</p>` : questions.map((q, idx) => `
-          <div class="question-card-admin">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
-              <div>
-                <span class="badge badge-indigo">Q${idx + 1}</span>
-                <span class="badge ${q.type === 'optional' ? 'badge-green' : 'badge-amber'}">${q.type === 'optional' ? 'Optional' : 'Descriptive'}</span>
-                <span class="badge badge-indigo">${q.points} Mark(s) &bull; ${q.timeLimit}s</span>
-                ${q.required ? `<span class="badge badge-red">Required</span>` : ''}
-                <p style="margin:10px 0 4px; font-weight:700; color:var(--slate-900);">${escapeHtml(q.text)}</p>
-              </div>
-              <div style="display:flex; gap:8px;">
-                <button type="button" class="btn btn-outline btn-sm" data-edit-q="${escapeHtml(q.id)}">Edit</button>
-                <button type="button" class="btn btn-danger btn-sm" data-del-q="${escapeHtml(q.id)}">Delete</button>
-              </div>
-            </div>
-            ${q.type === 'optional' ? `
-              <ul class="option-list-preview">
-                ${(q.options || []).map((opt, oi) => `
-                  <li class="${oi === q.correctOptionIndex ? 'correct-opt' : ''}">
-                    ${oi === q.correctOptionIndex ? '&#10003; ' : ''}${escapeHtml(opt)}
-                  </li>
-                `).join('')}
-              </ul>
-            ` : ''}
-          </div>
-        `).join('')}
+        <div id="admin-questions-list-container"></div>
       </div>
 
-      <!-- 3. Participant Scores & Grading (Same Quiz Page) -->
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Participant Scores (${submissions.length})</h2>
-            <p class="modal-sub">Click a participant's name to view their answers, grade descriptive questions, and publish their total score.</p>
-          </div>
-          ${submissions.length > 0 ? `<button type="button" id="publish-all-btn" class="btn btn-success btn-sm">Publish All Scores</button>` : ''}
-        </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Participant Name</th>
-                <th>Register ID</th>
-                <th>Score</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${submissions.length === 0 ? `<tr><td colspan="5" class="muted-text">No quiz submissions yet.</td></tr>` : submissions.map(sub => `
-                <tr>
-                  <td>
-                    <button type="button" class="clickable-name" data-grade-sub="${escapeHtml(sub.id)}">
-                      ${escapeHtml(sub.userName)}
-                    </button>
-                  </td>
-                  <td>${escapeHtml(sub.registerId)}</td>
-                  <td><strong>${sub.totalScore} / ${sub.maxScore}</strong></td>
-                  <td>
-                    ${sub.malpractice ? `<span class="badge badge-red" title="${escapeHtml(sub.malpracticeReason)}">Malpractice Auto-Submit</span> ` : ''}
-                    ${sub.status === 'in_progress'
-                      ? `<span class="badge badge-amber">In Progress</span>`
-                      : (sub.published
-                          ? `<span class="badge badge-green">Published</span>`
-                          : `<span class="badge badge-amber">Not Published</span>`)}
-                  </td>
-                  <td style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <button type="button" class="btn btn-outline btn-sm" data-grade-sub="${escapeHtml(sub.id)}">View &amp; Grade</button>
-                    <button type="button" class="btn ${sub.published ? 'btn-ghost' : 'btn-success'} btn-sm" data-toggle-pub="${escapeHtml(sub.id)}" data-pub-val="${!sub.published}">
-                      ${sub.published ? 'Unpublish' : 'Publish'}
-                    </button>
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <!-- 3. Participant Scores & Grading (Same Quiz Page, updates in-place) -->
+      <div class="card" id="admin-submissions-container"></div>
     `;
 
     $('quiz-config-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const saveBtn = $('qc-save-btn');
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving...';
       try {
-        await fb.saveQuizConfig({
+        const cfg = {
           instructions: $('qc-instructions').value,
           startTime: fromLocalInputValue($('qc-start').value),
           endTime: fromLocalInputValue($('qc-end').value)
-        });
+        };
+        await fb.saveQuizConfig(cfg);
+        state.adminQuizData.quiz.instructions = cfg.instructions;
+        state.adminQuizData.quiz.startTime = cfg.startTime;
+        state.adminQuizData.quiz.endTime = cfg.endTime;
         toast('Quiz instructions & schedule saved!', 'success');
-        renderAdminQuizPage();
       } catch (err) {
         toast(err.message, 'error');
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Instructions & Schedule';
       }
     });
 
-    initQuestionBuilder(questions);
+    setupQuestionBuilderInPlace();
+    renderAdminQuestionsList();
+    renderAdminSubmissionsTable();
+  }
 
-    main.querySelectorAll('[data-edit-q]').forEach(btn => {
+  let qbOptionsState = ['', '', '', ''];
+  let qbCorrectIdxState = 0;
+
+  function renderBuilderOptionsRows() {
+    const optList = $('qb-options-list');
+    if (!optList) return;
+    optList.innerHTML = qbOptionsState.map((val, i) => `
+      <div class="option-row-builder">
+        <input type="radio" name="qb-correct" value="${i}" ${i === qbCorrectIdxState ? 'checked' : ''} title="Tick as correct answer" />
+        <input type="text" class="inline-input" data-opt-idx="${i}" placeholder="Option ${i + 1}" value="${escapeHtml(val)}" />
+        ${qbOptionsState.length > 2 ? `<button type="button" class="btn btn-danger btn-sm" data-rm-opt="${i}">&times;</button>` : ''}
+      </div>
+    `).join('');
+
+    optList.querySelectorAll('input[name="qb-correct"]').forEach(r => {
+      r.addEventListener('change', () => { qbCorrectIdxState = Number(r.value); });
+    });
+    optList.querySelectorAll('[data-opt-idx]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        qbOptionsState[Number(inp.getAttribute('data-opt-idx'))] = inp.value;
+      });
+    });
+    optList.querySelectorAll('[data-rm-opt]').forEach(btn => {
       btn.addEventListener('click', () => {
-        state.editingQuestionId = btn.getAttribute('data-edit-q');
-        drawAdminQuizPage();
-        $('question-builder-form').scrollIntoView({ behavior: 'smooth' });
+        const idx = Number(btn.getAttribute('data-rm-opt'));
+        qbOptionsState.splice(idx, 1);
+        if (qbCorrectIdxState >= qbOptionsState.length) qbCorrectIdxState = 0;
+        renderBuilderOptionsRows();
+      });
+    });
+  }
+
+  function resetQuestionBuilderForm() {
+    state.editingQuestionId = null;
+    $('qb-heading').textContent = 'Add Quiz Question';
+    $('qb-submit-btn').textContent = 'Add Question';
+    $('qb-cancel-edit').classList.add('hidden');
+    $('qb-type').value = 'optional';
+    $('qb-points').value = '2';
+    $('qb-time').value = '30';
+    $('qb-text').value = '';
+    $('qb-required').checked = true;
+    qbOptionsState = ['', '', '', ''];
+    qbCorrectIdxState = 0;
+    $('qb-options-section').classList.remove('hidden');
+    $('qb-descriptive-note').classList.add('hidden');
+    renderBuilderOptionsRows();
+  }
+
+  function loadQuestionIntoBuilder(q) {
+    state.editingQuestionId = q.id;
+    $('qb-heading').textContent = 'Edit Question';
+    $('qb-submit-btn').textContent = 'Update Question';
+    $('qb-cancel-edit').classList.remove('hidden');
+    $('qb-type').value = q.type;
+    $('qb-points').value = q.points;
+    $('qb-time').value = q.timeLimit;
+    $('qb-text').value = q.text;
+    $('qb-required').checked = Boolean(q.required);
+
+    const isOpt = q.type === 'optional';
+    $('qb-options-section').classList.toggle('hidden', !isOpt);
+    $('qb-descriptive-note').classList.toggle('hidden', isOpt);
+    qbOptionsState = isOpt && Array.isArray(q.options) && q.options.length >= 2 ? [...q.options] : ['', '', '', ''];
+    qbCorrectIdxState = isOpt && Number.isInteger(q.correctOptionIndex) ? q.correctOptionIndex : 0;
+    renderBuilderOptionsRows();
+    $('question-builder-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function setupQuestionBuilderInPlace() {
+    const typeSel = $('qb-type');
+    qbOptionsState = ['', '', '', ''];
+    qbCorrectIdxState = 0;
+
+    typeSel.addEventListener('change', () => {
+      const isOpt = typeSel.value === 'optional';
+      $('qb-options-section').classList.toggle('hidden', !isOpt);
+      $('qb-descriptive-note').classList.toggle('hidden', isOpt);
+    });
+
+    $('qb-add-option-btn').addEventListener('click', () => {
+      qbOptionsState.push('');
+      renderBuilderOptionsRows();
+    });
+
+    $('qb-cancel-edit').addEventListener('click', resetQuestionBuilderForm);
+
+    renderBuilderOptionsRows();
+
+    $('question-builder-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const submitBtn = $('qb-submit-btn');
+      const wasEditing = Boolean(state.editingQuestionId);
+      submitBtn.disabled = true;
+      submitBtn.textContent = wasEditing ? 'Updating...' : 'Adding...';
+
+      const payload = {
+        type: typeSel.value,
+        text: $('qb-text').value.trim(),
+        points: Number($('qb-points').value),
+        timeLimit: Number($('qb-time').value),
+        required: $('qb-required').checked,
+        options: qbOptionsState,
+        correctOptionIndex: qbCorrectIdxState
+      };
+
+      try {
+        const savedQ = await fb.saveQuizQuestion(state.editingQuestionId, payload);
+        if (wasEditing) {
+          const idx = state.adminQuizData.quiz.questions.findIndex(x => x.id === savedQ.id);
+          if (idx > -1) state.adminQuizData.quiz.questions[idx] = { ...state.adminQuizData.quiz.questions[idx], ...savedQ };
+          toast('Question updated!', 'success');
+        } else {
+          state.adminQuizData.quiz.questions.push(savedQ);
+          toast('Question added!', 'success');
+        }
+        recalcAdminQuizMaxScore();
+        resetQuestionBuilderForm();
+        renderAdminQuestionsList();
+      } catch (err) {
+        toast(err.message, 'error');
+        submitBtn.textContent = wasEditing ? 'Update Question' : 'Add Question';
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  }
+
+  function renderAdminQuestionsList() {
+    const container = $('admin-questions-list-container');
+    if (!container) return;
+    const questions = state.adminQuizData.quiz.questions || [];
+
+    container.innerHTML = `
+      <h3 style="margin:0 0 14px; color:var(--indigo-950);">Questions List (${questions.length})</h3>
+      ${questions.length === 0 ? `<p class="muted-text">No questions added yet.</p>` : questions.map((q, idx) => `
+        <div class="question-card-admin">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
+            <div>
+              <span class="badge badge-indigo">Q${idx + 1}</span>
+              <span class="badge ${q.type === 'optional' ? 'badge-green' : 'badge-amber'}">${q.type === 'optional' ? 'Optional' : 'Descriptive'}</span>
+              <span class="badge badge-indigo">${q.points} Mark(s) &bull; ${q.timeLimit}s</span>
+              ${q.required ? `<span class="badge badge-red">Required</span>` : ''}
+              <p style="margin:10px 0 4px; font-weight:700; color:var(--slate-900);">${escapeHtml(q.text)}</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn btn-outline btn-sm" data-edit-q="${escapeHtml(q.id)}">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-q="${escapeHtml(q.id)}">Delete</button>
+            </div>
+          </div>
+          ${q.type === 'optional' ? `
+            <ul class="option-list-preview">
+              ${(q.options || []).map((opt, oi) => `
+                <li class="${oi === q.correctOptionIndex ? 'correct-opt' : ''}">
+                  ${oi === q.correctOptionIndex ? '&#10003; ' : ''}${escapeHtml(opt)}
+                </li>
+              `).join('')}
+            </ul>
+          ` : ''}
+        </div>
+      `).join('')}
+    `;
+
+    container.querySelectorAll('[data-edit-q]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const q = questions.find(x => x.id === btn.getAttribute('data-edit-q'));
+        if (q) loadQuestionIntoBuilder(q);
       });
     });
 
-    main.querySelectorAll('[data-del-q]').forEach(btn => {
+    container.querySelectorAll('[data-del-q]').forEach(btn => {
       btn.addEventListener('click', async () => {
+        const qid = btn.getAttribute('data-del-q');
         if (!confirm('Delete this question?')) return;
-        await fb.deleteQuizQuestion(btn.getAttribute('data-del-q'));
+        await fb.deleteQuizQuestion(qid);
+        state.adminQuizData.quiz.questions = state.adminQuizData.quiz.questions.filter(x => x.id !== qid);
+        if (state.editingQuestionId === qid) resetQuestionBuilderForm();
+        recalcAdminQuizMaxScore();
+        renderAdminQuestionsList();
         toast('Question deleted.', 'info');
-        renderAdminQuizPage();
       });
     });
+  }
 
-    main.querySelectorAll('[data-grade-sub]').forEach(btn => {
+  function renderAdminSubmissionsTable() {
+    const container = $('admin-submissions-container');
+    if (!container) return;
+    const submissions = state.adminQuizData.submissions || [];
+
+    container.innerHTML = `
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Participant Scores (${submissions.length})</h2>
+          <p class="modal-sub">Click a participant's name to view their answers, grade descriptive questions, and publish their total score.</p>
+        </div>
+        ${submissions.length > 0 ? `<button type="button" id="publish-all-btn" class="btn btn-success btn-sm">Publish All Scores</button>` : ''}
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Participant Name</th>
+              <th>Register ID</th>
+              <th>Score</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${submissions.length === 0 ? `<tr><td colspan="5" class="muted-text">No quiz submissions yet.</td></tr>` : submissions.map(sub => `
+              <tr>
+                <td>
+                  <button type="button" class="clickable-name" data-grade-sub="${escapeHtml(sub.id)}">
+                    ${escapeHtml(sub.userName)}
+                  </button>
+                </td>
+                <td>${escapeHtml(sub.registerId)}</td>
+                <td><strong>${sub.totalScore} / ${sub.maxScore}</strong></td>
+                <td>
+                  ${sub.malpractice ? `<span class="badge badge-red" title="${escapeHtml(sub.malpracticeReason)}">Malpractice Auto-Submit</span> ` : ''}
+                  ${sub.status === 'in_progress'
+                    ? `<span class="badge badge-amber">In Progress</span>`
+                    : (sub.published
+                        ? `<span class="badge badge-green">Published</span>`
+                        : `<span class="badge badge-amber">Not Published</span>`)}
+                </td>
+                <td style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline btn-sm" data-grade-sub="${escapeHtml(sub.id)}">View &amp; Grade</button>
+                  <button type="button" class="btn ${sub.published ? 'btn-ghost' : 'btn-success'} btn-sm" data-toggle-pub="${escapeHtml(sub.id)}" data-pub-val="${!sub.published}">
+                    ${sub.published ? 'Unpublish' : 'Publish'}
+                  </button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    container.querySelectorAll('[data-grade-sub]').forEach(btn => {
       btn.addEventListener('click', () => {
         const sub = submissions.find(s => s.id === btn.getAttribute('data-grade-sub'));
         if (sub) openGradeModal(sub);
       });
     });
 
-    main.querySelectorAll('[data-toggle-pub]').forEach(btn => {
+    container.querySelectorAll('[data-toggle-pub]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-toggle-pub');
         const published = btn.getAttribute('data-pub-val') === 'true';
         await fb.updateSubmissionGrade(id, { published });
+        const target = submissions.find(s => s.id === id);
+        if (target) target.published = published;
         toast(published ? 'Result published to participant!' : 'Result unpublished.', 'success');
-        renderAdminQuizPage();
+        renderAdminSubmissionsTable();
       });
     });
 
@@ -1134,96 +1522,11 @@ import * as fb from './firebase-service.js';
     if (pubAllBtn) {
       pubAllBtn.addEventListener('click', async () => {
         await fb.publishAllSubmissions(true);
+        submissions.forEach(s => { if (s.status === 'submitted') s.published = true; });
         toast('All submitted scores published!', 'success');
-        renderAdminQuizPage();
+        renderAdminSubmissionsTable();
       });
     }
-  }
-
-  function initQuestionBuilder(questions) {
-    const editingQ = state.editingQuestionId ? questions.find(q => q.id === state.editingQuestionId) : null;
-    const typeSel = $('qb-type');
-    const optList = $('qb-options-list');
-    let builderOptions = editingQ && editingQ.type === 'optional'
-      ? [...editingQ.options]
-      : ['', '', '', ''];
-    let correctIdx = editingQ && Number.isInteger(editingQ.correctOptionIndex) ? editingQ.correctOptionIndex : 0;
-
-    if (editingQ) {
-      typeSel.value = editingQ.type;
-      $('qb-points').value = editingQ.points;
-      $('qb-time').value = editingQ.timeLimit;
-      $('qb-text').value = editingQ.text;
-      $('qb-required').checked = Boolean(editingQ.required);
-      $('qb-cancel-edit').addEventListener('click', () => {
-        state.editingQuestionId = null;
-        drawAdminQuizPage();
-      });
-    }
-
-    function syncTypeUI() {
-      const isOpt = typeSel.value === 'optional';
-      $('qb-options-section').classList.toggle('hidden', !isOpt);
-      $('qb-descriptive-note').classList.toggle('hidden', isOpt);
-    }
-
-    function renderOptionsRows() {
-      optList.innerHTML = builderOptions.map((val, i) => `
-        <div class="option-row-builder">
-          <input type="radio" name="qb-correct" value="${i}" ${i === correctIdx ? 'checked' : ''} title="Tick as correct answer" />
-          <input type="text" class="inline-input" data-opt-idx="${i}" placeholder="Option ${i + 1}" value="${escapeHtml(val)}" />
-          ${builderOptions.length > 2 ? `<button type="button" class="btn btn-danger btn-sm" data-rm-opt="${i}">&times;</button>` : ''}
-        </div>
-      `).join('');
-
-      optList.querySelectorAll('input[name="qb-correct"]').forEach(r => {
-        r.addEventListener('change', () => { correctIdx = Number(r.value); });
-      });
-      optList.querySelectorAll('[data-opt-idx]').forEach(inp => {
-        inp.addEventListener('input', () => {
-          builderOptions[Number(inp.getAttribute('data-opt-idx'))] = inp.value;
-        });
-      });
-      optList.querySelectorAll('[data-rm-opt]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const idx = Number(btn.getAttribute('data-rm-opt'));
-          builderOptions.splice(idx, 1);
-          if (correctIdx >= builderOptions.length) correctIdx = 0;
-          renderOptionsRows();
-        });
-      });
-    }
-
-    typeSel.addEventListener('change', syncTypeUI);
-    $('qb-add-option-btn').addEventListener('click', () => {
-      builderOptions.push('');
-      renderOptionsRows();
-    });
-
-    syncTypeUI();
-    renderOptionsRows();
-
-    $('question-builder-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const payload = {
-        type: typeSel.value,
-        text: $('qb-text').value.trim(),
-        points: Number($('qb-points').value),
-        timeLimit: Number($('qb-time').value),
-        required: $('qb-required').checked,
-        options: builderOptions,
-        correctOptionIndex: correctIdx
-      };
-
-      try {
-        await fb.saveQuizQuestion(state.editingQuestionId, payload);
-        toast(state.editingQuestionId ? 'Question updated!' : 'Question added!', 'success');
-        state.editingQuestionId = null;
-        renderAdminQuizPage();
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    });
   }
 
   function openGradeModal(sub) {
@@ -1282,9 +1585,15 @@ import * as fb from './firebase-service.js';
       if (typeof publishFlag === 'boolean') payload.published = publishFlag;
       try {
         await fb.updateSubmissionGrade(sub.id, payload);
+        for (const upd of answers) {
+          const a = (sub.answers || []).find(x => x.questionId === upd.questionId);
+          if (a) a.awardedPoints = Math.min(Math.max(0, upd.awardedPoints), a.maxPoints);
+        }
+        sub.totalScore = (sub.answers || []).reduce((s, a) => s + (Number(a.awardedPoints) || 0), 0);
+        if (typeof publishFlag === 'boolean') sub.published = publishFlag;
         closeModal('grade-modal');
         toast(publishFlag ? 'Points saved & published!' : 'Points saved!', 'success');
-        renderAdminQuizPage();
+        renderAdminSubmissionsTable();
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -1585,6 +1894,167 @@ import * as fb from './firebase-service.js';
         document.exitFullscreen().catch(() => {});
       }
       renderUserQuizPage();
+    }
+  }
+
+  // ==================== ADMIN: RESULT PAGE ====================
+  async function renderAdminResultPage() {
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading participant results...</div>`;
+    try {
+      const data = await fb.getAdminResultsData();
+      const users = data.users || [];
+      const statuses = { ...(data.statuses || {}) };
+
+      main.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Selection Round Results</h2>
+              <p class="modal-sub">Select each team's next-round status and click Publish below. You can edit and republish anytime.</p>
+            </div>
+            <span id="admin-res-pub-badge" class="badge ${data.published ? 'badge-green' : 'badge-amber'}">
+              ${data.published ? `Published (${formatDateTime(data.updatedAt)})` : 'Not Published Yet'}
+            </span>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Participant</th>
+                  <th>Register ID</th>
+                  <th>Place / College</th>
+                  <th>Next Round Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${users.length === 0 ? `<tr><td colspan="4" class="muted-text">No registered teams found.</td></tr>` : users.map(u => {
+                  const current = statuses[u.id] || '';
+                  const tName = u.teammate?.name ? ` & ${u.teammate.name}` : '';
+                  return `
+                    <tr>
+                      <td>
+                        <div style="display:flex; align-items:center; gap:10px;">
+                          ${u.profilePic
+                            ? `<img src="${escapeHtml(u.profilePic)}" class="profile-avatar-circle" style="width:38px;height:38px;border-color:var(--indigo-700);" alt="" />`
+                            : `<div class="admin-avatar-badge" style="width:38px;height:38px;font-size:0.9rem;">${escapeHtml((u.name || 'U')[0].toUpperCase())}</div>`}
+                          <strong>${escapeHtml(u.name + tName)}</strong>
+                        </div>
+                      </td>
+                      <td><strong>${escapeHtml(u.registerId || 'Unassigned')}</strong></td>
+                      <td>${escapeHtml(u.place)}${u.college ? `<br/><span class="muted-text">${escapeHtml(u.college)}</span>` : ''}</td>
+                      <td>
+                        <select class="inline-input result-status-select" data-result-uid="${escapeHtml(u.id)}" style="min-width:200px;">
+                          <option value="" ${current === '' ? 'selected' : ''}>-- Select Status --</option>
+                          <option value="selected" ${current === 'selected' ? 'selected' : ''}>Selected to Next Round</option>
+                          <option value="not_selected" ${current === 'not_selected' ? 'selected' : ''}>Not Selected</option>
+                        </select>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          ${users.length > 0 ? `
+            <div style="display:flex; justify-content:flex-end; flex-wrap:wrap; gap:12px; margin-top:20px;">
+              <button type="button" id="admin-publish-results-btn" class="btn btn-success">
+                ${data.published ? 'Republish Results' : 'Publish Results'}
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      const pubBtn = $('admin-publish-results-btn');
+      if (pubBtn) {
+        pubBtn.addEventListener('click', async () => {
+          pubBtn.disabled = true;
+          pubBtn.textContent = 'Publishing...';
+          try {
+            const nextStatuses = {};
+            main.querySelectorAll('.result-status-select').forEach(sel => {
+              const uid = sel.getAttribute('data-result-uid');
+              if (sel.value) nextStatuses[uid] = sel.value;
+            });
+            const res = await fb.saveAndPublishResults(nextStatuses, true);
+            const badge = $('admin-res-pub-badge');
+            badge.className = 'badge badge-green';
+            badge.textContent = `Published (${formatDateTime(res.updatedAt)})`;
+            pubBtn.textContent = 'Republish Results';
+            toast('Results published successfully!', 'success');
+          } catch (err) {
+            toast(err.message, 'error');
+            pubBtn.textContent = data.published ? 'Republish Results' : 'Publish Results';
+          } finally {
+            pubBtn.disabled = false;
+          }
+        });
+      }
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  // ==================== USER: RESULT PAGE ====================
+  async function renderUserResultPage() {
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading your result...</div>`;
+    try {
+      const data = await fb.getUserResultStatus(state.user.id);
+      const u = data.user;
+      const t = u.teammate || {};
+
+      if (!data.published || !data.status) {
+        main.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Selection Result</h2>
+              <span class="badge badge-amber">Pending</span>
+            </div>
+            <div class="instructions-box">
+              Results have not been published by the Admin yet. Please check back once announced.
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const isSelected = data.status === 'selected';
+      main.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Official Selection Result</h2>
+            <span class="badge badge-indigo">Published ${escapeHtml(formatDateTime(data.updatedAt))}</span>
+          </div>
+
+          <div class="result-status-card ${isSelected ? 'selected' : 'not-selected'}">
+            <div class="result-avatar-wrap">
+              ${u.profilePic
+                ? `<img src="${escapeHtml(u.profilePic)}" alt="${escapeHtml(u.name)}" class="result-avatar-lg" />`
+                : `<div class="admin-avatar-badge" style="width:88px;height:88px;font-size:1.8rem;">${escapeHtml((u.name || 'U')[0].toUpperCase())}</div>`}
+              ${t.profilePic
+                ? `<img src="${escapeHtml(t.profilePic)}" alt="${escapeHtml(t.name)}" class="result-avatar-lg" />`
+                : ''}
+            </div>
+
+            <h2 style="margin:0 0 6px; color:var(--indigo-950);">
+              ${escapeHtml(u.name)}${t.name ? ` &amp; ${escapeHtml(t.name)}` : ''}
+            </h2>
+            <div class="muted-text" style="font-size:0.96rem;">
+              Register ID: <strong>${escapeHtml(u.registerId)}</strong>
+            </div>
+
+            <div class="result-badge-big ${isSelected ? 'selected' : 'not-selected'}">
+              ${isSelected ? 'Selected to Next Round' : 'Not Selected'}
+            </div>
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }
   }
 

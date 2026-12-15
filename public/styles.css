@@ -238,6 +238,7 @@ img {
 .form-group input[type='password'],
 .form-group input[type='tel'],
 .form-group input[type='number'],
+.form-group input[type='date'],
 .form-group input[type='datetime-local'],
 .form-group select,
 .form-group textarea,
@@ -465,17 +466,16 @@ img {
 .topbar {
   position: sticky;
   top: 0;
-  z-index: 50;
-  background: linear-gradient(90deg, rgba(23, 20, 92, 0.97), rgba(53, 50, 167, 0.96));
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid rgba(250, 204, 21, 0.22);
+  z-index: 120;
+  background: linear-gradient(90deg, #17145c 0%, #2e2aa0 100%);
+  border-bottom: 2px solid rgba(250, 204, 21, 0.35);
   color: var(--white);
-  padding: 11px 24px;
+  padding: 12px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  box-shadow: 0 4px 20px rgba(23, 20, 92, 0.2);
+  box-shadow: 0 6px 22px rgba(15, 13, 64, 0.28);
 }
 
 .topbar-left {
@@ -1330,6 +1330,185 @@ img {
   font-weight: 700;
 }
 
+/* ==================== DEDICATED REGISTRATION PAGE ==================== */
+.register-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(14px, 3vw, 32px) clamp(12px, 3vw, 24px) 56px;
+  background:
+    radial-gradient(circle at 12% 10%, rgba(129, 140, 248, 0.22), transparent 40%),
+    linear-gradient(160deg, #28248e 0%, #17145c 100%);
+}
+
+.register-page-container {
+  max-width: 920px;
+  margin: 0 auto;
+}
+
+.register-page-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.register-hero-card {
+  background: var(--white);
+  border-radius: var(--radius-lg);
+  padding: clamp(16px, 3vw, 24px);
+  box-shadow: var(--shadow-lg);
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 20px;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.register-hero-card h1 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: clamp(1.35rem, 2.8vw, 1.85rem);
+  color: var(--indigo-950);
+  margin: 0 0 8px;
+}
+
+.register-banner-thumb {
+  width: 100%;
+  border-radius: var(--radius-md);
+  object-fit: contain;
+  background: #3d39bd;
+}
+
+.register-submit-bar {
+  background: var(--white);
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-lg);
+  padding: 16px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  box-shadow: var(--shadow-md);
+}
+
+.modal-section-heading {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--indigo-900);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 18px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid var(--indigo-100);
+}
+
+.modal-section-heading:first-of-type {
+  margin-top: 0;
+}
+
+/* ==================== USERS TEAM DETAILS & GROUP LINK ==================== */
+.group-link-card {
+  background: linear-gradient(135deg, #ecfdf5 0%, #f5f6ff 100%);
+  border: 1px solid #bbf7d0;
+}
+
+.team-members-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 10px 0 12px;
+}
+
+.team-member-box {
+  background: var(--slate-100);
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.84rem;
+}
+
+.team-member-box strong {
+  color: var(--indigo-950);
+}
+
+.thumb-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mini-doc-thumb {
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1.5px solid var(--slate-300);
+  cursor: pointer;
+}
+
+.mini-doc-thumb.circle {
+  border-radius: 50%;
+  border-color: var(--indigo-700);
+}
+
+/* ==================== RESULT SECTION ==================== */
+.result-status-card {
+  border-radius: var(--radius-lg);
+  padding: clamp(22px, 4vw, 34px);
+  text-align: center;
+  border: 2px solid var(--slate-200);
+}
+
+.result-status-card.selected {
+  background: linear-gradient(145deg, #ecfdf5, #dcfce7);
+  border-color: #22c55e;
+}
+
+.result-status-card.not-selected {
+  background: linear-gradient(145deg, #fef2f2, #fff1f2);
+  border-color: #fca5a5;
+}
+
+.result-avatar-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.result-avatar-lg {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid var(--indigo-700);
+  box-shadow: var(--shadow-sm);
+}
+
+.result-badge-big {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 10px 24px;
+  border-radius: 999px;
+  font-size: clamp(1rem, 2.5vw, 1.2rem);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.result-badge-big.selected {
+  background: #16a34a;
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(22, 163, 74, 0.3);
+}
+
+.result-badge-big.not-selected {
+  background: #dc2626;
+  color: #ffffff;
+}
+
 /* ==================== RESPONSIVE BREAKPOINTS ==================== */
 @media (max-width: 960px) {
   .stats-grid {
@@ -1341,6 +1520,17 @@ img {
   .login-card {
     grid-template-columns: 1fr;
     max-width: 540px;
+  }
+  .register-hero-card {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+  .register-banner-thumb {
+    max-width: 260px;
+    margin: 0 auto;
+  }
+  .team-members-grid {
+    grid-template-columns: 1fr;
   }
   .login-hero-img {
     max-height: 300px;
