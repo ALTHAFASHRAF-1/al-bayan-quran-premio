@@ -14,8 +14,8 @@ export const firebaseConfig = {
 // 3. Go to Settings -> Upload -> Add upload preset -> Signing Mode: "Unsigned" -> Save
 // 4. Paste both values below:
 export const cloudinaryConfig = {
-  cloudName: "YOUR_CLOUDINARY_CLOUD_NAME",
-  uploadPreset: "YOUR_UNSIGNED_UPLOAD_PRESET"
+  cloudName: "lugkzpxo",
+  uploadPreset: "albayan"
 };
 
 export function isFirebaseConfigured() {
