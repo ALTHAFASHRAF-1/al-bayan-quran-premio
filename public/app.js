@@ -227,6 +227,14 @@ import * as fb from './firebase-service.js';
   }
 
   // ==================== LOGIN & REGISTRATION ====================
+  $('toggle-login-password').addEventListener('click', () => {
+    const inp = $('login-password');
+    const btn = $('toggle-login-password');
+    const isHidden = inp.type === 'password';
+    inp.type = isHidden ? 'text' : 'password';
+    btn.textContent = isHidden ? 'Hide' : 'Show';
+  });
+
   $('login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('login-submit-btn');
@@ -951,7 +959,7 @@ import * as fb from './firebase-service.js';
                 <option value="descriptive">Descriptive (Written Answer)</option>
               </select>
             </div>
-            <div class="form-group" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="form-group two-col-mini">
               <div>
                 <label for="qb-points">Custom Mark (Points)</label>
                 <input type="number" id="qb-points" min="1" step="0.5" value="2" required />
