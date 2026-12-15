@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Al-Bayan Qur'an Premio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="no-select">
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Setup Warning Banner (shown only if firebase-config.js still has placeholders) -->
+  <div id="firebase-setup-banner" class="setup-banner hidden">
+    <strong>Firebase Setup Required:</strong> Add your Firebase Web App credentials in <code>public/firebase-config.js</code> (see <code>FIREBASE_VERCEL_SETUP.md</code>) so registrations, videos, and quiz data sync across all devices.
+  </div>
+
+  <!-- ==================== LOGIN & REGISTRATION VIEW ==================== -->
+  <div id="login-view" class="login-screen hidden">
+    <div class="login-card">
+      <!-- Left Side: Responsive banner.jpg -->
+      <div class="login-left">
+        <img src="/assets/banner.jpg" alt="Al-Bayan Qur'an Premio" class="login-hero-img" draggable="false" />
+      </div>
+
+      <!-- Right Side: Login Form + Small Register Button -->
+      <div class="login-right">
+        <div class="login-brand">
+          <span class="brand-pill">All-Kerala Qur'an Talent Show</span>
+          <h1>Al-Bayan Qur'an Premio</h1>
+          <p class="subtitle">Sign in with your Register ID and Password provided via WhatsApp.</p>
+        </div>
+
+        <form id="login-form" class="auth-form" autocomplete="off">
+          <div class="form-group">
+            <label for="login-register-id">Register ID</label>
+            <input type="text" id="login-register-id" name="registerId" placeholder="Enter your Register ID" required />
+          </div>
+          <div class="form-group">
+            <label for="login-password">Password</label>
+            <input type="password" id="login-password" name="password" placeholder="Enter your Password" required />
+          </div>
+          <button type="submit" id="login-submit-btn" class="btn btn-primary btn-block">Login</button>
+        </form>
+
+        <div class="register-cta-wrap">
+          <span class="muted-text">New participant?</span>
+          <button type="button" id="open-register-btn" class="btn btn-outline btn-sm">Register</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Registration Modal -->
+  <div id="register-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="register-modal-title">
+    <div class="modal-backdrop" data-close-modal="register-modal"></div>
+    <div class="modal-dialog modal-md">
+      <div class="modal-header">
+        <div>
+          <h2 id="register-modal-title">Participant Registration</h2>
+          <p class="modal-sub">Admin will verify your payment and send your Register ID &amp; Password via WhatsApp.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="register-modal" aria-label="Close">&times;</button>
+      </div>
+      <form id="register-form" class="modal-body" enctype="multipart/form-data">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="reg-name">Full Name *</label>
+            <input type="text" id="reg-name" name="name" placeholder="Enter participant name" required />
+          </div>
+          <div class="form-group">
+            <label for="reg-place">Place *</label>
+            <input type="text" id="reg-place" name="place" placeholder="City / Institution / District" required />
+          </div>
+          <div class="form-group full-span">
+            <label for="reg-whatsapp">WhatsApp Number *</label>
+            <input type="tel" id="reg-whatsapp" name="whatsapp" placeholder="e.g. +91 9876543210" required />
+          </div>
+          <div class="form-group">
+            <label for="reg-profile-pic">Profile Picture *</label>
+            <label class="file-drop" for="reg-profile-pic">
+              <input type="file" id="reg-profile-pic" name="profilePic" accept="image/*" required hidden />
+              <img id="reg-profile-preview" class="upload-preview circle-preview hidden" alt="Profile Preview" />
+              <span class="file-drop-text" id="reg-profile-label">Choose Profile Photo</span>
+            </label>
+          </div>
+          <div class="form-group">
+            <label for="reg-payment-pic">Payment Screenshot *</label>
+            <label class="file-drop" for="reg-payment-pic">
+              <input type="file" id="reg-payment-pic" name="paymentScreenshot" accept="image/*" required hidden />
+              <img id="reg-payment-preview" class="upload-preview rect-preview hidden" alt="Payment Preview" />
+              <span class="file-drop-text" id="reg-payment-label">Upload Payment Screenshot</span>
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="register-modal">Cancel</button>
+          <button type="submit" id="reg-submit-btn" class="btn btn-primary">Submit Registration</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== AUTHENTICATED APP VIEW ==================== -->
+  <div id="app-view" class="app-shell hidden">
+    <!-- Top Bar: Left Profile, Right Three-Line Menu Button -->
+    <header class="topbar">
+      <div class="topbar-left" id="topbar-profile">
+        <!-- Populated dynamically for Admin or User -->
+      </div>
+
+      <div class="topbar-right">
+        <button type="button" id="hamburger-btn" class="hamburger-btn" aria-label="Open menu" aria-expanded="false">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Slide-out Navigation Drawer -->
+    <div id="nav-drawer" class="nav-drawer hidden">
+      <div class="nav-drawer-backdrop" id="nav-drawer-backdrop"></div>
+      <nav class="nav-drawer-panel" aria-label="Main Menu">
+        <div class="nav-drawer-head">
+          <span class="nav-drawer-title">Menu</span>
+          <button type="button" id="nav-close-btn" class="icon-btn" aria-label="Close menu">&times;</button>
+        </div>
+        <ul id="nav-menu-list" class="nav-menu-list">
+          <!-- Populated dynamically -->
+        </ul>
+      </nav>
+    </div>
+
+    <!-- Banner Image under Top Profile Header -->
+    <section class="banner-wrap">
+      <div class="banner-card">
+        <img src="/assets/banner.jpg" alt="Al-Bayan Qur'an Premio Banner" class="banner-img" draggable="false" />
+      </div>
+    </section>
+
+    <!-- Main Dynamic Content -->
+    <main id="main-content" class="main-content">
+      <!-- Views rendered dynamically here -->
+    </main>
+  </div>
+
+  <!-- ==================== ADMIN MODALS ==================== -->
+
+  <!-- Add / Edit User Modal -->
+  <div id="user-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="user-modal"></div>
+    <div class="modal-dialog modal-md">
+      <div class="modal-header">
+        <h2 id="user-modal-title">Add User</h2>
+        <button type="button" class="icon-btn" data-close-modal="user-modal">&times;</button>
+      </div>
+      <form id="user-modal-form" class="modal-body" enctype="multipart/form-data">
+        <input type="hidden" id="um-id" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="um-name">Name *</label>
+            <input type="text" id="um-name" required />
+          </div>
+          <div class="form-group">
+            <label for="um-place">Place *</label>
+            <input type="text" id="um-place" required />
+          </div>
+          <div class="form-group full-span">
+            <label for="um-whatsapp">WhatsApp Number *</label>
+            <input type="tel" id="um-whatsapp" required />
+          </div>
+          <div class="form-group">
+            <label for="um-regid">Register ID</label>
+            <input type="text" id="um-regid" placeholder="Assign Register ID (e.g. ALB001)" />
+          </div>
+          <div class="form-group">
+            <label for="um-password">Password</label>
+            <input type="text" id="um-password" placeholder="Assign Password" />
+          </div>
+          <div class="form-group">
+            <label for="um-profile-pic">Profile Picture</label>
+            <input type="file" id="um-profile-pic" accept="image/*" />
+          </div>
+          <div class="form-group">
+            <label for="um-payment-pic">Payment Screenshot</label>
+            <input type="file" id="um-payment-pic" accept="image/*" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="user-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save User</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal -->
+  <div id="image-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="image-modal"></div>
+    <div class="modal-dialog modal-lg image-modal-dialog">
+      <div class="modal-header">
+        <h2 id="image-modal-title">Preview</h2>
+        <button type="button" class="icon-btn" data-close-modal="image-modal">&times;</button>
+      </div>
+      <div class="modal-body image-modal-body">
+        <img id="image-modal-src" src="" alt="Preview" draggable="false" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Grade Submission Modal -->
+  <div id="grade-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="grade-modal"></div>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="grade-modal-title">Review Participant Answers</h2>
+          <p id="grade-modal-sub" class="modal-sub"></p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="grade-modal">&times;</button>
+      </div>
+      <div id="grade-modal-body" class="modal-body"></div>
+      <div class="modal-footer" id="grade-modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Fullscreen Quiz Runner Overlay -->
+  <div id="quiz-runner-overlay" class="quiz-runner-overlay hidden">
+    <div class="quiz-runner-shell">
+      <div class="quiz-runner-topbar">
+        <div class="quiz-runner-brand">
+          <strong>Al-Bayan Qur'an Premio — Live Quiz</strong>
+          <span class="security-pill">Fullscreen Anti-Malpractice Active</span>
+        </div>
+        <div class="quiz-runner-meta">
+          <span id="qr-progress-text">Question 1 / 1</span>
+          <span id="qr-timer-badge" class="timer-badge">00s</span>
+        </div>
+      </div>
+      <div class="quiz-timer-bar-wrap">
+        <div id="qr-timer-bar" class="quiz-timer-bar"></div>
+      </div>
+      <div id="qr-question-card" class="quiz-question-card">
+        <!-- Active question rendered here -->
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

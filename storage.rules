@@ -1,0 +1,28 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Profile pictures (images up to 15 MB)
+    match /profiles/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.resource == null
+        || (request.resource.size < 15 * 1024 * 1024
+            && request.resource.contentType.matches('image/.*'));
+    }
+
+    // Payment screenshots (images up to 15 MB)
+    match /payments/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.resource == null
+        || (request.resource.size < 15 * 1024 * 1024
+            && request.resource.contentType.matches('image/.*'));
+    }
+
+    // Participant videos (video files up to 500 MB)
+    match /videos/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.resource == null
+        || (request.resource.size < 500 * 1024 * 1024
+            && request.resource.contentType.matches('video/.*'));
+    }
+  }
+}

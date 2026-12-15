@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Participants collection
+    match /users/{userId} {
+      allow read, create, update, delete: if true;
+    }
+
+    // Program settings (video upload deadline)
+    match /settings/{docId} {
+      allow read, write: if true;
+    }
+
+    // Quiz schedule & instructions
+    match /quiz/{docId} {
+      allow read, write: if true;
+    }
+
+    // Quiz questions
+    match /quiz_questions/{questionId} {
+      allow read, write: if true;
+    }
+
+    // Quiz submissions (one document per participant ID)
+    match /quiz_submissions/{submissionId} {
+      allow read, create, update, delete: if true;
+    }
+  }
+}
