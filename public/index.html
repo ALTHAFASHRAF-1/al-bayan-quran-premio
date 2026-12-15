@@ -148,7 +148,7 @@
           <div class="card-header">
             <div>
               <h2 class="card-title">Participant 2 (Teammate)</h2>
-              <p class="modal-sub">All fields are required for Participant 2.</p>
+              <p class="modal-sub">Enter teammate details. Payment screenshot is optional for Participant 2.</p>
             </div>
             <span class="badge badge-amber">Member 2</span>
           </div>
@@ -188,6 +188,23 @@
                 <input type="file" id="reg-p2-idcard" accept="image/*" required hidden />
                 <img id="reg-p2-idcard-preview" class="upload-preview rect-preview hidden" alt="P2 ID Card" />
                 <span class="file-drop-text" id="reg-p2-idcard-label">Upload College ID Card</span>
+              </label>
+            </div>
+            <div class="form-group full-span">
+              <label for="reg-p2-payment">Payment Screenshot (Optional)</label>
+              <div class="payment-qr-card">
+                <div class="payment-qr-header">
+                  <span class="badge badge-amber">Registration Fee: &#8377;100 (Optional)</span>
+                  <span class="payment-qr-note">Scan this QR code if paying &#8377;100 separately for Participant 2 (not required if already uploaded above). Click QR to zoom.</span>
+                </div>
+                <button type="button" id="reg-p2-qr-zoom-btn" class="payment-qr-btn" data-qr-zoom title="Click to zoom QR code" aria-label="View payment QR code">
+                  <img src="/assets/qrcode.jpg" alt="Al-Bayan Qur'an Premio Payment QR Code" class="payment-qr-img" draggable="false" />
+                </button>
+              </div>
+              <label class="file-drop" for="reg-p2-payment">
+                <input type="file" id="reg-p2-payment" accept="image/*" hidden />
+                <img id="reg-p2-payment-preview" class="upload-preview rect-preview hidden" alt="P2 Payment" />
+                <span class="file-drop-text" id="reg-p2-payment-label">Upload Payment Screenshot (Optional)</span>
               </label>
             </div>
           </div>
@@ -335,6 +352,10 @@
           <div class="form-group">
             <label for="um-p2-idcard-pic">ID Card</label>
             <input type="file" id="um-p2-idcard-pic" accept="image/*" />
+          </div>
+          <div class="form-group full-span">
+            <label for="um-p2-payment-pic">Payment Screenshot (Optional)</label>
+            <input type="file" id="um-p2-payment-pic" accept="image/*" />
           </div>
         </div>
 
