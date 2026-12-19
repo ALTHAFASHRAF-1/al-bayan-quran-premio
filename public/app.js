@@ -331,7 +331,7 @@ import * as fb from './firebase-service.js';
     });
 
     const activePointers = new Map();
-    let dragMode = null; // 'pan' | 'slide' | null
+    let dragMode = null; // 'pan' | 'slide' | 'pinch' | null
     let startX = 0;
     let startY = 0;
     let baseTx = 0;
@@ -433,7 +433,6 @@ import * as fb from './firebase-service.js';
         applyLightboxTransform(false);
       }
 
-      // Double-tap zoom support for touch
       if (e.pointerType === 'touch' && Math.hypot(dx, dy) < 8 && activePointers.size === 0) {
         const now = Date.now();
         if (now - lastTapAt < 280) {
@@ -550,7 +549,6 @@ import * as fb from './firebase-service.js';
         }, 40);
       }, { passive: true });
 
-      // Mouse drag-by-hand support (touch uses native smooth horizontal scroll-snap)
       let mouseDragging = false;
       let dragStartX = 0;
       let dragStartScroll = 0;
@@ -731,10 +729,9 @@ import * as fb from './firebase-service.js';
     const previewReset = [
       ['reg-p1-profile-preview', 'reg-p1-profile-label', 'Upload Profile Photo'],
       ['reg-p1-idcard-preview', 'reg-p1-idcard-label', 'Upload College ID Card'],
-      ['reg-p1-payment-preview', 'reg-p1-payment-label', 'Upload Team Payment Screenshot'],
       ['reg-p2-profile-preview', 'reg-p2-profile-label', 'Upload Profile Photo'],
       ['reg-p2-idcard-preview', 'reg-p2-idcard-label', 'Upload College ID Card'],
-      ['reg-p2-payment-preview', 'reg-p2-payment-label', 'Upload Payment Screenshot (Optional)']
+      ['reg-p2-payment-preview', 'reg-p2-payment-label', 'Upload Team Payment Screenshot']
     ];
     for (const [prevId, lblId, text] of previewReset) {
       $(prevId).classList.add('hidden');
@@ -766,14 +763,13 @@ import * as fb from './firebase-service.js';
 
   bindImagePreview('reg-p1-profile', 'reg-p1-profile-preview', 'reg-p1-profile-label');
   bindImagePreview('reg-p1-idcard', 'reg-p1-idcard-preview', 'reg-p1-idcard-label');
-  bindImagePreview('reg-p1-payment', 'reg-p1-payment-preview', 'reg-p1-payment-label');
   bindImagePreview('reg-p2-profile', 'reg-p2-profile-preview', 'reg-p2-profile-label');
   bindImagePreview('reg-p2-idcard', 'reg-p2-idcard-preview', 'reg-p2-idcard-label');
   bindImagePreview('reg-p2-payment', 'reg-p2-payment-preview', 'reg-p2-payment-label');
 
   document.querySelectorAll('[data-qr-zoom]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      window.openImageLightbox('/assets/qrcode.jpg', 'Payment QR Code (₹100)');
+      window.openImageLightbox('/assets/qrcode.jpg', 'Payment QR Code (₹150)');
     });
   });
 
@@ -792,7 +788,7 @@ import * as fb from './firebase-service.js';
           college: $('reg-p1-college').value.trim(),
           profileFile: $('reg-p1-profile').files?.[0],
           idCardFile: $('reg-p1-idcard').files?.[0],
-          paymentFile: $('reg-p1-payment').files?.[0]
+          paymentFile: null
         },
         p2: {
           name: $('reg-p2-name').value.trim(),
@@ -802,7 +798,7 @@ import * as fb from './firebase-service.js';
           college: $('reg-p2-college').value.trim(),
           profileFile: $('reg-p2-profile').files?.[0],
           idCardFile: $('reg-p2-idcard').files?.[0],
-          paymentFile: $('reg-p2-payment').files?.[0] || null
+          paymentFile: $('reg-p2-payment').files?.[0]
         },
         onProgress: ({ stage, percent }) => {
           if (stage === 'saving') {
@@ -1201,7 +1197,6 @@ import * as fb from './firebase-service.js';
                 <div class="thumb-strip">
                   ${u.profilePic ? `<img src="${escapeHtml(u.profilePic)}" class="mini-doc-thumb circle" title="P1 Profile Pic" onclick="openImageLightbox('${escapeHtml(u.profilePic)}', '${escapeHtml(u.name)} — Profile Photo')" />` : ''}
                   ${u.idCard ? `<img src="${escapeHtml(u.idCard)}" class="mini-doc-thumb" title="P1 ID Card" onclick="openImageLightbox('${escapeHtml(u.idCard)}', '${escapeHtml(u.name)} — ID Card')" />` : ''}
-                  ${u.paymentScreenshot ? `<img src="${escapeHtml(u.paymentScreenshot)}" class="mini-doc-thumb" title="P1 Payment Screenshot" onclick="openImageLightbox('${escapeHtml(u.paymentScreenshot)}', '${escapeHtml(u.name)} — Payment Screenshot')" />` : ''}
                 </div>
               </div>
 
@@ -1317,7 +1312,7 @@ import * as fb from './firebase-service.js';
       password: $('um-password').value.trim(),
       profileFile: $('um-profile-pic').files[0] || null,
       idCardFile: $('um-idcard-pic').files[0] || null,
-      paymentFile: $('um-payment-pic').files[0] || null,
+      paymentFile: null,
       teammate: {
         name: $('um-p2-name').value.trim(),
         place: $('um-p2-place').value.trim(),
@@ -1618,7 +1613,7 @@ import * as fb from './firebase-service.js';
         </form>
       </div>
 
-      <!-- 2. Question Builder (updates Questions List in-place without refreshing page) -->
+      <!-- 2. Question Builder -->
       <div class="card">
         <div class="card-header">
           <h2 class="card-title" id="qb-heading">Add Quiz Question</h2>
@@ -1675,7 +1670,7 @@ import * as fb from './firebase-service.js';
         <div id="admin-questions-list-container"></div>
       </div>
 
-      <!-- 3. Participant Scores & Grading (Same Quiz Page, updates in-place) -->
+      <!-- 3. Participant Scores & Grading -->
       <div class="card" id="admin-submissions-container"></div>
     `;
 
