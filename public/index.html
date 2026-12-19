@@ -81,7 +81,7 @@
           <div class="card-header">
             <div>
               <h2 class="card-title">Participant 1 (Team Lead)</h2>
-              <p class="modal-sub">All fields including Payment Screenshot are required for Participant 1.</p>
+              <p class="modal-sub">All fields are required for Participant 1.</p>
             </div>
             <span class="badge badge-indigo">Member 1</span>
           </div>
@@ -123,23 +123,6 @@
                 <span class="file-drop-text" id="reg-p1-idcard-label">Upload ID Card</span>
               </label>
             </div>
-            <div class="form-group full-span">
-              <label for="reg-p1-payment">Payment Screenshot Upload *</label>
-              <div class="payment-qr-card">
-                <div class="payment-qr-header">
-                  <span class="badge badge-indigo">Registration Fee: &#8377;150</span>
-                  <span class="payment-qr-note">Scan this QR code to pay <strong>&#8377;150</strong>, then upload your payment screenshot below. Click QR to zoom.</span>
-                </div>
-                <button type="button" id="reg-qr-zoom-btn" class="payment-qr-btn" data-qr-zoom title="Click to zoom QR code" aria-label="View payment QR code">
-                  <img src="/assets/qrcode.jpg" alt="Al-Bayan Qur'an Premio Payment QR Code" class="payment-qr-img" draggable="false" />
-                </button>
-              </div>
-              <label class="file-drop" for="reg-p1-payment">
-                <input type="file" id="reg-p1-payment" accept="image/*" required hidden />
-                <img id="reg-p1-payment-preview" class="upload-preview rect-preview hidden" alt="P1 Payment" />
-                <span class="file-drop-text" id="reg-p1-payment-label">Upload Team Payment Screenshot</span>
-              </label>
-            </div>
           </div>
         </section>
 
@@ -148,7 +131,7 @@
           <div class="card-header">
             <div>
               <h2 class="card-title">Participant 2 (Teammate)</h2>
-              <p class="modal-sub">Enter teammate details. Payment screenshot is optional for Participant 2.</p>
+              <p class="modal-sub">All fields including Payment Screenshot are required for Participant 2.</p>
             </div>
             <span class="badge badge-amber">Member 2</span>
           </div>
@@ -191,20 +174,20 @@
               </label>
             </div>
             <div class="form-group full-span">
-              <label for="reg-p2-payment">Payment Screenshot (Optional)</label>
+              <label for="reg-p2-payment">Payment Screenshot Upload *</label>
               <div class="payment-qr-card">
                 <div class="payment-qr-header">
-                  <span class="badge badge-amber">Registration Fee: &#8377;150 (Optional)</span>
-                  <span class="payment-qr-note">Not needed &#8377;150 for second participant if already paid through previous QR code. </span>
+                  <span class="badge badge-amber">Registration Fee: &#8377;150</span>
+                  <span class="payment-qr-note">Scan this QR code to pay <strong>&#8377;150</strong>, then upload your payment screenshot below. Click QR to zoom.</span>
                 </div>
                 <button type="button" id="reg-p2-qr-zoom-btn" class="payment-qr-btn" data-qr-zoom title="Click to zoom QR code" aria-label="View payment QR code">
                   <img src="/assets/qrcode.jpg" alt="Al-Bayan Qur'an Premio Payment QR Code" class="payment-qr-img" draggable="false" />
                 </button>
               </div>
               <label class="file-drop" for="reg-p2-payment">
-                <input type="file" id="reg-p2-payment" accept="image/*" hidden />
+                <input type="file" id="reg-p2-payment" accept="image/*" required hidden />
                 <img id="reg-p2-payment-preview" class="upload-preview rect-preview hidden" alt="P2 Payment" />
-                <span class="file-drop-text" id="reg-p2-payment-label">Upload Payment Screenshot (Optional)</span>
+                <span class="file-drop-text" id="reg-p2-payment-label">Upload Team Payment Screenshot</span>
               </label>
             </div>
           </div>
@@ -317,10 +300,6 @@
             <label for="um-idcard-pic">ID Card</label>
             <input type="file" id="um-idcard-pic" accept="image/*" />
           </div>
-          <div class="form-group full-span">
-            <label for="um-payment-pic">Payment Screenshot</label>
-            <input type="file" id="um-payment-pic" accept="image/*" />
-          </div>
         </div>
 
         <h3 class="modal-section-heading">Participant 2 (Teammate)</h3>
@@ -354,7 +333,7 @@
             <input type="file" id="um-p2-idcard-pic" accept="image/*" />
           </div>
           <div class="form-group full-span">
-            <label for="um-p2-payment-pic">Payment Screenshot (Optional)</label>
+            <label for="um-p2-payment-pic">Payment Screenshot</label>
             <input type="file" id="um-p2-payment-pic" accept="image/*" />
           </div>
         </div>
