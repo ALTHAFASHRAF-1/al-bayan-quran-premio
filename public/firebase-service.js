@@ -231,26 +231,25 @@ export async function registerParticipant({ p1, p2, onProgress }) {
   if (!p1?.name || !p1?.place || !p1?.whatsapp || !p1?.dob || !p1?.college) {
     throw new Error('All Participant 1 fields are required.');
   }
-  if (!p1.profileFile || !p1.idCardFile || !p1.paymentFile) {
-    throw new Error('Participant 1 requires Profile Picture, ID Card, and Payment Screenshot.');
+  if (!p1.profileFile || !p1.idCardFile) {
+    throw new Error('Participant 1 requires Profile Picture and ID Card.');
   }
   if (!p2?.name || !p2?.place || !p2?.whatsapp || !p2?.dob || !p2?.college) {
     throw new Error('All Participant 2 (Teammate) fields are required.');
   }
-  if (!p2.profileFile || !p2.idCardFile) {
-    throw new Error('Participant 2 requires Profile Picture and ID Card.');
+  if (!p2.profileFile || !p2.idCardFile || !p2.paymentFile) {
+    throw new Error('Participant 2 requires Profile Picture, ID Card, and Payment Screenshot.');
   }
 
   const uploadSpecs = [
     ['profiles', p1.profileFile],
     ['idcards', p1.idCardFile],
-    ['payments', p1.paymentFile],
     ['profiles', p2.profileFile],
     ['idcards', p2.idCardFile],
-    p2.paymentFile ? ['payments', p2.paymentFile] : null
+    ['payments', p2.paymentFile]
   ];
 
-  const activeCount = uploadSpecs.filter(Boolean).length;
+  const activeCount = uploadSpecs.length;
   const pcts = new Array(uploadSpecs.length).fill(0);
   const report = (stage) => {
     if (typeof onProgress !== 'function') return;
@@ -261,7 +260,6 @@ export async function registerParticipant({ p1, p2, onProgress }) {
 
   report('uploading');
   const uploads = uploadSpecs.map((spec, idx) => {
-    if (!spec) return Promise.resolve(null);
     const [folder, file] = spec;
     return uploadToFreeStorage(folder, file, (pct) => {
       pcts[idx] = pct;
@@ -269,7 +267,7 @@ export async function registerParticipant({ p1, p2, onProgress }) {
     });
   });
 
-  const [p1Prof, p1Id, p1Pay, p2Prof, p2Id, p2Pay] = await Promise.all(uploads);
+  const [p1Prof, p1Id, p2Prof, p2Id, p2Pay] = await Promise.all(uploads);
   report('saving');
 
   await addDoc(collection(db, 'users'), {
@@ -282,8 +280,8 @@ export async function registerParticipant({ p1, p2, onProgress }) {
     profilePicPath: p1Prof.storagePath,
     idCard: p1Id.url,
     idCardPath: p1Id.storagePath,
-    paymentScreenshot: p1Pay.url,
-    paymentScreenshotPath: p1Pay.storagePath,
+    paymentScreenshot: '',
+    paymentScreenshotPath: '',
     teammate: {
       name: p2.name,
       place: p2.place,
@@ -294,8 +292,8 @@ export async function registerParticipant({ p1, p2, onProgress }) {
       profilePicPath: p2Prof.storagePath,
       idCard: p2Id.url,
       idCardPath: p2Id.storagePath,
-      paymentScreenshot: p2Pay ? p2Pay.url : '',
-      paymentScreenshotPath: p2Pay ? p2Pay.storagePath : ''
+      paymentScreenshot: p2Pay.url,
+      paymentScreenshotPath: p2Pay.storagePath
     },
     registerId: '',
     password: '',
@@ -340,7 +338,6 @@ export async function createUserByAdmin({
   password,
   profileFile,
   idCardFile,
-  paymentFile,
   teammate = {}
 }) {
   const { db } = ensureFirebaseReady();
@@ -349,10 +346,9 @@ export async function createUserByAdmin({
   }
   await assertUniqueRegisterId(registerId);
 
-  const [p1Prof, p1Id, p1Pay, p2Prof, p2Id, p2Pay] = await Promise.all([
+  const [p1Prof, p1Id, p2Prof, p2Id, p2Pay] = await Promise.all([
     profileFile ? uploadToFreeStorage('profiles', profileFile) : Promise.resolve(null),
     idCardFile ? uploadToFreeStorage('idcards', idCardFile) : Promise.resolve(null),
-    paymentFile ? uploadToFreeStorage('payments', paymentFile) : Promise.resolve(null),
     teammate.profileFile ? uploadToFreeStorage('profiles', teammate.profileFile) : Promise.resolve(null),
     teammate.idCardFile ? uploadToFreeStorage('idcards', teammate.idCardFile) : Promise.resolve(null),
     teammate.paymentFile ? uploadToFreeStorage('payments', teammate.paymentFile) : Promise.resolve(null)
@@ -368,8 +364,8 @@ export async function createUserByAdmin({
     profilePicPath: p1Prof ? p1Prof.storagePath : '',
     idCard: p1Id ? p1Id.url : '',
     idCardPath: p1Id ? p1Id.storagePath : '',
-    paymentScreenshot: p1Pay ? p1Pay.url : '',
-    paymentScreenshotPath: p1Pay ? p1Pay.storagePath : '',
+    paymentScreenshot: '',
+    paymentScreenshotPath: '',
     teammate: {
       name: teammate.name || '',
       place: teammate.place || '',
@@ -416,10 +412,9 @@ export async function updateUserByAdmin(userId, fields) {
 
   const updates = { name, place, whatsapp, dob, college, registerId, password };
 
-  const [p1Prof, p1Id, p1Pay, p2Prof, p2Id, p2Pay] = await Promise.all([
+  const [p1Prof, p1Id, p2Prof, p2Id, p2Pay] = await Promise.all([
     fields.profileFile ? uploadToFreeStorage('profiles', fields.profileFile) : Promise.resolve(null),
     fields.idCardFile ? uploadToFreeStorage('idcards', fields.idCardFile) : Promise.resolve(null),
-    fields.paymentFile ? uploadToFreeStorage('payments', fields.paymentFile) : Promise.resolve(null),
     fields.teammate?.profileFile ? uploadToFreeStorage('profiles', fields.teammate.profileFile) : Promise.resolve(null),
     fields.teammate?.idCardFile ? uploadToFreeStorage('idcards', fields.teammate.idCardFile) : Promise.resolve(null),
     fields.teammate?.paymentFile ? uploadToFreeStorage('payments', fields.teammate.paymentFile) : Promise.resolve(null)
@@ -427,7 +422,6 @@ export async function updateUserByAdmin(userId, fields) {
 
   if (p1Prof) { updates.profilePic = p1Prof.url; updates.profilePicPath = p1Prof.storagePath; }
   if (p1Id) { updates.idCard = p1Id.url; updates.idCardPath = p1Id.storagePath; }
-  if (p1Pay) { updates.paymentScreenshot = p1Pay.url; updates.paymentScreenshotPath = p1Pay.storagePath; }
 
   if (fields.teammate !== undefined) {
     const prevT = existing.teammate || {};
