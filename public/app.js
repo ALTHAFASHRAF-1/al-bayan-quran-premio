@@ -2793,7 +2793,7 @@ import * as fb from './firebase-service.js';
       <div class="card-header">
         <div>
           <h2 class="card-title">Participant Scores (${submissions.length})</h2>
-          <p class="modal-sub">Click a participant's name to view their answers (in the order they attended), grade descriptive questions, and publish their total score.</p>
+          <p class="modal-sub">Click a participant's name to view their answers (in the order they attended), grade descriptive questions, publish their score, or remove their submission to let them re-attend during the scheduled time.</p>
         </div>
         ${submissions.length > 0 ? `<button type="button" id="publish-all-btn" class="btn btn-success btn-sm">Publish All Scores</button>` : ''}
       </div>
@@ -2831,6 +2831,9 @@ import * as fb from './firebase-service.js';
                   <button type="button" class="btn ${sub.published ? 'btn-ghost' : 'btn-success'} btn-sm" data-toggle-pub="${escapeHtml(sub.id)}" data-pub-val="${!sub.published}">
                     ${sub.published ? 'Unpublish' : 'Publish'}
                   </button>
+                  <button type="button" class="btn btn-danger btn-sm" data-remove-sub="${escapeHtml(sub.id)}" title="Remove submission so participant can attend again during the scheduled time">
+                    Remove
+                  </button>
                 </td>
               </tr>
             `).join('')}
@@ -2859,6 +2862,15 @@ import * as fb from './firebase-service.js';
       });
     });
 
+    container.querySelectorAll('[data-remove-sub]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-remove-sub');
+        const target = submissions.find((s) => s.id === id);
+        if (!target) return;
+        await handleRemoveQuizSubmission(target, btn);
+      });
+    });
+
     const pubAllBtn = $('publish-all-btn');
     if (pubAllBtn) {
       pubAllBtn.addEventListener('click', async () => {
@@ -2868,6 +2880,36 @@ import * as fb from './firebase-service.js';
         renderAdminSubmissionsTable();
         renderAdminQuizKpis();
       });
+    }
+  }
+
+  async function handleRemoveQuizSubmission(sub, triggerBtn = null, closeGradeAfter = false) {
+    const confirmed = confirm(
+      `Remove quiz submission for "${sub.userName}" (${sub.registerId})?\n\n` +
+      `This will delete their answers and score, giving them a chance to attend the quiz once again during the scheduled time.`
+    );
+    if (!confirmed) return;
+
+    const prevText = triggerBtn ? triggerBtn.textContent : '';
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = 'Removing...';
+    }
+
+    try {
+      await fb.deleteQuizSubmission(sub.id);
+      state.adminQuizData.submissions = (state.adminQuizData.submissions || []).filter((s) => s.id !== sub.id);
+      if (closeGradeAfter) closeModal('grade-modal');
+      renderAdminSubmissionsTable();
+      renderAdminQuizKpis();
+      renderAdminShuffleSection();
+      toast(`Submission removed for ${sub.userName}. They can attend the quiz again during the scheduled time.`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = prevText;
+      }
     }
   }
 
@@ -2916,6 +2958,7 @@ import * as fb from './firebase-service.js';
 
     const footer = $('grade-modal-footer');
     footer.innerHTML = `
+      <button type="button" id="gm-remove-sub-btn" class="btn btn-danger btn-sm" style="margin-right:auto;">Remove Submission (Allow Retake)</button>
       <button type="button" class="btn btn-ghost" data-close-modal="grade-modal">Close</button>
       <button type="button" id="gm-save-btn" class="btn btn-outline">Save Points</button>
       <button type="button" id="gm-publish-btn" class="btn btn-success">Save &amp; Publish Score</button>
@@ -2945,6 +2988,7 @@ import * as fb from './firebase-service.js';
       }
     }
 
+    $('gm-remove-sub-btn').addEventListener('click', () => handleRemoveQuizSubmission(sub, $('gm-remove-sub-btn'), true));
     $('gm-save-btn').addEventListener('click', () => submitGrades(undefined));
     $('gm-publish-btn').addEventListener('click', () => submitGrades(true));
     openModal('grade-modal');

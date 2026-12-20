@@ -898,6 +898,12 @@ export async function publishAllSubmissions(published = true) {
   );
 }
 
+export async function deleteQuizSubmission(subId) {
+  if (!subId) throw new Error('Submission ID is required.');
+  const { db } = ensureFirebaseReady();
+  await deleteDoc(doc(db, 'quiz_submissions', subId));
+}
+
 // ==================== QUIZ (USER) ====================
 
 function getQuizWindowStatus(quiz, questions) {
