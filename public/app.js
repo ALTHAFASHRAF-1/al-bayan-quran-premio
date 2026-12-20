@@ -65,6 +65,7 @@ import * as fb from './firebase-service.js';
     quizCountdownHandle: null,
     quizQuestionEndsAt: 0,
     quizQuestionDuration: 0,
+    quizQuestionTransitioning: false,
     malpracticeArmed: false,
     submittingQuiz: false
   };
@@ -1797,7 +1798,18 @@ import * as fb from './firebase-service.js';
                 <option value="descriptive">Descriptive (Written Answer)</option>
               </select>
             </div>
-            <div class="form-group two-col-mini full-span">
+            <div class="form-group">
+              <label>Text Alignment (R / L)</label>
+              <div class="qb-align-toggle" role="group" aria-label="Question text alignment">
+                <button type="button" id="qb-align-left-btn" class="qb-align-btn active" data-align-val="left" aria-pressed="true" title="Left Aligned (English / Malayalam)">
+                  <span class="qb-align-chip-letter">L</span> Left
+                </button>
+                <button type="button" id="qb-align-right-btn" class="qb-align-btn" data-align-val="right" aria-pressed="false" title="Right Aligned (Arabic / RTL)">
+                  <span class="qb-align-chip-letter">R</span> Right
+                </button>
+              </div>
+            </div>
+            <div class="form-group two-col-mini">
               <div>
                 <label for="qb-points">Custom Mark (Points)</label>
                 <input type="number" id="qb-points" min="0.5" step="0.5" value="2" required />
@@ -1808,8 +1820,8 @@ import * as fb from './firebase-service.js';
               </div>
             </div>
             <div class="form-group full-span">
-              <label for="qb-text">Question *</label>
-              <textarea id="qb-text" rows="2" placeholder="Enter your question here..." required></textarea>
+              <label for="qb-text">Question * <span class="muted-text" style="font-weight:500;">(Supports English, Arabic &amp; Malayalam)</span></label>
+              <textarea id="qb-text" class="quiz-text-ltr" dir="ltr" rows="3" placeholder="Enter your question in English, Arabic, or Malayalam..." required></textarea>
             </div>
           </div>
 
@@ -2087,6 +2099,7 @@ import * as fb from './firebase-service.js';
                   required: q.required,
                   options: q.options || [],
                   correctOptionIndex: q.correctOptionIndex,
+                  align: q.align === 'right' ? 'right' : 'left',
                   sectionId: '',
                   sectionName: 'General'
                 })
@@ -2114,14 +2127,41 @@ import * as fb from './firebase-service.js';
 
   let qbOptionsState = ['', '', '', ''];
   let qbCorrectIdxState = 0;
+  let qbAlignState = 'left';
+
+  function applyBuilderAlignPreview() {
+    const isRtl = qbAlignState === 'right';
+    const leftBtn = $('qb-align-left-btn');
+    const rightBtn = $('qb-align-right-btn');
+    if (leftBtn) {
+      leftBtn.classList.toggle('active', !isRtl);
+      leftBtn.setAttribute('aria-pressed', !isRtl ? 'true' : 'false');
+    }
+    if (rightBtn) {
+      rightBtn.classList.toggle('active', isRtl);
+      rightBtn.setAttribute('aria-pressed', isRtl ? 'true' : 'false');
+    }
+    const ta = $('qb-text');
+    if (ta) {
+      ta.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
+      ta.classList.toggle('quiz-text-rtl', isRtl);
+      ta.classList.toggle('quiz-text-ltr', !isRtl);
+    }
+    document.querySelectorAll('#qb-options-list input[type="text"]').forEach((inp) => {
+      inp.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
+      inp.classList.toggle('quiz-text-rtl', isRtl);
+      inp.classList.toggle('quiz-text-ltr', !isRtl);
+    });
+  }
 
   function renderBuilderOptionsRows() {
     const optList = $('qb-options-list');
     if (!optList) return;
+    const isRtl = qbAlignState === 'right';
     optList.innerHTML = qbOptionsState.map((val, i) => `
       <div class="option-row-builder">
         <input type="radio" name="qb-correct" value="${i}" ${i === qbCorrectIdxState ? 'checked' : ''} title="Tick as correct answer" />
-        <input type="text" class="inline-input" data-opt-idx="${i}" placeholder="Option ${i + 1}" value="${escapeHtml(val)}" />
+        <input type="text" class="inline-input ${isRtl ? 'quiz-text-rtl' : 'quiz-text-ltr'}" dir="${isRtl ? 'rtl' : 'ltr'}" data-opt-idx="${i}" placeholder="Option ${i + 1}" value="${escapeHtml(val)}" />
         ${qbOptionsState.length > 2 ? `<button type="button" class="btn btn-danger btn-sm" data-rm-opt="${i}">&times;</button>` : ''}
       </div>
     `).join('');
@@ -2156,9 +2196,11 @@ import * as fb from './firebase-service.js';
     $('qb-required').checked = true;
     qbOptionsState = ['', '', '', ''];
     qbCorrectIdxState = 0;
+    qbAlignState = 'left';
     $('qb-options-section').classList.remove('hidden');
     $('qb-descriptive-note').classList.add('hidden');
     renderBuilderOptionsRows();
+    applyBuilderAlignPreview();
   }
 
   function loadQuestionIntoBuilder(q) {
@@ -2172,6 +2214,7 @@ import * as fb from './firebase-service.js';
     $('qb-time').value = q.timeLimit;
     $('qb-text').value = q.text;
     $('qb-required').checked = Boolean(q.required);
+    qbAlignState = q.align === 'right' ? 'right' : 'left';
 
     const isOpt = q.type === 'optional';
     $('qb-options-section').classList.toggle('hidden', !isOpt);
@@ -2179,6 +2222,7 @@ import * as fb from './firebase-service.js';
     qbOptionsState = isOpt && Array.isArray(q.options) && q.options.length >= 2 ? [...q.options] : ['', '', '', ''];
     qbCorrectIdxState = isOpt && Number.isInteger(q.correctOptionIndex) ? q.correctOptionIndex : 0;
     renderBuilderOptionsRows();
+    applyBuilderAlignPreview();
     $('question-builder-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
@@ -2186,11 +2230,22 @@ import * as fb from './firebase-service.js';
     const typeSel = $('qb-type');
     qbOptionsState = ['', '', '', ''];
     qbCorrectIdxState = 0;
+    qbAlignState = 'left';
 
     typeSel.addEventListener('change', () => {
       const isOpt = typeSel.value === 'optional';
       $('qb-options-section').classList.toggle('hidden', !isOpt);
       $('qb-descriptive-note').classList.toggle('hidden', isOpt);
+    });
+
+    ['qb-align-left-btn', 'qb-align-right-btn'].forEach((btnId) => {
+      const btn = $(btnId);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          qbAlignState = btn.getAttribute('data-align-val') === 'right' ? 'right' : 'left';
+          applyBuilderAlignPreview();
+        });
+      }
     });
 
     $('qb-quick-add-section-btn').addEventListener('click', async () => {
@@ -2211,6 +2266,7 @@ import * as fb from './firebase-service.js';
     $('qb-cancel-edit').addEventListener('click', resetQuestionBuilderForm);
 
     renderBuilderOptionsRows();
+    applyBuilderAlignPreview();
 
     $('question-builder-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -2226,6 +2282,7 @@ import * as fb from './firebase-service.js';
         sectionId: matchedSection ? matchedSection.id : '',
         sectionName: matchedSection ? matchedSection.name : 'General',
         type: typeSel.value,
+        align: qbAlignState,
         text: $('qb-text').value.trim(),
         points: Number($('qb-points').value),
         timeLimit: Number($('qb-time').value),
@@ -2335,6 +2392,7 @@ import * as fb from './firebase-service.js';
             <div class="quiz-section-group-body">
               ${g.questions.map((q) => {
                 const gNum = globalNumberMap.get(q.id);
+                const isRtl = q.align === 'right';
                 return `
                   <div class="question-card-admin">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
@@ -2342,11 +2400,12 @@ import * as fb from './firebase-service.js';
                         <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
                           <span class="q-global-num-badge">#${gNum}</span>
                           <span class="q-sec-tag-badge">${escapeHtml(q.sectionName || 'General')}</span>
+                          <span class="q-align-badge ${isRtl ? 'is-rtl' : 'is-ltr'}" title="${isRtl ? 'Right aligned (RTL)' : 'Left aligned (LTR)'}">${isRtl ? 'R • Right' : 'L • Left'}</span>
                           <span class="badge ${q.type === 'optional' ? 'badge-green' : 'badge-amber'}">${q.type === 'optional' ? 'Optional' : 'Descriptive'}</span>
                           <span class="badge badge-indigo">${q.points} Mark(s) &bull; ${q.timeLimit}s</span>
                           ${q.required ? `<span class="badge badge-red">Required</span>` : ''}
                         </div>
-                        <p style="margin:10px 0 4px; font-weight:700; color:var(--slate-900); line-height:1.45;">${escapeHtml(q.text)}</p>
+                        <p class="${isRtl ? 'quiz-text-rtl' : 'quiz-text-ltr'}" dir="${isRtl ? 'rtl' : 'ltr'}" style="margin:10px 0 4px; font-weight:700; color:var(--slate-900);">${escapeHtml(q.text)}</p>
                       </div>
                       <div style="display:flex; gap:8px;">
                         <button type="button" class="btn btn-outline btn-sm" data-edit-q="${escapeHtml(q.id)}">Edit</button>
@@ -2354,7 +2413,7 @@ import * as fb from './firebase-service.js';
                       </div>
                     </div>
                     ${q.type === 'optional' ? `
-                      <ul class="option-list-preview">
+                      <ul class="option-list-preview ${isRtl ? 'is-rtl' : ''}" dir="${isRtl ? 'rtl' : 'ltr'}">
                         ${(q.options || []).map((opt, oi) => `
                           <li class="${oi === q.correctOptionIndex ? 'correct-opt' : ''}">
                             ${oi === q.correctOptionIndex ? '&#10003; ' : ''}${escapeHtml(opt)}
@@ -2920,20 +2979,23 @@ import * as fb from './firebase-service.js';
 
     const body = $('grade-modal-body');
     body.innerHTML = (sub.answers || []).map((ans, idx) => {
+      const isRtl = ans.align === 'right';
+      const alignCls = isRtl ? 'quiz-text-rtl' : 'quiz-text-ltr';
+      const dirAttr = isRtl ? 'rtl' : 'ltr';
       let answerHtml = '';
       if (ans.type === 'optional') {
         const chosen = Number.isInteger(ans.selectedOptionIndex) ? ans.options[ans.selectedOptionIndex] : 'No answer';
         const correct = Number.isInteger(ans.correctOptionIndex) ? ans.options[ans.correctOptionIndex] : 'N/A';
         const isCorrect = ans.selectedOptionIndex === ans.correctOptionIndex;
         answerHtml = `
-          <div><strong>Participant Answer:</strong> <span class="${isCorrect ? 'badge badge-green' : 'badge badge-red'}">${escapeHtml(chosen)}</span></div>
-          <div style="margin-top:4px;"><strong>Correct Answer:</strong> ${escapeHtml(correct)}</div>
+          <div><strong>Participant Answer:</strong> <span class="${isCorrect ? 'badge badge-green' : 'badge badge-red'} ${alignCls}" dir="${dirAttr}">${escapeHtml(chosen)}</span></div>
+          <div style="margin-top:4px;"><strong>Correct Answer:</strong> <span class="${alignCls}" dir="${dirAttr}">${escapeHtml(correct)}</span></div>
         `;
       } else {
         answerHtml = `
           <div style="margin-top:6px;">
             <strong>Participant Answer (Descriptive):</strong>
-            <div class="instructions-box" style="margin-top:6px; background:#fff;">${escapeHtml(ans.textAnswer || 'No written answer')}</div>
+            <div class="instructions-box grade-ans-box ${alignCls}" dir="${dirAttr}" style="margin-top:6px; background:#fff;">${escapeHtml(ans.textAnswer || 'No written answer')}</div>
           </div>
         `;
       }
@@ -2942,8 +3004,11 @@ import * as fb from './firebase-service.js';
         <div class="question-card-admin">
           <div style="display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap;">
             <div style="display:flex; flex-direction:column; gap:5px; flex:1; min-width:200px;">
-              <span class="q-sec-tag-badge" style="width:fit-content;">Section: ${escapeHtml(ans.sectionName || 'General')}</span>
-              <strong>Q${idx + 1}. ${escapeHtml(ans.questionText)}</strong>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <span class="q-sec-tag-badge" style="width:fit-content;">Section: ${escapeHtml(ans.sectionName || 'General')}</span>
+                <span class="q-align-badge ${isRtl ? 'is-rtl' : 'is-ltr'}">${isRtl ? 'R' : 'L'}</span>
+              </div>
+              <strong class="grade-q-text ${alignCls}" dir="${dirAttr}">Q${idx + 1}. ${escapeHtml(ans.questionText)}</strong>
             </div>
             <div style="display:flex; align-items:center; gap:6px;">
               <label style="font-size:0.84rem; font-weight:700;">Points:</label>
@@ -3160,15 +3225,18 @@ import * as fb from './firebase-service.js';
                     <tr><th>#</th><th>Section</th><th>Question</th><th>Type</th><th>Points</th></tr>
                   </thead>
                   <tbody>
-                    ${(data.result.answers || []).map((a, i) => `
+                    ${(data.result.answers || []).map((a, i) => {
+                      const isRtl = a.align === 'right';
+                      return `
                       <tr>
                         <td><strong>${i + 1}</strong></td>
                         <td><span class="q-sec-tag-badge">${escapeHtml(a.sectionName || 'General')}</span></td>
-                        <td>${escapeHtml(a.questionText)}</td>
+                        <td class="${isRtl ? 'quiz-text-rtl' : 'quiz-text-ltr'}" dir="${isRtl ? 'rtl' : 'ltr'}">${escapeHtml(a.questionText)}</td>
                         <td>${escapeHtml(a.type)}</td>
                         <td><strong>${a.awardedPoints} / ${a.maxPoints}</strong></td>
                       </tr>
-                    `).join('')}
+                    `;
+                    }).join('')}
                   </tbody>
                 </table>
               </div>
@@ -3350,10 +3418,12 @@ import * as fb from './firebase-service.js';
       state.quizQuestions = data.questions;
       state.quizCurrentIdx = 0;
       state.quizAnswers = {};
+      state.quizQuestionTransitioning = false;
       state.submittingQuiz = false;
       quizSessionActive = true;
       state.malpracticeArmed = false;
 
+      $('qr-timeout-banner')?.classList.add('hidden');
       $('qr-submitting-overlay')?.classList.add('hidden');
       $('quiz-runner-overlay').classList.remove('hidden');
       renderActiveQuestion();
@@ -3382,8 +3452,34 @@ import * as fb from './firebase-service.js';
     }).join('');
   }
 
+  function captureCurrentQuestionAnswer(q) {
+    if (!q) return;
+    if (q.type === 'optional') {
+      const checked = document.querySelector('#qr-options-wrap input[name="qr-opt"]:checked');
+      if (checked) {
+        const oi = Number(checked.value);
+        if (Number.isInteger(oi)) {
+          state.quizAnswers[q.id] = { questionId: q.id, selectedOptionIndex: oi };
+        }
+      }
+    } else {
+      const ta = $('qr-desc-input');
+      if (ta) {
+        state.quizAnswers[q.id] = { questionId: q.id, textAnswer: ta.value };
+      }
+    }
+  }
+
   function renderActiveQuestion() {
     clearInterval(state.quizTimerHandle);
+    state.quizQuestionTransitioning = false;
+
+    const timeoutBanner = $('qr-timeout-banner');
+    if (timeoutBanner) {
+      timeoutBanner.classList.add('hidden');
+      timeoutBanner.textContent = '';
+    }
+
     const questions = state.quizQuestions;
     const idx = state.quizCurrentIdx;
     const q = questions[idx];
@@ -3395,6 +3491,9 @@ import * as fb from './firebase-service.js';
     // ALWAYS show sequential 1, 2, 3... to every participant regardless of shuffle order
     const displayNum = idx + 1;
     const sectionTitle = (q.sectionName && String(q.sectionName).trim()) ? String(q.sectionName).trim() : 'General';
+    const isRtl = q.align === 'right';
+    const alignCls = isRtl ? 'quiz-text-rtl' : 'quiz-text-ltr';
+    const dirAttr = isRtl ? 'rtl' : 'ltr';
     const optionLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
     $('qr-progress-text').textContent = `Question ${displayNum} / ${questions.length}`;
@@ -3403,8 +3502,8 @@ import * as fb from './firebase-service.js';
     const card = $('qr-question-card');
     const saved = state.quizAnswers[q.id] || {};
 
-    card.classList.remove('card-anim-enter', 'card-anim-shake');
-    // Force reflow so the slide-in animation replays cleanly on every question
+    card.classList.remove('card-anim-enter', 'card-anim-shake', 'is-timing-out');
+    // Force reflow so the entrance animation replays cleanly on every question
     void card.offsetWidth;
     card.classList.add('card-anim-enter');
 
@@ -3414,9 +3513,11 @@ import * as fb from './firebase-service.js';
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
           Section: ${escapeHtml(sectionTitle)}
         </span>
-        <span class="badge" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.24);">
-          ${q.type === 'optional' ? 'Multiple Choice' : 'Descriptive'}
-        </span>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <span class="badge" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.24);">
+            ${q.type === 'optional' ? 'Multiple Choice' : 'Descriptive'}
+          </span>
+        </div>
       </div>
 
       <div class="qr-question-meta-row">
@@ -3427,20 +3528,20 @@ import * as fb from './firebase-service.js';
         </div>
       </div>
 
-      <h2 class="qr-question-text">
+      <h2 class="qr-question-text ${alignCls}" dir="${dirAttr}">
         ${displayNum}. ${escapeHtml(q.text)}
       </h2>
 
       ${q.type === 'optional' ? `
-        <div id="qr-options-wrap">
+        <div id="qr-options-wrap" class="quiz-options-wrap ${isRtl ? 'is-rtl' : ''}" dir="${dirAttr}">
           ${q.options.map((opt, oi) => {
             const selected = saved.selectedOptionIndex === oi;
             const letter = optionLetters[oi] || String(oi + 1);
             return `
-              <div class="quiz-option-choice ${selected ? 'selected' : ''}" data-opt-choice="${oi}" role="button" tabindex="0" aria-pressed="${selected ? 'true' : 'false'}">
+              <div class="quiz-option-choice ${selected ? 'selected' : ''}" style="--opt-delay:${oi * 55}ms;" data-opt-choice="${oi}" role="button" tabindex="0" aria-pressed="${selected ? 'true' : 'false'}">
                 <input type="radio" name="qr-opt" value="${oi}" ${selected ? 'checked' : ''} style="display:none;" />
                 <span class="qr-opt-letter">${letter}</span>
-                <span class="qr-opt-text">${escapeHtml(opt)}</span>
+                <span class="qr-opt-text ${alignCls}" dir="${dirAttr}">${escapeHtml(opt)}</span>
                 <span class="qr-opt-check" aria-hidden="true">&#10003;</span>
               </div>
             `;
@@ -3449,14 +3550,14 @@ import * as fb from './firebase-service.js';
       ` : `
         <div class="form-group" style="margin-bottom:0;">
           <label for="qr-desc-input" style="font-weight:700; color:var(--indigo-950); margin-bottom:8px; display:block;">Write Your Answer</label>
-          <textarea id="qr-desc-input" class="qr-desc-textarea" rows="5" placeholder="Type your detailed answer here...">${escapeHtml(saved.textAnswer || '')}</textarea>
+          <textarea id="qr-desc-input" class="qr-desc-textarea ${alignCls}" dir="${dirAttr}" rows="5" placeholder="${isRtl ? 'اكتب إجابتك هنا...' : 'Type your detailed answer here...'}">${escapeHtml(saved.textAnswer || '')}</textarea>
           <div id="qr-char-counter" class="qr-char-counter">0 words &bull; 0 characters</div>
         </div>
       `}
 
       <div class="qr-runner-footer">
         <span class="muted-text" style="font-size:0.82rem; font-weight:600;">
-          ${idx === questions.length - 1 ? 'Final question — review before submitting.' : `Next up: Question ${displayNum + 1} of ${questions.length}`}
+          ${idx === questions.length - 1 ? 'Final question — auto-submits when time runs out.' : `Next up: Question ${displayNum + 1} of ${questions.length}`}
         </span>
         <button type="button" id="qr-next-btn" class="btn ${idx === questions.length - 1 ? 'btn-success' : 'btn-primary'} qr-next-btn-pro">
           ${idx === questions.length - 1 ? 'Submit Quiz &#10003;' : 'Next Question &rarr;'}
@@ -3466,6 +3567,7 @@ import * as fb from './firebase-service.js';
 
     if (q.type === 'optional') {
       const selectOption = (oi) => {
+        if (state.quizQuestionTransitioning || state.submittingQuiz) return;
         state.quizAnswers[q.id] = { questionId: q.id, selectedOptionIndex: oi };
         card.querySelectorAll('[data-opt-choice]').forEach((c) => {
           const match = Number(c.getAttribute('data-opt-choice')) === oi;
@@ -3497,6 +3599,7 @@ import * as fb from './firebase-service.js';
         if (counter) counter.textContent = `${words} word${words === 1 ? '' : 's'} • ${val.length} character${val.length === 1 ? '' : 's'}`;
       };
       ta.addEventListener('input', () => {
+        if (state.quizQuestionTransitioning || state.submittingQuiz) return;
         state.quizAnswers[q.id] = { questionId: q.id, textAnswer: ta.value };
         updateCounter();
       });
@@ -3504,6 +3607,8 @@ import * as fb from './firebase-service.js';
     }
 
     $('qr-next-btn').addEventListener('click', () => {
+      if (state.quizQuestionTransitioning || state.submittingQuiz) return;
+      captureCurrentQuestionAnswer(q);
       if (q.required) {
         const ans = state.quizAnswers[q.id];
         const hasVal = q.type === 'optional'
@@ -3529,7 +3634,53 @@ import * as fb from './firebase-service.js';
       ring.style.strokeDasharray = `${QR_RING_CIRCUMFERENCE.toFixed(2)}`;
     }
     updateQuestionTimerUI();
-    state.quizTimerHandle = setInterval(updateQuestionTimerUI, 150);
+    state.quizTimerHandle = setInterval(updateQuestionTimerUI, 120);
+  }
+
+  function handleQuestionTimeout() {
+    if (state.quizQuestionTransitioning || state.submittingQuiz) return;
+    state.quizQuestionTransitioning = true;
+    clearInterval(state.quizTimerHandle);
+
+    const idx = state.quizCurrentIdx;
+    const total = state.quizQuestions.length;
+    const q = state.quizQuestions[idx];
+    const isLast = idx >= total - 1;
+
+    // Guarantee the very last selection / typed text is captured before advancing
+    captureCurrentQuestionAnswer(q);
+
+    const card = $('qr-question-card');
+    if (card) card.classList.add('is-timing-out');
+
+    const ans = q ? state.quizAnswers[q.id] : null;
+    const hadSelection = q && (
+      q.type === 'optional'
+        ? Number.isInteger(ans?.selectedOptionIndex)
+        : Boolean(ans?.textAnswer && ans.textAnswer.trim().length > 0)
+    );
+
+    const banner = $('qr-timeout-banner');
+    if (banner) {
+      banner.textContent = isLast
+        ? (hadSelection
+            ? "Time's up on the final question! Saving your last answer & submitting quiz automatically..."
+            : "Time's up on the final question! Submitting your quiz automatically...")
+        : (hadSelection
+            ? `Time's up! Last selection saved — moving to Question ${idx + 2}...`
+            : `Time's up! Moving to Question ${idx + 2}...`);
+      banner.classList.remove('hidden');
+    }
+
+    setTimeout(() => {
+      if (state.submittingQuiz) return;
+      if (isLast) {
+        finishAndSubmitQuiz(false, '');
+      } else {
+        state.quizCurrentIdx += 1;
+        renderActiveQuestion();
+      }
+    }, isLast ? 650 : 550);
   }
 
   function updateQuestionTimerUI() {
@@ -3564,8 +3715,7 @@ import * as fb from './firebase-service.js';
     }
 
     if (remainingMs <= 0) {
-      clearInterval(state.quizTimerHandle);
-      advanceQuestion();
+      handleQuestionTimeout();
     }
   }
 
@@ -3609,11 +3759,17 @@ import * as fb from './firebase-service.js';
 
   async function finishAndSubmitQuiz(malpractice, malpracticeReason) {
     if (state.submittingQuiz) return;
+    // Capture live selection/text for the active question before closing
+    const activeQ = state.quizQuestions[state.quizCurrentIdx];
+    captureCurrentQuestionAnswer(activeQ);
+
     state.submittingQuiz = true;
+    state.quizQuestionTransitioning = false;
     quizSessionActive = false;
     state.malpracticeArmed = false;
     clearInterval(state.quizTimerHandle);
 
+    $('qr-timeout-banner')?.classList.add('hidden');
     $('qr-submitting-overlay')?.classList.remove('hidden');
 
     const answers = state.quizQuestions.map((q) => ({

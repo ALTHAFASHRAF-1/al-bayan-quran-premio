@@ -3473,3 +3473,362 @@ img {
     transition: none !important;
   }
 }
+
+
+/* ==========================================================================
+   MULTILINGUAL QUIZ TYPOGRAPHY (ENGLISH / ARABIC / MALAYALAM),
+   PER-QUESTION R/L ALIGNMENT & PRO ANIMATIONS
+   ========================================================================== */
+
+:root {
+  /* Google Fonts auto-selects each script via unicode-range:
+     English -> Plus Jakarta Sans | Arabic -> Amiri / Cairo | Malayalam -> Noto Sans Malayalam */
+  --font-quiz-ui: 'Plus Jakarta Sans', 'Cairo', 'Noto Sans Malayalam', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-quiz-text: 'Plus Jakarta Sans', 'Amiri', 'Noto Sans Malayalam', 'Cairo', system-ui, -apple-system, sans-serif;
+}
+
+/* Apply famous multilingual font stack across quiz surfaces */
+#admin-sections-card,
+#question-builder-form,
+#admin-questions-list-container,
+#admin-shuffle-launcher-container,
+#admin-submissions-container,
+#grade-modal,
+.quiz-hero-stage,
+.quiz-sections-overview-grid,
+.quiz-result-hero,
+.quiz-runner-overlay {
+  font-family: var(--font-quiz-ui);
+}
+
+/* Per-question script-aware typography & R/L alignment helpers */
+.quiz-text-ltr {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: plaintext;
+  font-family: var(--font-quiz-text);
+  line-height: 1.7;
+}
+
+.quiz-text-rtl {
+  direction: rtl;
+  text-align: right;
+  unicode-bidi: plaintext;
+  font-family: var(--font-quiz-text);
+  line-height: 1.95;
+  letter-spacing: 0;
+}
+
+/* Subtle font-size balance for right-aligned Arabic / Quranic questions */
+.qr-question-text.quiz-text-rtl {
+  font-size: clamp(1.3rem, 2.9vw, 1.72rem);
+  line-height: 2.05;
+  font-weight: 700;
+}
+
+.qr-question-text.quiz-text-ltr {
+  font-size: clamp(1.14rem, 2.5vw, 1.42rem);
+  line-height: 1.65;
+  font-weight: 700;
+}
+
+/* Ensure builder inputs display Arabic / English / Malayalam crisply */
+#qb-text,
+#qb-options-list input[type="text"],
+.qr-desc-textarea {
+  font-family: var(--font-quiz-text);
+}
+
+/* R / L Segmented Toggle in Question Builder */
+.qb-align-toggle {
+  display: inline-flex;
+  align-items: stretch;
+  background: var(--slate-100);
+  border: 1.5px solid var(--slate-300);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  gap: 3px;
+  width: 100%;
+  min-height: 44px;
+}
+
+.qb-align-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--slate-700);
+  font-family: var(--font-quiz-ui);
+  font-size: 0.86rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  white-space: nowrap;
+}
+
+.qb-align-btn:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--indigo-950);
+}
+
+.qb-align-btn.active {
+  background: linear-gradient(135deg, var(--indigo-700), var(--indigo-900));
+  color: var(--white);
+  box-shadow: 0 4px 12px rgba(53, 50, 167, 0.28);
+}
+
+.qb-align-chip-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.qb-align-btn.active .qb-align-chip-letter {
+  background: rgba(250, 204, 21, 0.26);
+  color: #fef08a;
+}
+
+/* Admin Questions List alignment badge */
+.q-align-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.q-align-badge.is-ltr {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.q-align-badge.is-rtl {
+  background: #fdf4ff;
+  color: #86198f;
+  border: 1px solid #f0abfc;
+}
+
+/* RTL Option preview list in Admin Questions */
+.option-list-preview.is-rtl {
+  direction: rtl;
+  text-align: right;
+}
+
+.option-list-preview li {
+  font-family: var(--font-quiz-text);
+  line-height: 1.65;
+}
+
+/* RTL Option Cards in Fullscreen Quiz Runner */
+.quiz-options-wrap.is-rtl .quiz-option-choice {
+  direction: rtl;
+  text-align: right;
+}
+
+.quiz-option-choice .qr-opt-text {
+  font-family: var(--font-quiz-text);
+  line-height: 1.65;
+  font-size: 1.02rem;
+}
+
+.quiz-options-wrap.is-rtl .quiz-option-choice .qr-opt-text {
+  font-size: 1.16rem;
+  line-height: 1.85;
+}
+
+/* ==================== PRO ANIMATIONS & VISUAL POLISH ==================== */
+@keyframes quizSheenSweep {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  100% { transform: translateX(220%) skewX(-18deg); }
+}
+
+@keyframes quizCardEnterPro {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(0.972);
+    filter: blur(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes quizOptionReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes quizBannerDrop {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes quizUrgentGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+  50% { box-shadow: 0 0 22px 6px rgba(239, 68, 68, 0.42); }
+}
+
+@keyframes quizSelectedRipple {
+  0% { box-shadow: 0 0 0 0 rgba(70, 67, 201, 0.42); }
+  100% { box-shadow: 0 8px 24px rgba(70, 67, 201, 0.24), 0 0 0 6px rgba(70, 67, 201, 0); }
+}
+
+/* Shimmer sweep on Hero & Section Banner */
+.quiz-hero-stage,
+.qr-section-banner {
+  position: relative;
+  overflow: hidden;
+}
+
+.qr-section-banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  animation: quizSheenSweep 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.quiz-question-card.card-anim-enter {
+  animation: quizCardEnterPro 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Staggered option card entrance */
+.quiz-question-card.card-anim-enter .quiz-option-choice {
+  opacity: 0;
+  animation: quizOptionReveal 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation-delay: var(--opt-delay, 0ms);
+}
+
+.quiz-option-choice.selected {
+  animation: quizSelectedRipple 0.45s ease-out forwards;
+  opacity: 1 !important;
+}
+
+.quiz-option-choice:focus-visible {
+  outline: none;
+  border-color: var(--indigo-700);
+  box-shadow: 0 0 0 4px rgba(92, 88, 230, 0.22);
+}
+
+/* Steady tabular numerals on timers */
+.qr-ring-timer .timer-badge,
+.quiz-hero-countdown,
+.qr-progress-pill {
+  font-variant-numeric: tabular-nums;
+}
+
+.qr-ring-timer {
+  border-radius: 50%;
+  transition: transform 0.2s ease;
+}
+
+.qr-ring-timer.urgent {
+  animation: quizUrgentGlow 0.9s ease-in-out infinite;
+}
+
+/* Timeout Auto-Advance Banner */
+.qr-timeout-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(239, 68, 68, 0.22));
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  backdrop-filter: blur(8px);
+  color: #fef3c7;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-align: center;
+  animation: quizBannerDrop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Question card subtle top-edge border shine while timing out */
+.quiz-question-card.is-timing-out {
+  opacity: 0.86;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+/* Grade modal RTL support */
+.grade-q-text.quiz-text-rtl,
+.grade-ans-box.quiz-text-rtl {
+  font-size: 1.08rem;
+  line-height: 1.9;
+}
+
+/* Extra small screen responsiveness */
+@media (max-width: 480px) {
+  .qr-question-text.quiz-text-rtl {
+    font-size: 1.2rem;
+    line-height: 1.95;
+  }
+  .qr-question-text.quiz-text-ltr {
+    font-size: 1.06rem;
+    line-height: 1.55;
+  }
+  .quiz-option-choice {
+    padding: 11px 12px;
+    gap: 10px;
+  }
+  .qr-opt-letter {
+    width: 30px;
+    height: 30px;
+    font-size: 0.8rem;
+  }
+  .quiz-runner-topbar {
+    gap: 8px;
+  }
+  .qr-ring-timer,
+  .qr-ring-svg {
+    width: 50px;
+    height: 50px;
+  }
+  .qb-align-toggle {
+    min-height: 42px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-section-banner::after,
+  .qr-ring-timer.urgent,
+  .qr-timeout-banner,
+  .quiz-question-card.card-anim-enter .quiz-option-choice,
+  .quiz-option-choice.selected {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+}

@@ -763,6 +763,7 @@ export async function saveQuizQuestion(questionId, payload) {
   const points = Number(payload.points);
   const timeLimit = Number(payload.timeLimit);
   const required = Boolean(payload.required);
+  const align = payload.align === 'right' ? 'right' : 'left';
   const sectionId = String(payload.sectionId || '').trim();
   const sectionName = String(payload.sectionName || '').trim() || 'General';
 
@@ -790,6 +791,7 @@ export async function saveQuizQuestion(questionId, payload) {
       points,
       timeLimit,
       required,
+      align,
       sectionId,
       sectionName
     };
@@ -804,6 +806,7 @@ export async function saveQuizQuestion(questionId, payload) {
       points,
       timeLimit,
       required,
+      align,
       sectionId,
       sectionName,
       order: Date.now()
@@ -964,6 +967,7 @@ export async function getUserQuizOverview(userId) {
             answers: (sub.answers || []).map((a) => ({
               questionText: a.questionText,
               sectionName: a.sectionName || 'General',
+              align: a.align === 'right' ? 'right' : 'left',
               type: a.type,
               awardedPoints: a.awardedPoints,
               maxPoints: a.maxPoints
@@ -1027,6 +1031,7 @@ export async function startUserQuiz(user) {
       questionId: q.id,
       sectionId: q.sectionId || '',
       sectionName: q.sectionName || 'General',
+      align: q.align === 'right' ? 'right' : 'left',
       questionText: q.text,
       type: q.type,
       options: q.options || [],
@@ -1046,6 +1051,7 @@ export async function startUserQuiz(user) {
       id: q.id,
       sectionId: q.sectionId || '',
       sectionName: q.sectionName || 'General',
+      align: q.align === 'right' ? 'right' : 'left',
       type: q.type,
       text: q.text,
       options: q.options || [],
