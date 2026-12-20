@@ -399,22 +399,48 @@
 
   <!-- Fullscreen Quiz Runner Overlay -->
   <div id="quiz-runner-overlay" class="quiz-runner-overlay hidden">
+    <div class="quiz-ambient-orb orb-1" aria-hidden="true"></div>
+    <div class="quiz-ambient-orb orb-2" aria-hidden="true"></div>
+    <div class="quiz-ambient-orb orb-3" aria-hidden="true"></div>
+
     <div class="quiz-runner-shell">
       <div class="quiz-runner-topbar">
         <div class="quiz-runner-brand">
-          <strong>Al-Bayan Qur'an Premio — Live Quiz</strong>
-          <span class="security-pill">Fullscreen Anti-Malpractice Active</span>
+          <div class="quiz-runner-title-row">
+            <span class="quiz-live-dot" aria-hidden="true"></span>
+            <strong>Al-Bayan Qur'an Premio &mdash; Live Quiz</strong>
+          </div>
+          <span class="security-pill">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Fullscreen Anti-Malpractice Active
+          </span>
         </div>
         <div class="quiz-runner-meta">
-          <span id="qr-progress-text">Question 1 / 1</span>
-          <span id="qr-timer-badge" class="timer-badge">00s</span>
+          <div class="qr-progress-pill" id="qr-progress-text">Question 1 / 1</div>
+          <div class="qr-ring-timer" id="qr-timer-ring-wrap" aria-label="Time remaining">
+            <svg class="qr-ring-svg" viewBox="0 0 56 56">
+              <circle class="qr-ring-track" cx="28" cy="28" r="23" />
+              <circle class="qr-ring-progress" id="qr-timer-ring" cx="28" cy="28" r="23" />
+            </svg>
+            <span id="qr-timer-badge" class="timer-badge">00s</span>
+          </div>
         </div>
       </div>
+
       <div class="quiz-timer-bar-wrap">
         <div id="qr-timer-bar" class="quiz-timer-bar"></div>
       </div>
+
+      <div id="qr-progress-dots" class="qr-progress-dots" aria-label="Quiz progress steps"></div>
+
       <div id="qr-question-card" class="quiz-question-card">
         <!-- Active question rendered here -->
+      </div>
+
+      <div id="qr-submitting-overlay" class="qr-submitting-overlay hidden" aria-live="assertive">
+        <div class="qr-spinner"></div>
+        <h3>Submitting Your Responses...</h3>
+        <p>Please keep this window open while we record your quiz safely.</p>
       </div>
     </div>
   </div>
