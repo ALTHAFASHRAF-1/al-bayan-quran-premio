@@ -202,6 +202,28 @@ import * as fb from './firebase-service.js';
     return `${val.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
   }
 
+  // ==================== MULTILINGUAL QUIZ FONTS & RTL/LTR HELPERS ====================
+  const ARABIC_CHAR_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+  const MALAYALAM_CHAR_RE = /[\u0D00-\u0D7F]/;
+
+  function resolveTextDir(text, preferredDir = 'auto') {
+    if (preferredDir === 'rtl' || preferredDir === 'ltr') return preferredDir;
+    return ARABIC_CHAR_RE.test(String(text || '')) ? 'rtl' : 'ltr';
+  }
+
+  function getQuizLangClass(text, preferredDir = 'auto') {
+    const str = String(text || '');
+    const hasAr = ARABIC_CHAR_RE.test(str);
+    const hasMl = MALAYALAM_CHAR_RE.test(str);
+    const classes = ['quiz-text-official'];
+    if (hasAr) classes.push('lang-ar');
+    if (hasMl) classes.push('lang-ml');
+    if (!hasAr && !hasMl) classes.push('lang-en');
+    const dir = resolveTextDir(str, preferredDir);
+    classes.push(dir === 'rtl' ? 'dir-rtl' : 'dir-ltr');
+    return classes.join(' ');
+  }
+
   function openModal(id) {
     $(id).classList.remove('hidden');
   }
@@ -2097,6 +2119,14 @@ import * as fb from './firebase-service.js';
                 <option value="descriptive">Descriptive (Written Answer)</option>
               </select>
             </div>
+            <div class="form-group">
+              <label for="qb-dir">Text Alignment (RTL / LTR)</label>
+              <select id="qb-dir">
+                <option value="auto">Auto (Arabic R→L, Others L→R)</option>
+                <option value="rtl">Right to Left (R→L / Arabic)</option>
+                <option value="ltr">Left to Right (L→R / English, Malayalam)</option>
+              </select>
+            </div>
             <div class="form-group two-col-mini">
               <div>
                 <label for="qb-points">Custom Mark (Points)</label>
@@ -2404,6 +2434,10 @@ import * as fb from './firebase-service.js';
     optList.querySelectorAll('[data-opt-idx]').forEach(inp => {
       inp.addEventListener('input', () => {
         qbOptionsState[Number(inp.getAttribute('data-opt-idx'))] = inp.value;
+        const pref = $('qb-dir')?.value || 'auto';
+        const dir = resolveTextDir(inp.value || $('qb-text')?.value || '', pref);
+        inp.setAttribute('dir', dir);
+        inp.style.textAlign = dir === 'rtl' ? 'right' : 'left';
       });
     });
     optList.querySelectorAll('[data-rm-opt]').forEach(btn => {
@@ -2414,6 +2448,7 @@ import * as fb from './firebase-service.js';
         renderBuilderOptionsRows();
       });
     });
+    applyBuilderTextDirection();
   }
 
   function resetQuestionBuilderForm() {
@@ -2423,6 +2458,7 @@ import * as fb from './firebase-service.js';
     $('qb-cancel-edit').classList.add('hidden');
     $('qb-type').value = 'optional';
     $('qb-section').value = '';
+    $('qb-dir').value = 'auto';
     $('qb-points').value = '2';
     $('qb-time').value = '30';
     $('qb-text').value = '';
@@ -2431,7 +2467,26 @@ import * as fb from './firebase-service.js';
     qbCorrectIdxState = 0;
     $('qb-options-section').classList.remove('hidden');
     $('qb-descriptive-note').classList.add('hidden');
+    applyBuilderTextDirection();
     renderBuilderOptionsRows();
+  }
+
+  function applyBuilderTextDirection() {
+    const pref = $('qb-dir')?.value || 'auto';
+    const textEl = $('qb-text');
+    if (textEl) {
+      const dir = resolveTextDir(textEl.value, pref);
+      textEl.setAttribute('dir', dir);
+      textEl.className = getQuizLangClass(textEl.value, pref);
+    }
+    const optList = $('qb-options-list');
+    if (optList) {
+      optList.querySelectorAll('[data-opt-idx]').forEach(inp => {
+        const dir = resolveTextDir(inp.value || textEl?.value || '', pref);
+        inp.setAttribute('dir', dir);
+        inp.style.textAlign = dir === 'rtl' ? 'right' : 'left';
+      });
+    }
   }
 
   function loadQuestionIntoBuilder(q) {
@@ -2441,6 +2496,7 @@ import * as fb from './firebase-service.js';
     $('qb-cancel-edit').classList.remove('hidden');
     $('qb-type').value = q.type;
     syncQuestionSectionSelect(q.sectionId || '');
+    $('qb-dir').value = (q.textDir === 'rtl' || q.textDir === 'ltr') ? q.textDir : 'auto';
     $('qb-points').value = q.points;
     $('qb-time').value = q.timeLimit;
     $('qb-text').value = q.text;
@@ -2452,11 +2508,13 @@ import * as fb from './firebase-service.js';
     qbOptionsState = isOpt && Array.isArray(q.options) && q.options.length >= 2 ? [...q.options] : ['', '', '', ''];
     qbCorrectIdxState = isOpt && Number.isInteger(q.correctOptionIndex) ? q.correctOptionIndex : 0;
     renderBuilderOptionsRows();
+    applyBuilderTextDirection();
     $('question-builder-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   function setupQuestionBuilderInPlace() {
     const typeSel = $('qb-type');
+    const dirSel = $('qb-dir');
     qbOptionsState = ['', '', '', ''];
     qbCorrectIdxState = 0;
 
@@ -2466,14 +2524,19 @@ import * as fb from './firebase-service.js';
       $('qb-descriptive-note').classList.toggle('hidden', isOpt);
     });
 
+    dirSel.addEventListener('change', applyBuilderTextDirection);
+    $('qb-text').addEventListener('input', applyBuilderTextDirection);
+
     $('qb-add-option-btn').addEventListener('click', () => {
       qbOptionsState.push('');
       renderBuilderOptionsRows();
+      applyBuilderTextDirection();
     });
 
     $('qb-cancel-edit').addEventListener('click', resetQuestionBuilderForm);
 
     renderBuilderOptionsRows();
+    applyBuilderTextDirection();
 
     $('question-builder-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -2485,6 +2548,7 @@ import * as fb from './firebase-service.js';
       const payload = {
         type: typeSel.value,
         sectionId: $('qb-section').value || '',
+        textDir: dirSel.value || 'auto',
         text: $('qb-text').value.trim(),
         points: Number($('qb-points').value),
         timeLimit: Number($('qb-time').value),
@@ -2526,16 +2590,20 @@ import * as fb from './firebase-service.js';
 
     const renderQuestionCard = (q, displayNum) => {
       const secName = q.sectionId ? (sectionMap.get(q.sectionId) || '') : '';
+      const qDir = resolveTextDir(q.text, q.textDir || 'auto');
+      const qLangCls = getQuizLangClass(q.text, q.textDir || 'auto');
+      const dirBadge = qDir === 'rtl' ? 'R→L' : 'L→R';
       return `
         <div class="question-card-admin">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
-            <div>
+            <div style="flex:1; min-width:0;">
               <span class="badge badge-indigo">Q${displayNum}</span>
               ${secName ? `<span class="badge badge-indigo">${escapeHtml(secName)}</span>` : `<span class="badge badge-amber">General</span>`}
               <span class="badge ${q.type === 'optional' ? 'badge-green' : 'badge-amber'}">${q.type === 'optional' ? 'Optional' : 'Descriptive'}</span>
+              <span class="badge badge-indigo">${dirBadge}</span>
               <span class="badge badge-indigo">${q.points} Mark(s) &bull; ${q.timeLimit}s</span>
               ${q.required ? `<span class="badge badge-red">Required</span>` : ''}
-              <p style="margin:10px 0 4px; font-weight:700; color:var(--slate-900);">${escapeHtml(q.text)}</p>
+              <p class="${qLangCls}" dir="${qDir}" style="margin:10px 0 4px; font-weight:700; color:var(--slate-900);">${escapeHtml(q.text)}</p>
             </div>
             <div style="display:flex; gap:8px;">
               <button type="button" class="btn btn-outline btn-sm" data-edit-q="${escapeHtml(q.id)}">Edit</button>
@@ -2543,9 +2611,9 @@ import * as fb from './firebase-service.js';
             </div>
           </div>
           ${q.type === 'optional' ? `
-            <ul class="option-list-preview">
+            <ul class="option-list-preview" dir="${qDir}">
               ${(q.options || []).map((opt, oi) => `
-                <li class="${oi === q.correctOptionIndex ? 'correct-opt' : ''}">
+                <li class="${oi === q.correctOptionIndex ? 'correct-opt' : ''} ${getQuizLangClass(opt, q.textDir || 'auto')}" dir="${resolveTextDir(opt, q.textDir || 'auto')}">
                   ${oi === q.correctOptionIndex ? '&#10003; ' : ''}${escapeHtml(opt)}
                 </li>
               `).join('')}
@@ -2752,28 +2820,32 @@ import * as fb from './firebase-service.js';
 
     const body = $('grade-modal-body');
     body.innerHTML = (sub.answers || []).map((ans, idx) => {
+      const qDir = resolveTextDir(ans.questionText, ans.textDir || 'auto');
+      const qCls = getQuizLangClass(ans.questionText, ans.textDir || 'auto');
       let answerHtml = '';
       if (ans.type === 'optional') {
         const chosen = Number.isInteger(ans.selectedOptionIndex) ? ans.options[ans.selectedOptionIndex] : 'No answer';
         const correct = Number.isInteger(ans.correctOptionIndex) ? ans.options[ans.correctOptionIndex] : 'N/A';
         const isCorrect = ans.selectedOptionIndex === ans.correctOptionIndex;
         answerHtml = `
-          <div><strong>Participant Answer:</strong> <span class="${isCorrect ? 'badge badge-green' : 'badge badge-red'}">${escapeHtml(chosen)}</span></div>
-          <div style="margin-top:4px;"><strong>Correct Answer:</strong> ${escapeHtml(correct)}</div>
+          <div><strong>Participant Answer:</strong> <span class="${isCorrect ? 'badge badge-green' : 'badge badge-red'} ${getQuizLangClass(chosen, ans.textDir || 'auto')}" dir="${resolveTextDir(chosen, ans.textDir || 'auto')}">${escapeHtml(chosen)}</span></div>
+          <div style="margin-top:4px;"><strong>Correct Answer:</strong> <span class="${getQuizLangClass(correct, ans.textDir || 'auto')}" dir="${resolveTextDir(correct, ans.textDir || 'auto')}">${escapeHtml(correct)}</span></div>
         `;
       } else {
+        const aDir = resolveTextDir(ans.textAnswer || '', ans.textDir || 'auto');
         answerHtml = `
           <div style="margin-top:6px;">
             <strong>Participant Answer (Descriptive):</strong>
-            <div class="instructions-box" style="margin-top:6px; background:#fff;">${escapeHtml(ans.textAnswer || 'No written answer')}</div>
+            <div class="instructions-box ${getQuizLangClass(ans.textAnswer || '', ans.textDir || 'auto')}" dir="${aDir}" style="margin-top:6px; background:#fff;">${escapeHtml(ans.textAnswer || 'No written answer')}</div>
           </div>
         `;
       }
 
       return `
         <div class="question-card-admin">
+          ${ans.sectionName ? `<div class="quiz-section-banner quiz-section-banner-sm"><span>Section:</span> ${escapeHtml(ans.sectionName)}</div>` : ''}
           <div style="display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap;">
-            <strong>Q${idx + 1}. ${escapeHtml(ans.questionText)} ${ans.sectionName ? `<span class="badge badge-indigo" style="margin-left:6px;">${escapeHtml(ans.sectionName)}</span>` : ''}</strong>
+            <strong class="${qCls}" dir="${qDir}" style="flex:1; min-width:220px;">Q${idx + 1}. ${escapeHtml(ans.questionText)}</strong>
             <div style="display:flex; align-items:center; gap:6px;">
               <label style="font-size:0.84rem; font-weight:700;">Points:</label>
               <input type="number" class="inline-input grade-point-input" data-qid="${escapeHtml(ans.questionId)}" min="0" max="${ans.maxPoints}" step="0.5" value="${ans.awardedPoints}" style="width:90px;" />
@@ -2858,7 +2930,7 @@ import * as fb from './firebase-service.js';
                     ${data.result.answers.map((a, i) => `
                       <tr>
                         <td>${i + 1}</td>
-                        <td>${escapeHtml(a.questionText)}${a.sectionName ? ` <span class="badge badge-indigo" style="margin-left:6px;">${escapeHtml(a.sectionName)}</span>` : ''}</td>
+                        <td class="${getQuizLangClass(a.questionText, a.textDir || 'auto')}" dir="${resolveTextDir(a.questionText, a.textDir || 'auto')}">${a.sectionName ? `<span class="badge badge-indigo" style="margin-inline-end:6px;">${escapeHtml(a.sectionName)}</span>` : ''}${escapeHtml(a.questionText)}</td>
                         <td>${escapeHtml(a.type)}</td>
                         <td><strong>${a.awardedPoints} / ${a.maxPoints}</strong></td>
                       </tr>
@@ -2979,31 +3051,44 @@ import * as fb from './firebase-service.js';
     const card = $('qr-question-card');
     const saved = state.quizAnswers[q.id] || {};
 
+    const qDir = resolveTextDir(q.text, q.textDir || 'auto');
+    const qLangCls = getQuizLangClass(q.text, q.textDir || 'auto');
+    const answerInitDir = resolveTextDir(saved.textAnswer || q.text, q.textDir || 'auto');
+
     card.innerHTML = `
+      ${q.sectionName ? `
+        <div class="quiz-section-banner">
+          <span class="quiz-section-label">Section</span>
+          <strong class="${getQuizLangClass(q.sectionName, 'auto')}" dir="${resolveTextDir(q.sectionName, 'auto')}">${escapeHtml(q.sectionName)}</strong>
+        </div>
+      ` : ''}
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap;">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          ${q.sectionName ? `<span class="badge badge-green">${escapeHtml(q.sectionName)}</span>` : ''}
           <span class="badge badge-indigo">${q.points} Mark(s)</span>
         </div>
         ${q.required ? `<span class="badge badge-red">* Required</span>` : `<span class="badge badge-amber">Optional to Answer</span>`}
       </div>
-      <h2 style="margin:0 0 18px; font-size:1.25rem; line-height:1.45; color:var(--indigo-950);">
-        ${idx + 1}. ${escapeHtml(q.text)}
+      <h2 class="quiz-question-heading ${qLangCls}" dir="${qDir}">
+        <span class="quiz-q-num">${idx + 1}.</span> ${escapeHtml(q.text)}
       </h2>
 
       ${q.type === 'optional' ? `
-        <div id="qr-options-wrap">
-          ${q.options.map((opt, oi) => `
-            <div class="quiz-option-choice ${saved.selectedOptionIndex === oi ? 'selected' : ''}" data-opt-choice="${oi}">
-              <input type="radio" name="qr-opt" value="${oi}" ${saved.selectedOptionIndex === oi ? 'checked' : ''} style="pointer-events:none;" />
-              <span>${escapeHtml(opt)}</span>
-            </div>
-          `).join('')}
+        <div id="qr-options-wrap" dir="${qDir}">
+          ${q.options.map((opt, oi) => {
+            const optDir = resolveTextDir(opt, q.textDir || 'auto');
+            const optCls = getQuizLangClass(opt, q.textDir || 'auto');
+            return `
+              <div class="quiz-option-choice ${saved.selectedOptionIndex === oi ? 'selected' : ''} ${optDir === 'rtl' ? 'opt-rtl' : 'opt-ltr'}" data-opt-choice="${oi}" dir="${optDir}">
+                <input type="radio" name="qr-opt" value="${oi}" ${saved.selectedOptionIndex === oi ? 'checked' : ''} style="pointer-events:none;" />
+                <span class="${optCls}" dir="${optDir}">${escapeHtml(opt)}</span>
+              </div>
+            `;
+          }).join('')}
         </div>
       ` : `
         <div class="form-group">
           <label for="qr-desc-input">Write Your Answer</label>
-          <textarea id="qr-desc-input" rows="5" placeholder="Type your detailed answer here...">${escapeHtml(saved.textAnswer || '')}</textarea>
+          <textarea id="qr-desc-input" class="${getQuizLangClass(saved.textAnswer || q.text, q.textDir || 'auto')}" dir="${answerInitDir}" rows="5" placeholder="Type your detailed answer here...">${escapeHtml(saved.textAnswer || '')}</textarea>
         </div>
       `}
 
@@ -3030,6 +3115,9 @@ import * as fb from './firebase-service.js';
       const ta = $('qr-desc-input');
       ta.addEventListener('input', () => {
         state.quizAnswers[q.id] = { questionId: q.id, textAnswer: ta.value };
+        const liveDir = resolveTextDir(ta.value || q.text, q.textDir || 'auto');
+        ta.setAttribute('dir', liveDir);
+        ta.className = getQuizLangClass(ta.value || q.text, q.textDir || 'auto');
       });
     }
 

@@ -1334,6 +1334,118 @@ img {
   font-size: 1.02rem;
 }
 
+/* ==================== OFFICIAL QUIZ FONTS & RTL/LTR ==================== */
+.quiz-text-official {
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans Malayalam', 'Amiri', 'Cairo', sans-serif;
+}
+
+.quiz-text-official.lang-en {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  line-height: 1.55;
+}
+
+.quiz-text-official.lang-ml {
+  font-family: 'Noto Sans Malayalam', 'Plus Jakarta Sans', 'Inter', sans-serif;
+  line-height: 1.75;
+}
+
+.quiz-text-official.lang-ar {
+  font-family: 'Amiri', 'Cairo', 'Noto Sans Arabic', serif;
+  line-height: 1.95;
+  font-size: 1.18em;
+}
+
+.quiz-text-official.dir-rtl {
+  direction: rtl;
+  text-align: right;
+  unicode-bidi: plaintext;
+}
+
+.quiz-text-official.dir-ltr {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: isolate;
+}
+
+.quiz-section-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, var(--indigo-50), #eef2ff);
+  border: 1px solid var(--indigo-200, #c7d2fe);
+  border-top: 3px solid var(--indigo-700);
+  color: var(--indigo-950);
+  font-size: 1rem;
+}
+
+.quiz-section-banner-sm {
+  justify-content: flex-start;
+  padding: 6px 12px;
+  margin-bottom: 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.quiz-section-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--indigo-700);
+  background: var(--white);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--indigo-200, #c7d2fe);
+}
+
+.quiz-question-heading {
+  margin: 0 0 18px;
+  font-size: 1.28rem;
+  color: var(--indigo-950);
+}
+
+.quiz-question-heading.lang-ar {
+  font-size: 1.55rem;
+  line-height: 2;
+}
+
+.quiz-question-heading.lang-ml {
+  font-size: 1.22rem;
+  line-height: 1.85;
+}
+
+.quiz-q-num {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-weight: 800;
+  display: inline-block;
+  margin-inline-end: 6px;
+}
+
+.quiz-option-choice.opt-rtl {
+  flex-direction: row;
+  text-align: right;
+  justify-content: flex-start;
+}
+
+.quiz-option-choice.opt-rtl span {
+  flex: 1;
+}
+
+#qr-desc-input.lang-ar {
+  font-size: 1.25rem;
+  line-height: 1.95;
+}
+
+#qr-desc-input.lang-ml {
+  font-size: 1.05rem;
+  line-height: 1.8;
+}
+
 .clickable-name {
   background: none;
   border: none;

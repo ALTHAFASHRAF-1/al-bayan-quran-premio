@@ -846,6 +846,8 @@ export async function saveQuizQuestion(questionId, payload) {
   const timeLimit = Number(payload.timeLimit);
   const required = Boolean(payload.required);
   const sectionId = String(payload.sectionId || '').trim();
+  const rawDir = String(payload.textDir || 'auto').toLowerCase();
+  const textDir = (rawDir === 'rtl' || rawDir === 'ltr') ? rawDir : 'auto';
 
   if (!text) throw new Error('Question text is required.');
   if (!Number.isFinite(points) || points <= 0) throw new Error('Points must be greater than 0.');
@@ -871,7 +873,8 @@ export async function saveQuizQuestion(questionId, payload) {
       points,
       timeLimit,
       required,
-      sectionId
+      sectionId,
+      textDir
     };
     await updateDoc(doc(db, 'quiz_questions', questionId), updated);
     return { id: questionId, ...updated };
@@ -885,6 +888,7 @@ export async function saveQuizQuestion(questionId, payload) {
       timeLimit,
       required,
       sectionId,
+      textDir,
       order: Date.now()
     };
     const docRef = await addDoc(collection(db, 'quiz_questions'), newDoc);
@@ -1039,6 +1043,7 @@ export async function getUserQuizOverview(userId) {
             answers: (sub.answers || []).map((a) => ({
               questionText: a.questionText,
               sectionName: a.sectionName || '',
+              textDir: a.textDir || 'auto',
               type: a.type,
               awardedPoints: a.awardedPoints,
               maxPoints: a.maxPoints
@@ -1103,6 +1108,7 @@ export async function startUserQuiz(user) {
       questionText: q.text,
       sectionId: q.sectionId || '',
       sectionName: q.sectionName || '',
+      textDir: q.textDir || 'auto',
       displayOrder: idx + 1,
       type: q.type,
       options: q.options || [],
@@ -1124,6 +1130,7 @@ export async function startUserQuiz(user) {
       text: q.text,
       sectionId: q.sectionId || '',
       sectionName: q.sectionName || '',
+      textDir: q.textDir || 'auto',
       options: q.options || [],
       points: q.points,
       timeLimit: q.timeLimit,
