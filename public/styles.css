@@ -1351,8 +1351,8 @@ img {
 
 .quiz-text-official.lang-ar {
   font-family: 'Amiri', 'Cairo', 'Noto Sans Arabic', serif;
-  line-height: 1.95;
-  font-size: 1.18em;
+  line-height: 1.78;
+  font-size: 1.06em;
 }
 
 .quiz-text-official.dir-rtl {
@@ -1404,19 +1404,19 @@ img {
 }
 
 .quiz-question-heading {
-  margin: 0 0 18px;
-  font-size: 1.28rem;
+  margin: 0 0 14px;
+  font-size: 1.12rem;
   color: var(--indigo-950);
 }
 
 .quiz-question-heading.lang-ar {
-  font-size: 1.55rem;
-  line-height: 2;
+  font-size: 1.3rem;
+  line-height: 1.82;
 }
 
 .quiz-question-heading.lang-ml {
-  font-size: 1.22rem;
-  line-height: 1.85;
+  font-size: 1.08rem;
+  line-height: 1.7;
 }
 
 .quiz-q-num {
@@ -3679,14 +3679,14 @@ img {
 
 /* Subtle font-size balance for right-aligned Arabic / Quranic questions */
 .qr-question-text.quiz-text-rtl {
-  font-size: clamp(1.3rem, 2.9vw, 1.72rem);
-  line-height: 2.05;
+  font-size: clamp(1.12rem, 2.3vw, 1.42rem);
+  line-height: 1.85;
   font-weight: 700;
 }
 
 .qr-question-text.quiz-text-ltr {
-  font-size: clamp(1.14rem, 2.5vw, 1.42rem);
-  line-height: 1.65;
+  font-size: clamp(1.02rem, 2vw, 1.22rem);
+  line-height: 1.55;
   font-weight: 700;
 }
 
@@ -3800,13 +3800,13 @@ img {
 
 .quiz-option-choice .qr-opt-text {
   font-family: var(--font-quiz-text);
-  line-height: 1.65;
-  font-size: 1.02rem;
+  line-height: 1.55;
+  font-size: 0.94rem;
 }
 
 .quiz-options-wrap.is-rtl .quiz-option-choice .qr-opt-text {
-  font-size: 1.16rem;
-  line-height: 1.85;
+  font-size: 1.02rem;
+  line-height: 1.7;
 }
 
 /* ==================== PRO ANIMATIONS & VISUAL POLISH ==================== */
@@ -3950,30 +3950,47 @@ img {
 
 /* Extra small screen responsiveness */
 @media (max-width: 480px) {
-  .qr-question-text.quiz-text-rtl {
-    font-size: 1.2rem;
-    line-height: 1.95;
+  .quiz-question-card {
+    padding: 16px 14px;
+    border-radius: 18px;
   }
-  .qr-question-text.quiz-text-ltr {
-    font-size: 1.06rem;
-    line-height: 1.55;
+  .qr-question-text.quiz-text-rtl,
+  .quiz-question-heading.lang-ar {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    margin-bottom: 12px;
+  }
+  .qr-question-text.quiz-text-ltr,
+  .quiz-question-heading.lang-ml {
+    font-size: 0.96rem;
+    line-height: 1.5;
+    margin-bottom: 12px;
   }
   .quiz-option-choice {
-    padding: 11px 12px;
-    gap: 10px;
+    padding: 9px 11px;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .quiz-option-choice .qr-opt-text {
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+  .quiz-options-wrap.is-rtl .quiz-option-choice .qr-opt-text {
+    font-size: 0.95rem;
+    line-height: 1.65;
   }
   .qr-opt-letter {
-    width: 30px;
-    height: 30px;
-    font-size: 0.8rem;
+    width: 28px;
+    height: 28px;
+    font-size: 0.76rem;
   }
   .quiz-runner-topbar {
     gap: 8px;
   }
   .qr-ring-timer,
   .qr-ring-svg {
-    width: 50px;
-    height: 50px;
+    width: 48px;
+    height: 48px;
   }
   .qb-align-toggle {
     min-height: 42px;
