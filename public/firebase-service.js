@@ -9,7 +9,6 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
-  deleteField,
   query,
   where
 } from 'https://www.gstatic.com/firebasejs/11.3.1/firebase-firestore.js';
@@ -25,6 +24,12 @@ const DEFAULT_INSTRUCTIONS =
   '2. Each question has an individual timer. When time runs out, it will automatically move forward.\n' +
   '3. The quiz runs in fullscreen mode. Exiting fullscreen, switching tabs, minimizing, or using restricted keys will trigger an immediate malpractice alert and auto-submit your quiz.\n' +
   '4. You may only participate once during the active quiz window.';
+
+const DEFAULT_VIDEO_INSTRUCTIONS =
+  '1. Upload a clear, good-quality recitation video before the deadline.\n' +
+  '2. Video must be 100 MB or smaller.\n' +
+  '3. You can edit or re-upload your video until the deadline.\n' +
+  '4. Only one video per team is accepted.';
 
 let app = null;
 let db = null;
@@ -91,7 +96,6 @@ async function compressImageFile(file, maxDimension = 1280, quality = 0.8) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return file;
 
-    // White background in case transparent PNG is converted to JPEG
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, targetW, targetH);
     ctx.drawImage(drawSource, 0, 0, targetW, targetH);
@@ -482,8 +486,31 @@ export async function setVideoDeadline(videoDeadline) {
   await setDoc(doc(db, 'settings', 'general'), { videoDeadline: videoDeadline || '' }, { merge: true });
 }
 
+// ==================== VIDEO INSTRUCTIONS ====================
+
+export async function getVideoInstructions() {
+  const { db } = ensureFirebaseReady();
+  const snap = await getDoc(doc(db, 'settings', 'general'));
+  if (!snap.exists()) return DEFAULT_VIDEO_INSTRUCTIONS;
+  const val = snap.data().videoInstructions;
+  return (val !== undefined && val !== null && String(val).trim() !== '')
+    ? String(val)
+    : DEFAULT_VIDEO_INSTRUCTIONS;
+}
+
+export async function saveVideoInstructions(text) {
+  const { db } = ensureFirebaseReady();
+  const clean = String(text || '');
+  await setDoc(doc(db, 'settings', 'general'), { videoInstructions: clean }, { merge: true });
+  return clean;
+}
+
 export async function getAdminVideos() {
-  const [users, videoDeadline] = await Promise.all([getAllUsers(), getVideoDeadline()]);
+  const [users, videoDeadline, videoInstructions] = await Promise.all([
+    getAllUsers(),
+    getVideoDeadline(),
+    getVideoInstructions()
+  ]);
   const videos = users
     .filter((u) => Boolean(u.video))
     .map((u) => ({
@@ -495,14 +522,19 @@ export async function getAdminVideos() {
       video: u.video
     }))
     .sort((a, b) => new Date(b.video.uploadedAt) - new Date(a.video.uploadedAt));
-  return { videoDeadline, videos };
+  return { videoDeadline, videos, videoInstructions };
 }
 
 export async function getUserVideoStatus(userId) {
-  const [user, videoDeadline] = await Promise.all([fetchUserProfile(userId), getVideoDeadline()]);
+  const [user, videoDeadline, videoInstructions] = await Promise.all([
+    fetchUserProfile(userId),
+    getVideoDeadline(),
+    getVideoInstructions()
+  ]);
   const isExpired = videoDeadline ? Date.now() > new Date(videoDeadline).getTime() : false;
   return {
     videoDeadline,
+    videoInstructions,
     isExpired,
     video: user?.video || null
   };
@@ -520,7 +552,6 @@ export async function uploadUserVideo(userId, file, onProgress) {
 
   const up = await uploadToFreeStorage(`videos/${userId}`, file, onProgress);
 
-  // Re-check deadline after upload completes
   const latestDeadline = await getVideoDeadline();
   if (latestDeadline && Date.now() > new Date(latestDeadline).getTime()) {
     throw new Error('Video upload deadline has passed.');
@@ -562,192 +593,6 @@ export async function saveQuizConfig({ instructions, startTime, endTime }) {
   await setDoc(doc(db, 'quiz', 'config'), { instructions, startTime, endTime }, { merge: true });
 }
 
-export async function getQuizSections() {
-  const { db } = ensureFirebaseReady();
-  const snap = await getDoc(doc(db, 'quiz', 'sections'));
-  if (!snap.exists()) return [];
-  const raw = snap.data().sections;
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((s) => s && typeof s.name === 'string' && s.name.trim())
-    .map((s, idx) => ({
-      id: String(s.id || `sec_${idx}`),
-      name: s.name.trim(),
-      order: Number.isFinite(Number(s.order)) ? Number(s.order) : idx
-    }))
-    .sort((a, b) => a.order - b.order)
-    .map((s, idx) => ({ ...s, order: idx }));
-}
-
-export async function saveQuizSections(sections) {
-  const { db } = ensureFirebaseReady();
-  const clean = (Array.isArray(sections) ? sections : [])
-    .filter((s) => s && typeof s.name === 'string' && s.name.trim())
-    .map((s, idx) => ({
-      id: String(s.id || `sec_${Date.now()}_${idx}`),
-      name: s.name.trim(),
-      order: idx
-    }));
-  await setDoc(doc(db, 'quiz', 'sections'), { sections: clean, updatedAt: new Date().toISOString() }, { merge: true });
-  return clean;
-}
-
-export async function getQuizShuffle() {
-  const { db } = ensureFirebaseReady();
-  const snap = await getDoc(doc(db, 'quiz', 'shuffle'));
-  if (!snap.exists()) {
-    return { globalMixedOrder: [], globalMixedAt: '', userOrders: {} };
-  }
-  const data = snap.data() || {};
-  return {
-    globalMixedOrder: Array.isArray(data.globalMixedOrder) ? data.globalMixedOrder : [],
-    globalMixedAt: data.globalMixedAt || '',
-    userOrders: data.userOrders && typeof data.userOrders === 'object' ? data.userOrders : {}
-  };
-}
-
-export async function saveGlobalQuizOrder(questionIds) {
-  const { db } = ensureFirebaseReady();
-  const clean = Array.isArray(questionIds) ? questionIds.filter(Boolean).map(String) : [];
-  await setDoc(
-    doc(db, 'quiz', 'shuffle'),
-    {
-      globalMixedOrder: clean,
-      globalMixedAt: clean.length ? new Date().toISOString() : ''
-    },
-    { merge: true }
-  );
-  return { globalMixedOrder: clean, globalMixedAt: clean.length ? new Date().toISOString() : '' };
-}
-
-export async function saveUserQuizOrder(userId, orderEntry) {
-  if (!userId) throw new Error('User ID is required.');
-  const { db } = ensureFirebaseReady();
-  const ref = doc(db, 'quiz', 'shuffle');
-  const snap = await getDoc(ref);
-
-  if (!orderEntry || !Array.isArray(orderEntry.questionIds) || orderEntry.questionIds.length === 0) {
-    if (!snap.exists()) return null;
-    await updateDoc(ref, { [`userOrders.${userId}`]: deleteField() });
-    return null;
-  }
-
-  const cleanEntry = {
-    questionIds: orderEntry.questionIds.filter(Boolean).map(String),
-    mode: orderEntry.mode === 'random' ? 'random' : 'custom',
-    inputText: String(orderEntry.inputText || '').trim(),
-    updatedAt: new Date().toISOString()
-  };
-
-  if (!snap.exists()) {
-    await setDoc(ref, { globalMixedOrder: [], globalMixedAt: '', userOrders: { [userId]: cleanEntry } });
-  } else {
-    await updateDoc(ref, { [`userOrders.${userId}`]: cleanEntry });
-  }
-  return cleanEntry;
-}
-
-export async function saveAllUserQuizOrders(userOrdersMap) {
-  const { db } = ensureFirebaseReady();
-  const ref = doc(db, 'quiz', 'shuffle');
-  const safeMap = userOrdersMap && typeof userOrdersMap === 'object' ? userOrdersMap : {};
-  await setDoc(ref, { userOrders: safeMap }, { merge: true });
-  return safeMap;
-}
-
-export async function resetAllQuizOrders() {
-  const { db } = ensureFirebaseReady();
-  const ref = doc(db, 'quiz', 'shuffle');
-  await setDoc(
-    ref,
-    { globalMixedOrder: [], globalMixedAt: '', userOrders: {} },
-    { merge: false }
-  );
-  return { globalMixedOrder: [], globalMixedAt: '', userOrders: {} };
-}
-
-export function sortQuestionsBySectionOrder(questions, sections) {
-  const list = Array.isArray(questions) ? [...questions] : [];
-  const secList = Array.isArray(sections) ? sections : [];
-  const secIndex = new Map(secList.map((s, idx) => [s.id, idx]));
-  const secNameMap = new Map(secList.map((s) => [s.id, s.name]));
-
-  return list
-    .map((q) => {
-      const sid = q.sectionId && secIndex.has(q.sectionId) ? q.sectionId : '';
-      const sName = sid ? secNameMap.get(sid) : (q.sectionName && String(q.sectionName).trim() ? String(q.sectionName).trim() : 'General');
-      return {
-        ...q,
-        sectionId: sid,
-        sectionName: sName || 'General'
-      };
-    })
-    .sort((a, b) => {
-      const idxA = a.sectionId && secIndex.has(a.sectionId) ? secIndex.get(a.sectionId) : Number.MAX_SAFE_INTEGER;
-      const idxB = b.sectionId && secIndex.has(b.sectionId) ? secIndex.get(b.sectionId) : Number.MAX_SAFE_INTEGER;
-      if (idxA !== idxB) return idxA - idxB;
-      return (a.order || 0) - (b.order || 0);
-    });
-}
-
-export function resolveOrderedQuestions(questions, sections, shuffle, userId = null) {
-  const canonical = sortQuestionsBySectionOrder(questions, sections);
-  const byId = new Map(canonical.map((q) => [q.id, q]));
-
-  let desiredIds = [];
-  if (userId && shuffle?.userOrders?.[userId]?.questionIds?.length) {
-    desiredIds = shuffle.userOrders[userId].questionIds;
-  } else if (shuffle?.globalMixedOrder?.length) {
-    desiredIds = shuffle.globalMixedOrder;
-  }
-
-  if (!desiredIds.length) return canonical;
-
-  const seen = new Set();
-  const ordered = [];
-  for (const id of desiredIds) {
-    if (!seen.has(id) && byId.has(id)) {
-      seen.add(id);
-      ordered.push(byId.get(id));
-    }
-  }
-  for (const q of canonical) {
-    if (!seen.has(q.id)) {
-      seen.add(q.id);
-      ordered.push(q);
-    }
-  }
-  return ordered;
-}
-
-export function buildSectionsSummary(questions, sections) {
-  const canonical = sortQuestionsBySectionOrder(questions, sections);
-  const map = new Map();
-
-  for (const s of Array.isArray(sections) ? sections : []) {
-    map.set(s.id, { id: s.id, name: s.name, questionCount: 0, totalPoints: 0, totalTime: 0 });
-  }
-
-  for (const q of canonical) {
-    const key = q.sectionId || '__general__';
-    if (!map.has(key)) {
-      map.set(key, {
-        id: q.sectionId || '',
-        name: q.sectionName || 'General',
-        questionCount: 0,
-        totalPoints: 0,
-        totalTime: 0
-      });
-    }
-    const entry = map.get(key);
-    entry.questionCount += 1;
-    entry.totalPoints += Number(q.points) || 0;
-    entry.totalTime += Number(q.timeLimit) || 30;
-  }
-
-  return Array.from(map.values()).filter((s) => s.questionCount > 0 || s.id);
-}
-
 export async function getQuizQuestions() {
   const { db } = ensureFirebaseReady();
   const snap = await getDocs(collection(db, 'quiz_questions'));
@@ -763,9 +608,6 @@ export async function saveQuizQuestion(questionId, payload) {
   const points = Number(payload.points);
   const timeLimit = Number(payload.timeLimit);
   const required = Boolean(payload.required);
-  const align = payload.align === 'right' ? 'right' : 'left';
-  const sectionId = String(payload.sectionId || '').trim();
-  const sectionName = String(payload.sectionName || '').trim() || 'General';
 
   if (!text) throw new Error('Question text is required.');
   if (!Number.isFinite(points) || points <= 0) throw new Error('Points must be greater than 0.');
@@ -790,10 +632,7 @@ export async function saveQuizQuestion(questionId, payload) {
       correctOptionIndex,
       points,
       timeLimit,
-      required,
-      align,
-      sectionId,
-      sectionName
+      required
     };
     await updateDoc(doc(db, 'quiz_questions', questionId), updated);
     return { id: questionId, ...updated };
@@ -806,9 +645,6 @@ export async function saveQuizQuestion(questionId, payload) {
       points,
       timeLimit,
       required,
-      align,
-      sectionId,
-      sectionName,
       order: Date.now()
     };
     const docRef = await addDoc(collection(db, 'quiz_questions'), newDoc);
@@ -842,20 +678,15 @@ export async function getAllSubmissions() {
 }
 
 export async function getAdminQuizData() {
-  const [config, sections, questions, submissions, shuffle, users] = await Promise.all([
+  const [config, questions, submissions] = await Promise.all([
     getQuizConfig(),
-    getQuizSections(),
     getQuizQuestions(),
-    getAllSubmissions(),
-    getQuizShuffle(),
-    getAllUsers()
+    getAllSubmissions()
   ]);
-  const sortedQuestions = sortQuestionsBySectionOrder(questions, sections);
-  const maxScore = sortedQuestions.reduce((sum, q) => sum + (Number(q.points) || 0), 0);
+  const maxScore = questions.reduce((sum, q) => sum + (Number(q.points) || 0), 0);
   return {
-    quiz: { ...config, sections, questions: sortedQuestions, maxScore, shuffle },
-    submissions,
-    users
+    quiz: { ...config, questions, maxScore },
+    submissions
   };
 }
 
@@ -901,12 +732,6 @@ export async function publishAllSubmissions(published = true) {
   );
 }
 
-export async function deleteQuizSubmission(subId) {
-  if (!subId) throw new Error('Submission ID is required.');
-  const { db } = ensureFirebaseReady();
-  await deleteDoc(doc(db, 'quiz_submissions', subId));
-}
-
 // ==================== QUIZ (USER) ====================
 
 function getQuizWindowStatus(quiz, questions) {
@@ -931,17 +756,13 @@ function getQuizWindowStatus(quiz, questions) {
 
 export async function getUserQuizOverview(userId) {
   const { db } = ensureFirebaseReady();
-  const [config, sections, questions, subSnap] = await Promise.all([
+  const [config, questions, subSnap] = await Promise.all([
     getQuizConfig(),
-    getQuizSections(),
     getQuizQuestions(),
     getDoc(doc(db, 'quiz_submissions', userId))
   ]);
 
-  const sortedQuestions = sortQuestionsBySectionOrder(questions, sections);
-  const totalMaxPoints = sortedQuestions.reduce((s, q) => s + (Number(q.points) || 0), 0);
-  const totalTimeSeconds = sortedQuestions.reduce((s, q) => s + (Number(q.timeLimit) || 30), 0);
-  const sectionsSummary = buildSectionsSummary(sortedQuestions, sections).filter((s) => s.questionCount > 0);
+  const totalMaxPoints = questions.reduce((s, q) => s + (Number(q.points) || 0), 0);
 
   if (subSnap.exists()) {
     const sub = subSnap.data();
@@ -949,10 +770,8 @@ export async function getUserQuizOverview(userId) {
       instructions: config.instructions,
       startTime: config.startTime,
       endTime: config.endTime,
-      questionCount: sortedQuestions.length,
+      questionCount: questions.length,
       totalMaxPoints,
-      totalTimeSeconds,
-      sections: sectionsSummary,
       attempted: true,
       canStart: false,
       status: sub.status,
@@ -966,8 +785,6 @@ export async function getUserQuizOverview(userId) {
             maxScore: sub.maxScore,
             answers: (sub.answers || []).map((a) => ({
               questionText: a.questionText,
-              sectionName: a.sectionName || 'General',
-              align: a.align === 'right' ? 'right' : 'left',
               type: a.type,
               awardedPoints: a.awardedPoints,
               maxPoints: a.maxPoints
@@ -977,15 +794,13 @@ export async function getUserQuizOverview(userId) {
     };
   }
 
-  const windowInfo = getQuizWindowStatus(config, sortedQuestions);
+  const windowInfo = getQuizWindowStatus(config, questions);
   return {
     instructions: config.instructions,
     startTime: config.startTime,
     endTime: config.endTime,
-    questionCount: sortedQuestions.length,
+    questionCount: questions.length,
     totalMaxPoints,
-    totalTimeSeconds,
-    sections: sectionsSummary,
     attempted: false,
     canStart: windowInfo.canStart,
     windowStatus: windowInfo.status,
@@ -1003,19 +818,13 @@ export async function startUserQuiz(user) {
     throw new Error('You have already participated in this quiz. Only one attempt is allowed.');
   }
 
-  const [config, sections, questions, shuffle] = await Promise.all([
-    getQuizConfig(),
-    getQuizSections(),
-    getQuizQuestions(),
-    getQuizShuffle()
-  ]);
+  const [config, questions] = await Promise.all([getQuizConfig(), getQuizQuestions()]);
   const windowInfo = getQuizWindowStatus(config, questions);
   if (!windowInfo.canStart) {
     throw new Error(windowInfo.message);
   }
 
-  const orderedQuestions = resolveOrderedQuestions(questions, sections, shuffle, user.id);
-  const maxScore = orderedQuestions.reduce((sum, q) => sum + (Number(q.points) || 0), 0);
+  const maxScore = questions.reduce((sum, q) => sum + (Number(q.points) || 0), 0);
 
   await setDoc(subRef, {
     userId: user.id,
@@ -1027,11 +836,8 @@ export async function startUserQuiz(user) {
     malpractice: false,
     malpracticeReason: '',
     published: false,
-    answers: orderedQuestions.map((q) => ({
+    answers: questions.map((q) => ({
       questionId: q.id,
-      sectionId: q.sectionId || '',
-      sectionName: q.sectionName || 'General',
-      align: q.align === 'right' ? 'right' : 'left',
       questionText: q.text,
       type: q.type,
       options: q.options || [],
@@ -1047,11 +853,8 @@ export async function startUserQuiz(user) {
 
   return {
     submissionId: user.id,
-    questions: orderedQuestions.map((q) => ({
+    questions: questions.map((q) => ({
       id: q.id,
-      sectionId: q.sectionId || '',
-      sectionName: q.sectionName || 'General',
-      align: q.align === 'right' ? 'right' : 'left',
       type: q.type,
       text: q.text,
       options: q.options || [],
