@@ -25,12 +25,6 @@ const DEFAULT_INSTRUCTIONS =
   '3. The quiz runs in fullscreen mode. Exiting fullscreen, switching tabs, minimizing, or using restricted keys will trigger an immediate malpractice alert and auto-submit your quiz.\n' +
   '4. You may only participate once during the active quiz window.';
 
-const DEFAULT_VIDEO_INSTRUCTIONS =
-  '1. Upload a clear, good-quality recitation video before the deadline.\n' +
-  '2. Video must be 100 MB or smaller.\n' +
-  '3. You can edit or re-upload your video until the deadline.\n' +
-  '4. Only one video per team is accepted.';
-
 let app = null;
 let db = null;
 
@@ -96,6 +90,7 @@ async function compressImageFile(file, maxDimension = 1280, quality = 0.8) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return file;
 
+    // White background in case transparent PNG is converted to JPEG
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, targetW, targetH);
     ctx.drawImage(drawSource, 0, 0, targetW, targetH);
@@ -486,31 +481,8 @@ export async function setVideoDeadline(videoDeadline) {
   await setDoc(doc(db, 'settings', 'general'), { videoDeadline: videoDeadline || '' }, { merge: true });
 }
 
-// ==================== VIDEO INSTRUCTIONS ====================
-
-export async function getVideoInstructions() {
-  const { db } = ensureFirebaseReady();
-  const snap = await getDoc(doc(db, 'settings', 'general'));
-  if (!snap.exists()) return DEFAULT_VIDEO_INSTRUCTIONS;
-  const val = snap.data().videoInstructions;
-  return (val !== undefined && val !== null && String(val).trim() !== '')
-    ? String(val)
-    : DEFAULT_VIDEO_INSTRUCTIONS;
-}
-
-export async function saveVideoInstructions(text) {
-  const { db } = ensureFirebaseReady();
-  const clean = String(text || '');
-  await setDoc(doc(db, 'settings', 'general'), { videoInstructions: clean }, { merge: true });
-  return clean;
-}
-
 export async function getAdminVideos() {
-  const [users, videoDeadline, videoInstructions] = await Promise.all([
-    getAllUsers(),
-    getVideoDeadline(),
-    getVideoInstructions()
-  ]);
+  const [users, videoDeadline] = await Promise.all([getAllUsers(), getVideoDeadline()]);
   const videos = users
     .filter((u) => Boolean(u.video))
     .map((u) => ({
@@ -522,19 +494,14 @@ export async function getAdminVideos() {
       video: u.video
     }))
     .sort((a, b) => new Date(b.video.uploadedAt) - new Date(a.video.uploadedAt));
-  return { videoDeadline, videos, videoInstructions };
+  return { videoDeadline, videos };
 }
 
 export async function getUserVideoStatus(userId) {
-  const [user, videoDeadline, videoInstructions] = await Promise.all([
-    fetchUserProfile(userId),
-    getVideoDeadline(),
-    getVideoInstructions()
-  ]);
+  const [user, videoDeadline] = await Promise.all([fetchUserProfile(userId), getVideoDeadline()]);
   const isExpired = videoDeadline ? Date.now() > new Date(videoDeadline).getTime() : false;
   return {
     videoDeadline,
-    videoInstructions,
     isExpired,
     video: user?.video || null
   };
@@ -552,6 +519,7 @@ export async function uploadUserVideo(userId, file, onProgress) {
 
   const up = await uploadToFreeStorage(`videos/${userId}`, file, onProgress);
 
+  // Re-check deadline after upload completes
   const latestDeadline = await getVideoDeadline();
   if (latestDeadline && Date.now() > new Date(latestDeadline).getTime()) {
     throw new Error('Video upload deadline has passed.');
