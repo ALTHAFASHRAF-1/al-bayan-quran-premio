@@ -1798,6 +1798,7 @@ import * as fb from './firebase-service.js';
                 <option value="descriptive">Descriptive (Written Answer)</option>
               </select>
             </div>
+            <div class="form-group two-col-mini full-span">
             <div class="form-group">
               <label>Text Alignment (R / L)</label>
               <div class="qb-align-toggle" role="group" aria-label="Question text alignment">
@@ -1820,6 +1821,8 @@ import * as fb from './firebase-service.js';
               </div>
             </div>
             <div class="form-group full-span">
+              <label for="qb-text">Question *</label>
+              <textarea id="qb-text" rows="2" placeholder="Enter your question here..." required></textarea>
               <label for="qb-text">Question * <span class="muted-text" style="font-weight:500;">(Supports English, Arabic &amp; Malayalam)</span></label>
               <textarea id="qb-text" class="quiz-text-ltr" dir="ltr" rows="3" placeholder="Enter your question in English, Arabic, or Malayalam..." required></textarea>
             </div>
@@ -2161,6 +2164,7 @@ import * as fb from './firebase-service.js';
     optList.innerHTML = qbOptionsState.map((val, i) => `
       <div class="option-row-builder">
         <input type="radio" name="qb-correct" value="${i}" ${i === qbCorrectIdxState ? 'checked' : ''} title="Tick as correct answer" />
+        <input type="text" class="inline-input" data-opt-idx="${i}" placeholder="Option ${i + 1}" value="${escapeHtml(val)}" />
         <input type="text" class="inline-input ${isRtl ? 'quiz-text-rtl' : 'quiz-text-ltr'}" dir="${isRtl ? 'rtl' : 'ltr'}" data-opt-idx="${i}" placeholder="Option ${i + 1}" value="${escapeHtml(val)}" />
         ${qbOptionsState.length > 2 ? `<button type="button" class="btn btn-danger btn-sm" data-rm-opt="${i}">&times;</button>` : ''}
       </div>
@@ -2405,6 +2409,7 @@ import * as fb from './firebase-service.js';
                           <span class="badge badge-indigo">${q.points} Mark(s) &bull; ${q.timeLimit}s</span>
                           ${q.required ? `<span class="badge badge-red">Required</span>` : ''}
                         </div>
+                        <p style="margin:10px 0 4px; font-weight:700; color:var(--slate-900); line-height:1.45;">${escapeHtml(q.text)}</p>
                         <p class="${isRtl ? 'quiz-text-rtl' : 'quiz-text-ltr'}" dir="${isRtl ? 'rtl' : 'ltr'}" style="margin:10px 0 4px; font-weight:700; color:var(--slate-900);">${escapeHtml(q.text)}</p>
                       </div>
                       <div style="display:flex; gap:8px;">
@@ -2413,6 +2418,7 @@ import * as fb from './firebase-service.js';
                       </div>
                     </div>
                     ${q.type === 'optional' ? `
+                      <ul class="option-list-preview">
                       <ul class="option-list-preview ${isRtl ? 'is-rtl' : ''}" dir="${isRtl ? 'rtl' : 'ltr'}">
                         ${(q.options || []).map((opt, oi) => `
                           <li class="${oi === q.correctOptionIndex ? 'correct-opt' : ''}">
@@ -2988,6 +2994,8 @@ import * as fb from './firebase-service.js';
         const correct = Number.isInteger(ans.correctOptionIndex) ? ans.options[ans.correctOptionIndex] : 'N/A';
         const isCorrect = ans.selectedOptionIndex === ans.correctOptionIndex;
         answerHtml = `
+          <div><strong>Participant Answer:</strong> <span class="${isCorrect ? 'badge badge-green' : 'badge badge-red'}">${escapeHtml(chosen)}</span></div>
+          <div style="margin-top:4px;"><strong>Correct Answer:</strong> ${escapeHtml(correct)}</div>
           <div><strong>Participant Answer:</strong> <span class="${isCorrect ? 'badge badge-green' : 'badge badge-red'} ${alignCls}" dir="${dirAttr}">${escapeHtml(chosen)}</span></div>
           <div style="margin-top:4px;"><strong>Correct Answer:</strong> <span class="${alignCls}" dir="${dirAttr}">${escapeHtml(correct)}</span></div>
         `;
@@ -2995,6 +3003,7 @@ import * as fb from './firebase-service.js';
         answerHtml = `
           <div style="margin-top:6px;">
             <strong>Participant Answer (Descriptive):</strong>
+            <div class="instructions-box" style="margin-top:6px; background:#fff;">${escapeHtml(ans.textAnswer || 'No written answer')}</div>
             <div class="instructions-box grade-ans-box ${alignCls}" dir="${dirAttr}" style="margin-top:6px; background:#fff;">${escapeHtml(ans.textAnswer || 'No written answer')}</div>
           </div>
         `;
@@ -3004,6 +3013,8 @@ import * as fb from './firebase-service.js';
         <div class="question-card-admin">
           <div style="display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap;">
             <div style="display:flex; flex-direction:column; gap:5px; flex:1; min-width:200px;">
+              <span class="q-sec-tag-badge" style="width:fit-content;">Section: ${escapeHtml(ans.sectionName || 'General')}</span>
+              <strong>Q${idx + 1}. ${escapeHtml(ans.questionText)}</strong>
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <span class="q-sec-tag-badge" style="width:fit-content;">Section: ${escapeHtml(ans.sectionName || 'General')}</span>
                 <span class="q-align-badge ${isRtl ? 'is-rtl' : 'is-ltr'}">${isRtl ? 'R' : 'L'}</span>
@@ -3225,16 +3236,19 @@ import * as fb from './firebase-service.js';
                     <tr><th>#</th><th>Section</th><th>Question</th><th>Type</th><th>Points</th></tr>
                   </thead>
                   <tbody>
+                    ${(data.result.answers || []).map((a, i) => `
                     ${(data.result.answers || []).map((a, i) => {
                       const isRtl = a.align === 'right';
                       return `
                       <tr>
                         <td><strong>${i + 1}</strong></td>
                         <td><span class="q-sec-tag-badge">${escapeHtml(a.sectionName || 'General')}</span></td>
+                        <td>${escapeHtml(a.questionText)}</td>
                         <td class="${isRtl ? 'quiz-text-rtl' : 'quiz-text-ltr'}" dir="${isRtl ? 'rtl' : 'ltr'}">${escapeHtml(a.questionText)}</td>
                         <td>${escapeHtml(a.type)}</td>
                         <td><strong>${a.awardedPoints} / ${a.maxPoints}</strong></td>
                       </tr>
+                    `).join('')}
                     `;
                     }).join('')}
                   </tbody>
@@ -3502,6 +3516,8 @@ import * as fb from './firebase-service.js';
     const card = $('qr-question-card');
     const saved = state.quizAnswers[q.id] || {};
 
+    card.classList.remove('card-anim-enter', 'card-anim-shake');
+    // Force reflow so the slide-in animation replays cleanly on every question
     card.classList.remove('card-anim-enter', 'card-anim-shake', 'is-timing-out');
     // Force reflow so the entrance animation replays cleanly on every question
     void card.offsetWidth;
@@ -3512,6 +3528,9 @@ import * as fb from './firebase-service.js';
         <span class="qr-section-label-pill">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
           Section: ${escapeHtml(sectionTitle)}
+        </span>
+        <span class="badge" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.24);">
+          ${q.type === 'optional' ? 'Multiple Choice' : 'Descriptive'}
         </span>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
           <span class="badge" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.24);">
@@ -3528,19 +3547,23 @@ import * as fb from './firebase-service.js';
         </div>
       </div>
 
+      <h2 class="qr-question-text">
       <h2 class="qr-question-text ${alignCls}" dir="${dirAttr}">
         ${displayNum}. ${escapeHtml(q.text)}
       </h2>
 
       ${q.type === 'optional' ? `
+        <div id="qr-options-wrap">
         <div id="qr-options-wrap" class="quiz-options-wrap ${isRtl ? 'is-rtl' : ''}" dir="${dirAttr}">
           ${q.options.map((opt, oi) => {
             const selected = saved.selectedOptionIndex === oi;
             const letter = optionLetters[oi] || String(oi + 1);
             return `
+              <div class="quiz-option-choice ${selected ? 'selected' : ''}" data-opt-choice="${oi}" role="button" tabindex="0" aria-pressed="${selected ? 'true' : 'false'}">
               <div class="quiz-option-choice ${selected ? 'selected' : ''}" style="--opt-delay:${oi * 55}ms;" data-opt-choice="${oi}" role="button" tabindex="0" aria-pressed="${selected ? 'true' : 'false'}">
                 <input type="radio" name="qr-opt" value="${oi}" ${selected ? 'checked' : ''} style="display:none;" />
                 <span class="qr-opt-letter">${letter}</span>
+                <span class="qr-opt-text">${escapeHtml(opt)}</span>
                 <span class="qr-opt-text ${alignCls}" dir="${dirAttr}">${escapeHtml(opt)}</span>
                 <span class="qr-opt-check" aria-hidden="true">&#10003;</span>
               </div>
@@ -3550,6 +3573,7 @@ import * as fb from './firebase-service.js';
       ` : `
         <div class="form-group" style="margin-bottom:0;">
           <label for="qr-desc-input" style="font-weight:700; color:var(--indigo-950); margin-bottom:8px; display:block;">Write Your Answer</label>
+          <textarea id="qr-desc-input" class="qr-desc-textarea" rows="5" placeholder="Type your detailed answer here...">${escapeHtml(saved.textAnswer || '')}</textarea>
           <textarea id="qr-desc-input" class="qr-desc-textarea ${alignCls}" dir="${dirAttr}" rows="5" placeholder="${isRtl ? 'اكتب إجابتك هنا...' : 'Type your detailed answer here...'}">${escapeHtml(saved.textAnswer || '')}</textarea>
           <div id="qr-char-counter" class="qr-char-counter">0 words &bull; 0 characters</div>
         </div>
@@ -3557,6 +3581,7 @@ import * as fb from './firebase-service.js';
 
       <div class="qr-runner-footer">
         <span class="muted-text" style="font-size:0.82rem; font-weight:600;">
+          ${idx === questions.length - 1 ? 'Final question — review before submitting.' : `Next up: Question ${displayNum + 1} of ${questions.length}`}
           ${idx === questions.length - 1 ? 'Final question — auto-submits when time runs out.' : `Next up: Question ${displayNum + 1} of ${questions.length}`}
         </span>
         <button type="button" id="qr-next-btn" class="btn ${idx === questions.length - 1 ? 'btn-success' : 'btn-primary'} qr-next-btn-pro">
@@ -3634,6 +3659,7 @@ import * as fb from './firebase-service.js';
       ring.style.strokeDasharray = `${QR_RING_CIRCUMFERENCE.toFixed(2)}`;
     }
     updateQuestionTimerUI();
+    state.quizTimerHandle = setInterval(updateQuestionTimerUI, 150);
     state.quizTimerHandle = setInterval(updateQuestionTimerUI, 120);
   }
 
@@ -3715,6 +3741,8 @@ import * as fb from './firebase-service.js';
     }
 
     if (remainingMs <= 0) {
+      clearInterval(state.quizTimerHandle);
+      advanceQuestion();
       handleQuestionTimeout();
     }
   }
