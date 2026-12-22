@@ -1294,6 +1294,46 @@ img {
   font-size: 0.84rem;
 }
 
+.shuffle-settings-box {
+  margin-top: 8px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--indigo-200, #c7d2fe);
+  background: var(--indigo-50);
+}
+
+.section-row-admin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-sm);
+  background: var(--slate-100);
+  margin-bottom: 10px;
+}
+
+.question-section-group {
+  margin-bottom: 20px;
+  padding-top: 4px;
+}
+
+.question-section-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--indigo-50);
+  border-left: 4px solid var(--indigo-700);
+  color: var(--indigo-950);
+  font-size: 1.02rem;
+}
+
 .clickable-name {
   background: none;
   border: none;

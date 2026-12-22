@@ -93,6 +93,8 @@ import * as fb from './firebase-service.js';
     whatsappGroupLink: '',
     adminQuizData: null,
     editingQuestionId: null,
+    editingSectionId: null,
+    questionSectionFilter: 'all',
     quizQuestions: [],
     quizCurrentIdx: 0,
     quizAnswers: {},
@@ -1941,6 +1943,8 @@ import * as fb from './firebase-service.js';
     try {
       state.adminQuizData = await fb.getAdminQuizData();
       state.editingQuestionId = null;
+      state.editingSectionId = null;
+      state.questionSectionFilter = 'all';
       drawAdminQuizPage();
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
@@ -1985,7 +1989,25 @@ import * as fb from './firebase-service.js';
               <input type="datetime-local" id="qc-end" value="${escapeHtml(toLocalInputValue(quiz.endTime))}" />
             </div>
           </div>
-          <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+          <div class="shuffle-settings-box">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+              <label style="display:flex; align-items:center; gap:8px; font-weight:700; cursor:pointer; color:var(--indigo-950);">
+                <input type="checkbox" id="qc-shuffle" ${quiz.shuffleQuestions ? 'checked' : ''} />
+                Shuffle questions order for each user (every user gets all questions numbered 1, 2, 3, 4...)
+              </label>
+              <span id="qc-shuffle-badge" class="badge ${quiz.shuffleQuestions ? 'badge-green' : 'badge-amber'}">
+                ${quiz.shuffleQuestions ? 'Shuffle ON' : 'Shuffle OFF'}
+              </span>
+            </div>
+            <div id="qc-shuffle-mode-wrap" class="${quiz.shuffleQuestions ? '' : 'hidden'}" style="margin-top:10px;">
+              <label for="qc-shuffle-mode" style="display:block; font-size:0.84rem; font-weight:600; color:var(--slate-700); margin-bottom:4px;">Shuffle Mode</label>
+              <select id="qc-shuffle-mode" style="max-width:420px;">
+                <option value="all" ${quiz.shuffleMode !== 'within_sections' ? 'selected' : ''}>Shuffle all questions across all sections</option>
+                <option value="within_sections" ${quiz.shuffleMode === 'within_sections' ? 'selected' : ''}>Keep sections grouped, shuffle inside each section</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:14px;">
             <button type="submit" id="qc-save-btn" class="btn btn-primary">Save Instructions &amp; Schedule</button>
             <button type="button" id="qc-preview-btn" class="btn btn-outline btn-sm">Preview Instructions</button>
           </div>
@@ -2031,6 +2053,31 @@ import * as fb from './firebase-service.js';
         </div>
       </div>
 
+      <!-- 1c. Quiz Sections Manager -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Quiz Sections</h2>
+            <p class="modal-sub">Organize questions into sections (for example: Addition, Subtraction, Tajweed, Tafseer).</p>
+          </div>
+          <button type="button" id="sec-cancel-edit" class="btn btn-ghost btn-sm hidden">Cancel Edit</button>
+        </div>
+        <form id="section-builder-form">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="sec-name">Section Name *</label>
+              <input type="text" id="sec-name" placeholder="e.g. Addition, Subtraction, Tajweed..." required />
+            </div>
+            <div class="form-group">
+              <label for="sec-desc">Short Description (Optional)</label>
+              <input type="text" id="sec-desc" placeholder="Optional note about this section" />
+            </div>
+          </div>
+          <button type="submit" id="sec-submit-btn" class="btn btn-primary">+ Add Section</button>
+        </form>
+        <div id="admin-sections-list-container" style="margin-top:18px;"></div>
+      </div>
+
       <!-- 2. Question Builder -->
       <div class="card">
         <div class="card-header">
@@ -2039,6 +2086,10 @@ import * as fb from './firebase-service.js';
         </div>
         <form id="question-builder-form">
           <div class="form-grid">
+            <div class="form-group">
+              <label for="qb-section">Section</label>
+              <select id="qb-section"></select>
+            </div>
             <div class="form-group">
               <label for="qb-type">Question Type</label>
               <select id="qb-type">
@@ -2116,6 +2167,14 @@ import * as fb from './firebase-service.js';
       });
     };
 
+    $('qc-shuffle').addEventListener('change', (e) => {
+      const on = Boolean(e.target.checked);
+      $('qc-shuffle-mode-wrap').classList.toggle('hidden', !on);
+      const b = $('qc-shuffle-badge');
+      b.className = `badge ${on ? 'badge-green' : 'badge-amber'}`;
+      b.textContent = on ? 'Shuffle ON' : 'Shuffle OFF';
+    });
+
     $('quiz-config-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const saveBtn = $('qc-save-btn');
@@ -2125,16 +2184,20 @@ import * as fb from './firebase-service.js';
         const cfg = {
           instructions: $('qc-instructions').value,
           startTime: fromLocalInputValue($('qc-start').value),
-          endTime: fromLocalInputValue($('qc-end').value)
+          endTime: fromLocalInputValue($('qc-end').value),
+          shuffleQuestions: $('qc-shuffle').checked,
+          shuffleMode: $('qc-shuffle-mode').value
         };
         await fb.saveQuizConfig(cfg);
         state.adminQuizData.quiz.instructions = cfg.instructions;
         state.adminQuizData.quiz.startTime = cfg.startTime;
         state.adminQuizData.quiz.endTime = cfg.endTime;
+        state.adminQuizData.quiz.shuffleQuestions = cfg.shuffleQuestions;
+        state.adminQuizData.quiz.shuffleMode = cfg.shuffleMode;
         $('qc-instructions-preview').innerHTML =
           renderInstructionsSectionHtml('Quiz Instructions', cfg.instructions);
         refreshQuizSchedTable();
-        toast('Quiz instructions & schedule saved!', 'success');
+        toast('Quiz instructions, schedule & shuffle settings saved!', 'success');
       } catch (err) {
         toast(err.message, 'error');
       } finally {
@@ -2165,9 +2228,160 @@ import * as fb from './firebase-service.js';
       box.classList.toggle('hidden');
     });
 
+    setupSectionManager();
     setupQuestionBuilderInPlace();
+    renderAdminSectionsList();
+    syncQuestionSectionSelect();
     renderAdminQuestionsList();
     renderAdminSubmissionsTable();
+  }
+
+  function syncQuestionSectionSelect(selectedId = null) {
+    const sel = $('qb-section');
+    if (!sel) return;
+    const prev = selectedId !== null ? selectedId : sel.value;
+    const sections = state.adminQuizData?.quiz?.sections || [];
+    sel.innerHTML = `<option value="">General (No Section)</option>` +
+      sections.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+    sel.value = sections.some(s => s.id === prev) ? prev : '';
+  }
+
+  function resetSectionBuilderForm() {
+    state.editingSectionId = null;
+    $('sec-name').value = '';
+    $('sec-desc').value = '';
+    $('sec-submit-btn').textContent = '+ Add Section';
+    $('sec-cancel-edit').classList.add('hidden');
+  }
+
+  function setupSectionManager() {
+    $('sec-cancel-edit').addEventListener('click', resetSectionBuilderForm);
+
+    $('section-builder-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('sec-submit-btn');
+      const name = $('sec-name').value.trim();
+      const description = $('sec-desc').value.trim();
+      if (!name) {
+        toast('Section name is required.', 'warning');
+        return;
+      }
+      btn.disabled = true;
+      const sections = [...(state.adminQuizData.quiz.sections || [])];
+      try {
+        if (state.editingSectionId) {
+          const idx = sections.findIndex(s => s.id === state.editingSectionId);
+          if (idx > -1) sections[idx] = { ...sections[idx], name, description };
+        } else {
+          sections.push({
+            id: `sec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name,
+            description,
+            order: sections.length
+          });
+        }
+        const saved = await fb.saveQuizSections(sections);
+        state.adminQuizData.quiz.sections = saved;
+        toast(state.editingSectionId ? 'Section updated!' : 'Section added!', 'success');
+        resetSectionBuilderForm();
+        renderAdminSectionsList();
+        syncQuestionSectionSelect();
+        renderAdminQuestionsList();
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  function renderAdminSectionsList() {
+    const container = $('admin-sections-list-container');
+    if (!container) return;
+    const sections = state.adminQuizData.quiz.sections || [];
+    const questions = state.adminQuizData.quiz.questions || [];
+
+    if (sections.length === 0) {
+      container.innerHTML = `<p class="muted-text" style="margin:0;">No sections added yet. Add sections like <strong>Addition</strong> or <strong>Subtraction</strong> to group your questions.</p>`;
+      return;
+    }
+
+    container.innerHTML = sections.map((sec, idx) => {
+      const count = questions.filter(q => q.sectionId === sec.id).length;
+      return `
+        <div class="section-row-admin">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span class="badge badge-indigo">Section ${idx + 1}</span>
+            <strong style="color:var(--indigo-950); font-size:1rem;">${escapeHtml(sec.name)}</strong>
+            <span class="badge badge-green">${count} question${count === 1 ? '' : 's'}</span>
+            ${sec.description ? `<span class="muted-text">${escapeHtml(sec.description)}</span>` : ''}
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-ghost btn-sm" data-move-sec="${escapeHtml(sec.id)}" data-move-dir="-1" ${idx === 0 ? 'disabled' : ''} title="Move up">&uarr;</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-move-sec="${escapeHtml(sec.id)}" data-move-dir="1" ${idx === sections.length - 1 ? 'disabled' : ''} title="Move down">&darr;</button>
+            <button type="button" class="btn btn-outline btn-sm" data-edit-sec="${escapeHtml(sec.id)}">Edit</button>
+            <button type="button" class="btn btn-danger btn-sm" data-del-sec="${escapeHtml(sec.id)}">Delete</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.querySelectorAll('[data-move-sec]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const sid = btn.getAttribute('data-move-sec');
+        const dir = Number(btn.getAttribute('data-move-dir'));
+        const list = [...(state.adminQuizData.quiz.sections || [])];
+        const idx = list.findIndex(s => s.id === sid);
+        const swapIdx = idx + dir;
+        if (idx < 0 || swapIdx < 0 || swapIdx >= list.length) return;
+        [list[idx], list[swapIdx]] = [list[swapIdx], list[idx]];
+        try {
+          const saved = await fb.saveQuizSections(list);
+          state.adminQuizData.quiz.sections = saved;
+          renderAdminSectionsList();
+          syncQuestionSectionSelect();
+          renderAdminQuestionsList();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-edit-sec]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sec = sections.find(s => s.id === btn.getAttribute('data-edit-sec'));
+        if (!sec) return;
+        state.editingSectionId = sec.id;
+        $('sec-name').value = sec.name;
+        $('sec-desc').value = sec.description || '';
+        $('sec-submit-btn').textContent = 'Update Section';
+        $('sec-cancel-edit').classList.remove('hidden');
+        $('section-builder-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
+
+    container.querySelectorAll('[data-del-sec]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const sid = btn.getAttribute('data-del-sec');
+        const sec = sections.find(s => s.id === sid);
+        if (!confirm(`Delete section "${sec?.name || ''}"? Questions in this section will be kept under "General (No Section)".`)) return;
+        try {
+          const nextSections = await fb.deleteQuizSection(sid, sections);
+          state.adminQuizData.quiz.sections = nextSections;
+          state.adminQuizData.quiz.questions = (state.adminQuizData.quiz.questions || []).map(q =>
+            q.sectionId === sid ? { ...q, sectionId: '' } : q
+          );
+          if (state.editingSectionId === sid) resetSectionBuilderForm();
+          if (state.questionSectionFilter === sid) state.questionSectionFilter = 'all';
+          renderAdminSectionsList();
+          syncQuestionSectionSelect();
+          renderAdminQuestionsList();
+          toast('Section deleted. Its questions moved to General.', 'info');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    });
   }
 
   let qbOptionsState = ['', '', '', ''];
@@ -2208,6 +2422,7 @@ import * as fb from './firebase-service.js';
     $('qb-submit-btn').textContent = 'Add Question';
     $('qb-cancel-edit').classList.add('hidden');
     $('qb-type').value = 'optional';
+    $('qb-section').value = '';
     $('qb-points').value = '2';
     $('qb-time').value = '30';
     $('qb-text').value = '';
@@ -2225,6 +2440,7 @@ import * as fb from './firebase-service.js';
     $('qb-submit-btn').textContent = 'Update Question';
     $('qb-cancel-edit').classList.remove('hidden');
     $('qb-type').value = q.type;
+    syncQuestionSectionSelect(q.sectionId || '');
     $('qb-points').value = q.points;
     $('qb-time').value = q.timeLimit;
     $('qb-text').value = q.text;
@@ -2268,6 +2484,7 @@ import * as fb from './firebase-service.js';
 
       const payload = {
         type: typeSel.value,
+        sectionId: $('qb-section').value || '',
         text: $('qb-text').value.trim(),
         points: Number($('qb-points').value),
         timeLimit: Number($('qb-time').value),
@@ -2288,6 +2505,7 @@ import * as fb from './firebase-service.js';
         }
         recalcAdminQuizMaxScore();
         resetQuestionBuilderForm();
+        renderAdminSectionsList();
         renderAdminQuestionsList();
       } catch (err) {
         toast(err.message, 'error');
@@ -2302,14 +2520,18 @@ import * as fb from './firebase-service.js';
     const container = $('admin-questions-list-container');
     if (!container) return;
     const questions = state.adminQuizData.quiz.questions || [];
+    const sections = state.adminQuizData.quiz.sections || [];
+    const sectionMap = new Map(sections.map(s => [s.id, s.name]));
+    const filter = state.questionSectionFilter || 'all';
 
-    container.innerHTML = `
-      <h3 style="margin:0 0 14px; color:var(--indigo-950);">Questions List (${questions.length})</h3>
-      ${questions.length === 0 ? `<p class="muted-text">No questions added yet.</p>` : questions.map((q, idx) => `
+    const renderQuestionCard = (q, displayNum) => {
+      const secName = q.sectionId ? (sectionMap.get(q.sectionId) || '') : '';
+      return `
         <div class="question-card-admin">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
             <div>
-              <span class="badge badge-indigo">Q${idx + 1}</span>
+              <span class="badge badge-indigo">Q${displayNum}</span>
+              ${secName ? `<span class="badge badge-indigo">${escapeHtml(secName)}</span>` : `<span class="badge badge-amber">General</span>`}
               <span class="badge ${q.type === 'optional' ? 'badge-green' : 'badge-amber'}">${q.type === 'optional' ? 'Optional' : 'Descriptive'}</span>
               <span class="badge badge-indigo">${q.points} Mark(s) &bull; ${q.timeLimit}s</span>
               ${q.required ? `<span class="badge badge-red">Required</span>` : ''}
@@ -2330,8 +2552,67 @@ import * as fb from './firebase-service.js';
             </ul>
           ` : ''}
         </div>
-      `).join('')}
+      `;
+    };
+
+    let bodyHtml = '';
+    if (questions.length === 0) {
+      bodyHtml = `<p class="muted-text">No questions added yet.</p>`;
+    } else if (sections.length === 0 || filter !== 'all') {
+      const filtered = filter === 'all'
+        ? questions
+        : (filter === '__none__'
+            ? questions.filter(q => !q.sectionId || !sectionMap.has(q.sectionId))
+            : questions.filter(q => q.sectionId === filter));
+      bodyHtml = filtered.length === 0
+        ? `<p class="muted-text">No questions in this section yet.</p>`
+        : filtered.map((q, idx) => renderQuestionCard(q, idx + 1)).join('');
+    } else {
+      let counter = 0;
+      const groups = sections.map(sec => ({
+        title: sec.name,
+        desc: sec.description || '',
+        items: questions.filter(q => q.sectionId === sec.id)
+      }));
+      const uncategorized = questions.filter(q => !q.sectionId || !sectionMap.has(q.sectionId));
+      if (uncategorized.length > 0) {
+        groups.push({ title: 'General (No Section)', desc: '', items: uncategorized });
+      }
+      bodyHtml = groups
+        .filter(g => g.items.length > 0)
+        .map(g => `
+          <div class="question-section-group">
+            <div class="question-section-group-head">
+              <strong>${escapeHtml(g.title)}</strong>
+              <span class="badge badge-indigo">${g.items.length} question${g.items.length === 1 ? '' : 's'}</span>
+            </div>
+            ${g.desc ? `<p class="muted-text" style="margin:0 0 10px;">${escapeHtml(g.desc)}</p>` : ''}
+            ${g.items.map(q => renderQuestionCard(q, ++counter)).join('')}
+          </div>
+        `).join('');
+    }
+
+    container.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <h3 style="margin:0; color:var(--indigo-950);">Questions List (${questions.length})</h3>
+        ${sections.length > 0 ? `
+          <select id="ql-section-filter" class="inline-input" style="max-width:260px;">
+            <option value="all" ${filter === 'all' ? 'selected' : ''}>All Sections</option>
+            ${sections.map(s => `<option value="${escapeHtml(s.id)}" ${filter === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
+            <option value="__none__" ${filter === '__none__' ? 'selected' : ''}>General (No Section)</option>
+          </select>
+        ` : ''}
+      </div>
+      ${bodyHtml}
     `;
+
+    const filterSel = $('ql-section-filter');
+    if (filterSel) {
+      filterSel.addEventListener('change', (e) => {
+        state.questionSectionFilter = e.target.value;
+        renderAdminQuestionsList();
+      });
+    }
 
     container.querySelectorAll('[data-edit-q]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2348,6 +2629,7 @@ import * as fb from './firebase-service.js';
         state.adminQuizData.quiz.questions = state.adminQuizData.quiz.questions.filter(x => x.id !== qid);
         if (state.editingQuestionId === qid) resetQuestionBuilderForm();
         recalcAdminQuizMaxScore();
+        renderAdminSectionsList();
         renderAdminQuestionsList();
         toast('Question deleted.', 'info');
       });
@@ -2389,6 +2671,7 @@ import * as fb from './firebase-service.js';
                 <td>${escapeHtml(sub.registerId)}</td>
                 <td><strong>${sub.totalScore} / ${sub.maxScore}</strong></td>
                 <td>
+                  ${sub.shuffled ? `<span class="badge badge-indigo">Shuffled Order</span> ` : ''}
                   ${sub.malpractice ? `<span class="badge badge-red" title="${escapeHtml(sub.malpracticeReason)}">Malpractice Auto-Submit</span> ` : ''}
                   ${sub.status === 'in_progress'
                     ? `<span class="badge badge-amber">In Progress</span>`
@@ -2490,7 +2773,7 @@ import * as fb from './firebase-service.js';
       return `
         <div class="question-card-admin">
           <div style="display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap;">
-            <strong>Q${idx + 1}. ${escapeHtml(ans.questionText)}</strong>
+            <strong>Q${idx + 1}. ${escapeHtml(ans.questionText)} ${ans.sectionName ? `<span class="badge badge-indigo" style="margin-left:6px;">${escapeHtml(ans.sectionName)}</span>` : ''}</strong>
             <div style="display:flex; align-items:center; gap:6px;">
               <label style="font-size:0.84rem; font-weight:700;">Points:</label>
               <input type="number" class="inline-input grade-point-input" data-qid="${escapeHtml(ans.questionId)}" min="0" max="${ans.maxPoints}" step="0.5" value="${ans.awardedPoints}" style="width:90px;" />
@@ -2575,7 +2858,7 @@ import * as fb from './firebase-service.js';
                     ${data.result.answers.map((a, i) => `
                       <tr>
                         <td>${i + 1}</td>
-                        <td>${escapeHtml(a.questionText)}</td>
+                        <td>${escapeHtml(a.questionText)}${a.sectionName ? ` <span class="badge badge-indigo" style="margin-left:6px;">${escapeHtml(a.sectionName)}</span>` : ''}</td>
                         <td>${escapeHtml(a.type)}</td>
                         <td><strong>${a.awardedPoints} / ${a.maxPoints}</strong></td>
                       </tr>
@@ -2698,7 +2981,10 @@ import * as fb from './firebase-service.js';
 
     card.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap;">
-        <span class="badge badge-indigo">${q.points} Mark(s)</span>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          ${q.sectionName ? `<span class="badge badge-green">${escapeHtml(q.sectionName)}</span>` : ''}
+          <span class="badge badge-indigo">${q.points} Mark(s)</span>
+        </div>
         ${q.required ? `<span class="badge badge-red">* Required</span>` : `<span class="badge badge-amber">Optional to Answer</span>`}
       </div>
       <h2 style="margin:0 0 18px; font-size:1.25rem; line-height:1.45; color:var(--indigo-950);">

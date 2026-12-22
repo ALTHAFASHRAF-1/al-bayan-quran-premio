@@ -702,22 +702,132 @@ export async function getQuizConfig() {
   const { db } = ensureFirebaseReady();
   const snap = await getDoc(doc(db, 'quiz', 'config'));
   if (!snap.exists()) {
-    return { instructions: DEFAULT_INSTRUCTIONS, startTime: '', endTime: '' };
+    return {
+      instructions: DEFAULT_INSTRUCTIONS,
+      startTime: '',
+      endTime: '',
+      sections: [],
+      shuffleQuestions: false,
+      shuffleMode: 'all'
+    };
   }
   const data = snap.data();
+  const sections = Array.isArray(data.sections)
+    ? [...data.sections]
+        .filter((s) => s && s.id && s.name)
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    : [];
   return {
     instructions: data.instructions !== undefined ? data.instructions : DEFAULT_INSTRUCTIONS,
     startTime: data.startTime || '',
-    endTime: data.endTime || ''
+    endTime: data.endTime || '',
+    sections,
+    shuffleQuestions: Boolean(data.shuffleQuestions),
+    shuffleMode: data.shuffleMode === 'within_sections' ? 'within_sections' : 'all'
   };
 }
 
-export async function saveQuizConfig({ instructions, startTime, endTime }) {
+export async function saveQuizConfig({
+  instructions,
+  startTime,
+  endTime,
+  shuffleQuestions,
+  shuffleMode
+}) {
   if (startTime && endTime && new Date(startTime).getTime() >= new Date(endTime).getTime()) {
     throw new Error('Quiz ending date & time must be after starting date & time.');
   }
   const { db } = ensureFirebaseReady();
-  await setDoc(doc(db, 'quiz', 'config'), { instructions, startTime, endTime }, { merge: true });
+  const patch = { instructions, startTime, endTime };
+  if (typeof shuffleQuestions === 'boolean') {
+    patch.shuffleQuestions = shuffleQuestions;
+  }
+  if (shuffleMode === 'all' || shuffleMode === 'within_sections') {
+    patch.shuffleMode = shuffleMode;
+  }
+  await setDoc(doc(db, 'quiz', 'config'), patch, { merge: true });
+}
+
+export async function saveQuizSections(sections) {
+  const { db } = ensureFirebaseReady();
+  const clean = (Array.isArray(sections) ? sections : [])
+    .map((s, idx) => ({
+      id: String(s.id || `sec_${Date.now()}_${idx}`),
+      name: String(s.name || '').trim(),
+      description: String(s.description || '').trim(),
+      order: idx
+    }))
+    .filter((s) => s.name);
+  await setDoc(doc(db, 'quiz', 'config'), { sections: clean }, { merge: true });
+  return clean;
+}
+
+export async function deleteQuizSection(sectionId, currentSections = null) {
+  const { db } = ensureFirebaseReady();
+  const sections = currentSections || (await getQuizConfig()).sections;
+  const nextSections = sections
+    .filter((s) => s.id !== sectionId)
+    .map((s, idx) => ({ ...s, order: idx }));
+  await setDoc(doc(db, 'quiz', 'config'), { sections: nextSections }, { merge: true });
+
+  // Safely unassign any questions under the deleted section so no questions are lost
+  const qSnap = await getDocs(collection(db, 'quiz_questions'));
+  const toUpdate = qSnap.docs.filter((d) => d.data().sectionId === sectionId);
+  await Promise.all(toUpdate.map((d) => updateDoc(doc(db, 'quiz_questions', d.id), { sectionId: '' })));
+  return nextSections;
+}
+
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildOrderedQuestionsForUser(questions, config) {
+  const sections = Array.isArray(config?.sections) ? config.sections : [];
+  const sectionOrderMap = new Map(sections.map((s, idx) => [s.id, idx]));
+  const sectionNameMap = new Map(sections.map((s) => [s.id, s.name]));
+
+  const enriched = questions.map((q) => ({
+    ...q,
+    sectionId: q.sectionId || '',
+    sectionName: (q.sectionId && sectionNameMap.get(q.sectionId)) || ''
+  }));
+
+  if (config?.shuffleQuestions) {
+    if (config.shuffleMode === 'within_sections' && sections.length > 0) {
+      const grouped = new Map();
+      for (const q of enriched) {
+        const key = q.sectionId && sectionOrderMap.has(q.sectionId) ? q.sectionId : '__none__';
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key).push(q);
+      }
+      const ordered = [];
+      for (const sec of sections) {
+        if (grouped.has(sec.id)) ordered.push(...shuffleArray(grouped.get(sec.id)));
+      }
+      if (grouped.has('__none__')) {
+        ordered.push(...shuffleArray(grouped.get('__none__')));
+      }
+      return ordered;
+    }
+    return shuffleArray(enriched);
+  }
+
+  // Default order: grouped by section order (uncategorized last), then question order
+  if (sections.length > 0) {
+    return [...enriched].sort((a, b) => {
+      const aSec = sectionOrderMap.has(a.sectionId) ? sectionOrderMap.get(a.sectionId) : Number.MAX_SAFE_INTEGER;
+      const bSec = sectionOrderMap.has(b.sectionId) ? sectionOrderMap.get(b.sectionId) : Number.MAX_SAFE_INTEGER;
+      if (aSec !== bSec) return aSec - bSec;
+      return (a.order || 0) - (b.order || 0);
+    });
+  }
+
+  return enriched;
 }
 
 export async function getQuizQuestions() {
@@ -735,6 +845,7 @@ export async function saveQuizQuestion(questionId, payload) {
   const points = Number(payload.points);
   const timeLimit = Number(payload.timeLimit);
   const required = Boolean(payload.required);
+  const sectionId = String(payload.sectionId || '').trim();
 
   if (!text) throw new Error('Question text is required.');
   if (!Number.isFinite(points) || points <= 0) throw new Error('Points must be greater than 0.');
@@ -759,7 +870,8 @@ export async function saveQuizQuestion(questionId, payload) {
       correctOptionIndex,
       points,
       timeLimit,
-      required
+      required,
+      sectionId
     };
     await updateDoc(doc(db, 'quiz_questions', questionId), updated);
     return { id: questionId, ...updated };
@@ -772,6 +884,7 @@ export async function saveQuizQuestion(questionId, payload) {
       points,
       timeLimit,
       required,
+      sectionId,
       order: Date.now()
     };
     const docRef = await addDoc(collection(db, 'quiz_questions'), newDoc);
@@ -925,6 +1038,7 @@ export async function getUserQuizOverview(userId) {
             maxScore: sub.maxScore,
             answers: (sub.answers || []).map((a) => ({
               questionText: a.questionText,
+              sectionName: a.sectionName || '',
               type: a.type,
               awardedPoints: a.awardedPoints,
               maxPoints: a.maxPoints
@@ -970,7 +1084,8 @@ export async function startUserQuiz(user) {
     throw new Error(windowInfo.message);
   }
 
-  const maxScore = questions.reduce((sum, q) => sum + (Number(q.points) || 0), 0);
+  const orderedQuestions = buildOrderedQuestionsForUser(questions, config);
+  const maxScore = orderedQuestions.reduce((sum, q) => sum + (Number(q.points) || 0), 0);
 
   await setDoc(subRef, {
     userId: user.id,
@@ -982,9 +1097,13 @@ export async function startUserQuiz(user) {
     malpractice: false,
     malpracticeReason: '',
     published: false,
-    answers: questions.map((q) => ({
+    shuffled: Boolean(config.shuffleQuestions),
+    answers: orderedQuestions.map((q, idx) => ({
       questionId: q.id,
       questionText: q.text,
+      sectionId: q.sectionId || '',
+      sectionName: q.sectionName || '',
+      displayOrder: idx + 1,
       type: q.type,
       options: q.options || [],
       correctOptionIndex: q.correctOptionIndex ?? null,
@@ -999,10 +1118,12 @@ export async function startUserQuiz(user) {
 
   return {
     submissionId: user.id,
-    questions: questions.map((q) => ({
+    questions: orderedQuestions.map((q) => ({
       id: q.id,
       type: q.type,
       text: q.text,
+      sectionId: q.sectionId || '',
+      sectionName: q.sectionName || '',
       options: q.options || [],
       points: q.points,
       timeLimit: q.timeLimit,
