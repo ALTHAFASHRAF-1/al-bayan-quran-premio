@@ -213,6 +213,52 @@ import * as fb from './firebase-service.js';
     });
   }
 
+  function getPlayableVideoSources(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return [];
+    const sources = [];
+    // For Cloudinary video URLs (especially iPhone .mov / HEVC), serve H.264/MP4 first for universal browser playback
+    const match = raw.match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/)(.+)(\.[^./?#]+)([?#].*)?$/i);
+    if (match) {
+      const [, prefix, rest, ext, suffix = ''] = match;
+      const lowerExt = ext.toLowerCase();
+      if (lowerExt !== '.mp4' && !/\/?f_mp4/i.test(rest)) {
+        const transcoded = `${prefix}f_mp4,q_auto/${rest}.mp4${suffix}`;
+        sources.push({ src: transcoded, type: 'video/mp4' });
+      } else if (lowerExt === '.mp4') {
+        sources.push({ src: raw, type: 'video/mp4' });
+        return sources;
+      }
+      if (lowerExt === '.mov') {
+        sources.push({ src: raw, type: 'video/quicktime' });
+      } else {
+        sources.push({ src: raw, type: '' });
+      }
+      return sources;
+    }
+    if (/\.mov([?#]|$)/i.test(raw)) {
+      sources.push({ src: raw, type: 'video/quicktime' });
+    } else if (/\.mp4([?#]|$)/i.test(raw)) {
+      sources.push({ src: raw, type: 'video/mp4' });
+    } else {
+      sources.push({ src: raw, type: '' });
+    }
+    return sources;
+  }
+
+  function renderVideoPlayerHtml(url) {
+    const sources = getPlayableVideoSources(url);
+    const sourceTags = sources
+      .map(s => `<source src="${escapeHtml(s.src)}"${s.type ? ` type="${escapeHtml(s.type)}"` : ''} />`)
+      .join('');
+    return `
+      <video class="video-player" controls playsinline preload="metadata" controlsList="nodownload">
+        ${sourceTags}
+        Your browser does not support video playback.
+      </video>
+    `;
+  }
+
   function formatBytes(bytes) {
     if (!bytes) return '0 B';
     const units = ['B', 'KB', 'MB', 'GB'];
@@ -1922,10 +1968,7 @@ import * as fb from './firebase-service.js';
                       <button type="button" class="btn btn-danger btn-sm" data-remove-video="${escapeHtml(item.userId)}" data-remove-video-name="${escapeHtml(item.name)}">Remove Video</button>
                     </div>
                   </div>
-                  <video class="video-player" controls preload="metadata" controlsList="nodownload">
-                    <source src="${escapeHtml(item.video.url)}" />
-                    Your browser does not support video playback.
-                  </video>
+                  ${renderVideoPlayerHtml(item.video.url)}
                 </div>
               `).join('')}
           </div>
@@ -2084,9 +2127,9 @@ import * as fb from './firebase-service.js';
           ${canUpload ? `
             <div class="upload-box" style="margin-top:18px;">
               <p style="margin:0 0 14px; font-weight:600; color:var(--indigo-950);">
-                ${hasVideo ? 'You can edit / re-upload your video until the deadline.' : 'Select your recitation video file to upload.'}
+                ${hasVideo ? 'You can edit / re-upload your video until the deadline (MP4, MOV, WebM).' : 'Select your recitation video file to upload (MP4, MOV, WebM supported).'}
               </p>
-              <input type="file" id="user-video-input" accept="video/*" hidden />
+              <input type="file" id="user-video-input" accept="video/*,.mov,.mp4,.m4v,.webm,.3gp,video/quicktime,video/mp4" hidden />
               <button type="button" id="user-video-pick-btn" class="btn btn-primary">
                 ${hasVideo ? 'Edit / Re-upload Video' : 'Upload Video'}
               </button>
@@ -2123,10 +2166,7 @@ import * as fb from './firebase-service.js';
               <p class="muted-text" style="margin:0 0 12px;">
                 File: ${escapeHtml(data.video.originalName)} (${formatBytes(data.video.size)}) &bull; Uploaded ${escapeHtml(formatDateTime(data.video.uploadedAt))}
               </p>
-              <video class="video-player" controls preload="metadata" controlsList="nodownload">
-                <source src="${escapeHtml(data.video.url)}" />
-                Your browser does not support video playback.
-              </video>
+              ${renderVideoPlayerHtml(data.video.url)}
             </div>
           ` : (isExpired ? `<p class="muted-text" style="margin-top:16px;">No video was uploaded before the deadline.</p>` : '')}
         </div>

@@ -132,12 +132,22 @@ export function precompressImage(file) {
   return compressedImageCache.get(file);
 }
 
+const VIDEO_EXT_RE = /\.(mov|mp4|m4v|webm|mkv|avi|3gp|3g2|ogv|ogg|wmv|flv|mpeg|mpg)$/i;
+
+export function isVideoFile(file) {
+  if (!file) return false;
+  if (file.type && (file.type.startsWith('video/') || file.type === 'application/quicktime')) {
+    return true;
+  }
+  return VIDEO_EXT_RE.test(String(file.name || ''));
+}
+
 export async function uploadToFreeStorage(folder, file, onProgress) {
   if (!isCloudinaryConfigured()) {
     throw new Error('Free file storage (Cloudinary) is not configured yet. Please add your Cloud Name and Unsigned Upload Preset in public/firebase-config.js.');
   }
 
-  const isVideo = file.type && file.type.startsWith('video/');
+  const isVideo = isVideoFile(file);
   const maxBytes = isVideo ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
   if (file.size > maxBytes) {
     throw new Error(
@@ -740,6 +750,9 @@ export async function getUserVideoStatus(userId) {
 }
 
 export async function uploadUserVideo(userId, file, onProgress) {
+  if (!isVideoFile(file)) {
+    throw new Error('Please select a valid video file (e.g. MP4, MOV, M4V, WebM).');
+  }
   const { db } = ensureFirebaseReady();
   const [user, settings] = await Promise.all([
     fetchUserProfile(userId),
@@ -765,6 +778,7 @@ export async function uploadUserVideo(userId, file, onProgress) {
 
   const videoData = {
     originalName: file.name,
+    mimeType: file.type || (String(file.name || '').toLowerCase().endsWith('.mov') ? 'video/quicktime' : 'video/mp4'),
     url: up.url,
     storagePath: up.storagePath,
     size: file.size,
