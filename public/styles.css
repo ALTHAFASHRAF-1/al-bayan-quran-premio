@@ -4142,3 +4142,81 @@ img {
     font-size: 0.78rem;
   }
 }
+
+/* ==================== ONLINE / OFFLINE PRESENCE BADGES ==================== */
+.presence-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.presence-badge.is-online {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.presence-badge.is-offline {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.presence-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.presence-badge.is-online .presence-dot {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.22);
+  animation: presencePulse 1.8s ease-in-out infinite;
+}
+
+.presence-badge.is-offline .presence-dot {
+  background: #94a3b8;
+}
+
+@keyframes presencePulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.22); }
+  50% { box-shadow: 0 0 0 5px rgba(22, 163, 74, 0.08); }
+}
+
+.presence-filter-group {
+  display: inline-flex;
+  align-items: center;
+  background: var(--slate-100);
+  border: 1px solid var(--slate-200);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.presence-filter-btn {
+  border: none;
+  background: transparent;
+  color: var(--slate-700);
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.presence-filter-btn:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.presence-filter-btn.active {
+  background: var(--indigo-700);
+  color: var(--white);
+}

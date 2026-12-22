@@ -9,6 +9,7 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  onSnapshot,
   query,
   where
 } from 'https://www.gstatic.com/firebasejs/11.3.1/firebase-firestore.js';
@@ -321,6 +322,80 @@ export async function getAllUsers() {
   return snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+}
+
+export function subscribeAllUsers(onChange, onError) {
+  const { db } = ensureFirebaseReady();
+  return onSnapshot(
+    collection(db, 'users'),
+    (snap) => {
+      const users = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      onChange(users);
+    },
+    (err) => {
+      if (typeof onError === 'function') onError(err);
+    }
+  );
+}
+
+// ==================== ONLINE / OFFLINE PRESENCE ====================
+export const PRESENCE_ONLINE_WINDOW_MS = 3 * 60 * 1000;
+
+export function isUserCurrentlyOnline(user) {
+  const p = user?.presence;
+  if (!p || p.online !== true || !p.lastSeen) return false;
+  const ts = new Date(p.lastSeen).getTime();
+  if (Number.isNaN(ts)) return false;
+  return Date.now() - ts <= PRESENCE_ONLINE_WINDOW_MS;
+}
+
+export async function setUserPresence(userId, online, page = 'home') {
+  if (!userId) return;
+  try {
+    const { db } = ensureFirebaseReady();
+    await updateDoc(doc(db, 'users', userId), {
+      presence: {
+        online: Boolean(online),
+        lastSeen: new Date().toISOString(),
+        page: String(page || 'home')
+      }
+    });
+  } catch {
+    // Non-critical presence update failure should never block user flows
+  }
+}
+
+export function sendUserOfflineBeacon(userId, page = 'home') {
+  if (!userId || !isFirebaseConfigured()) return;
+  const url =
+    `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseConfig.projectId)}` +
+    `/databases/(default)/documents/users/${encodeURIComponent(userId)}` +
+    `?updateMask.fieldPaths=presence`;
+  const body = JSON.stringify({
+    fields: {
+      presence: {
+        mapValue: {
+          fields: {
+            online: { booleanValue: false },
+            lastSeen: { stringValue: new Date().toISOString() },
+            page: { stringValue: String(page || 'home') }
+          }
+        }
+      }
+    }
+  });
+  try {
+    fetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true
+    }).catch(() => {});
+  } catch {
+    // Ignore unload errors
+  }
 }
 
 async function assertUniqueRegisterId(registerId, excludeUserId = null) {

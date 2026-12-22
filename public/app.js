@@ -111,6 +111,7 @@ import * as fb from './firebase-service.js';
     role: null,
     user: null,
     activePage: 'home',
+    adminUsersFilter: 'all',
     adminUsers: [],
     whatsappGroupLink: '',
     adminQuizData: null,
@@ -764,6 +765,7 @@ import * as fb from './firebase-service.js';
           state.role = 'user';
           state.user = user;
           const initialPage = getInitialPageForRole('user', saved.activePage);
+          startUserPresenceTracking(initialPage);
           showAppShell(initialPage);
           return;
         }
@@ -781,7 +783,82 @@ import * as fb from './firebase-service.js';
     }
   }
 
+  // ==================== ONLINE / OFFLINE PRESENCE LIFECYCLE ====================
+  let presenceHeartbeatHandle = null;
+  let lastPresencePushAt = 0;
+  let adminUsersUnsub = null;
+  let adminPresenceTickHandle = null;
+
+  function formatPresencePageLabel(page) {
+    if (page === 'video') return 'Video';
+    if (page === 'quiz') return 'Quiz';
+    if (page === 'result') return 'Result';
+    return 'Home';
+  }
+
+  function renderUserPresenceBadgeHtml(u) {
+    const online = fb.isUserCurrentlyOnline(u);
+    const p = u?.presence;
+    if (online) {
+      const pageLbl = formatPresencePageLabel(p?.page);
+      return `<span class="presence-badge is-online" data-presence-badge="${escapeHtml(u.id)}" title="Active on ${escapeHtml(pageLbl)}"><span class="presence-dot"></span>Online &bull; ${escapeHtml(pageLbl)}</span>`;
+    }
+    const lastSeenText = p?.lastSeen ? `Last seen ${formatDateTime(p.lastSeen)}` : 'Never active';
+    return `<span class="presence-badge is-offline" data-presence-badge="${escapeHtml(u.id)}" title="${escapeHtml(lastSeenText)}"><span class="presence-dot"></span>Offline</span>`;
+  }
+
+  function startUserPresenceTracking(page = state.activePage) {
+    stopUserPresenceTracking();
+    if (!state.authenticated || state.role !== 'user' || !state.user?.id) return;
+    lastPresencePushAt = Date.now();
+    fb.setUserPresence(state.user.id, true, page || 'home');
+    presenceHeartbeatHandle = setInterval(() => {
+      if (state.authenticated && state.role === 'user' && state.user?.id && !document.hidden) {
+        lastPresencePushAt = Date.now();
+        fb.setUserPresence(state.user.id, true, state.activePage || 'home');
+      }
+    }, 60 * 1000);
+  }
+
+  function stopUserPresenceTracking() {
+    if (presenceHeartbeatHandle) {
+      clearInterval(presenceHeartbeatHandle);
+      presenceHeartbeatHandle = null;
+    }
+  }
+
+  function cleanupAdminLiveSubscriptions() {
+    if (adminUsersUnsub) {
+      adminUsersUnsub();
+      adminUsersUnsub = null;
+    }
+    if (adminPresenceTickHandle) {
+      clearInterval(adminPresenceTickHandle);
+      adminPresenceTickHandle = null;
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!state.authenticated || state.role !== 'user' || !state.user?.id) return;
+    if (document.hidden) {
+      if (!quizSessionActive) {
+        fb.setUserPresence(state.user.id, false, state.activePage || 'home');
+      }
+    } else if (Date.now() - lastPresencePushAt > 8000) {
+      lastPresencePushAt = Date.now();
+      fb.setUserPresence(state.user.id, true, state.activePage || 'home');
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    if (state.authenticated && state.role === 'user' && state.user?.id) {
+      fb.sendUserOfflineBeacon(state.user.id, state.activePage || 'home');
+    }
+  });
+
   function showLoginScreen() {
+    stopUserPresenceTracking();
+    cleanupAdminLiveSubscriptions();
     state.authenticated = false;
     state.role = null;
     state.user = null;
@@ -831,6 +908,9 @@ import * as fb from './firebase-service.js';
       state.role = data.role;
       state.user = data.user;
       saveLocalSession(data.role, data.user, 'home');
+      if (data.role === 'user') {
+        startUserPresenceTracking('home');
+      }
       $('login-form').reset();
       toast('Welcome back!', 'success');
       showAppShell('home');
@@ -999,8 +1079,13 @@ import * as fb from './firebase-service.js';
       });
     });
 
-    $('nav-logout-btn').addEventListener('click', () => {
+    $('nav-logout-btn').addEventListener('click', async () => {
       closeNavDrawer();
+      if (state.role === 'user' && state.user?.id) {
+        await fb.setUserPresence(state.user.id, false, state.activePage || 'home');
+      }
+      stopUserPresenceTracking();
+      cleanupAdminLiveSubscriptions();
       clearLocalSession();
       toast('Logged out successfully.', 'info');
       showLoginScreen();
@@ -1022,12 +1107,18 @@ import * as fb from './firebase-service.js';
   $('nav-drawer-backdrop').addEventListener('click', closeNavDrawer);
 
   function navigateTo(page) {
+    cleanupAdminLiveSubscriptions();
     const allowed = getAllowedPages(state.role);
     const target = allowed.includes(page) ? page : 'home';
     state.activePage = target;
     saveLocalSession(state.role, state.user, target);
     window.location.hash = target;
     renderNavMenu();
+
+    if (state.role === 'user' && state.user?.id && !document.hidden) {
+      lastPresencePushAt = Date.now();
+      fb.setUserPresence(state.user.id, true, target);
+    }
 
     if (target === 'home') renderHomePage();
     else if (target === 'users' && state.role === 'admin') renderAdminUsersPage();
@@ -1065,6 +1156,11 @@ import * as fb from './firebase-service.js';
               <div class="stat-label">Registered Teams</div>
               <div class="stat-value">${s.totalUsers}</div>
               <div class="stat-sub">${s.assignedUsers} with credentials assigned</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Users Online Now</div>
+              <div class="stat-value" id="admin-home-online-count" style="color:var(--green-600);">—</div>
+              <div class="stat-sub" id="admin-home-online-sub">Live status updating...</div>
             </div>
             <div class="stat-card">
               <div class="stat-label">Uploaded Videos</div>
@@ -1157,12 +1253,68 @@ import * as fb from './firebase-service.js';
       main.querySelectorAll('[data-jump]').forEach(btn => {
         btn.addEventListener('click', () => navigateTo(btn.getAttribute('data-jump')));
       });
+
+      if (state.role === 'admin') {
+        let latestUsers = [];
+        const paintOnlineCount = () => {
+          const valEl = $('admin-home-online-count');
+          const subEl = $('admin-home-online-sub');
+          if (!valEl) return;
+          const onlineCount = latestUsers.filter(u => fb.isUserCurrentlyOnline(u)).length;
+          const offlineCount = Math.max(0, latestUsers.length - onlineCount);
+          valEl.textContent = String(onlineCount);
+          if (subEl) subEl.textContent = `${offlineCount} offline`;
+        };
+        adminUsersUnsub = fb.subscribeAllUsers((users) => {
+          latestUsers = users;
+          paintOnlineCount();
+        });
+        adminPresenceTickHandle = setInterval(paintOnlineCount, 30 * 1000);
+      }
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }
   }
 
   // ==================== ADMIN: USERS PAGE ====================
+  function updateAdminUsersPresenceSummary() {
+    const users = state.adminUsers || [];
+    const onlineCount = users.filter(u => fb.isUserCurrentlyOnline(u)).length;
+    const offlineCount = Math.max(0, users.length - onlineCount);
+    const onEl = $('users-online-count');
+    const offEl = $('users-offline-count');
+    const allEl = $('users-count-span');
+    if (allEl) allEl.textContent = String(users.length);
+    if (onEl) onEl.textContent = String(onlineCount);
+    if (offEl) offEl.textContent = String(offlineCount);
+    const filterAll = $('presence-filter-all-count');
+    const filterOn = $('presence-filter-on-count');
+    const filterOff = $('presence-filter-off-count');
+    if (filterAll) filterAll.textContent = String(users.length);
+    if (filterOn) filterOn.textContent = String(onlineCount);
+    if (filterOff) filterOff.textContent = String(offlineCount);
+  }
+
+  function patchAdminUsersPresenceInPlace() {
+    updateAdminUsersPresenceSummary();
+    for (const u of state.adminUsers || []) {
+      const badge = document.querySelector(`[data-presence-badge="${u.id}"]`);
+      if (badge) {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = renderUserPresenceBadgeHtml(u);
+        if (tmp.firstElementChild) badge.replaceWith(tmp.firstElementChild);
+      }
+      const lastSeenEl = document.querySelector(`[data-presence-seen="${u.id}"]`);
+      if (lastSeenEl) {
+        const online = fb.isUserCurrentlyOnline(u);
+        const p = u.presence;
+        lastSeenEl.textContent = online
+          ? `Active now on ${formatPresencePageLabel(p?.page)}`
+          : (p?.lastSeen ? `Last seen: ${formatDateTime(p.lastSeen)}` : 'Never logged in yet');
+      }
+    }
+  }
+
   async function renderAdminUsersPage() {
     const main = $('main-content');
     main.innerHTML = `<div class="card">Loading registered users...</div>`;
@@ -1170,7 +1322,32 @@ import * as fb from './firebase-service.js';
       const [users, groupLink] = await Promise.all([fb.getAllUsers(), fb.getWhatsappGroupLink()]);
       state.adminUsers = users;
       state.whatsappGroupLink = groupLink;
+      state.adminUsersFilter = 'all';
       drawAdminUsersShell('');
+
+      // Live online/offline presence listener
+      adminUsersUnsub = fb.subscribeAllUsers((liveUsers) => {
+        if (state.activePage !== 'users') return;
+        const prevIds = (state.adminUsers || []).map(u => u.id).join(',');
+        const nextIds = liveUsers.map(u => u.id).join(',');
+        state.adminUsers = liveUsers;
+
+        const container = $('users-list-container');
+        const typingInside = container && document.activeElement && container.contains(document.activeElement);
+        if (state.adminUsersFilter === 'all' && prevIds === nextIds && typingInside) {
+          patchAdminUsersPresenceInPlace();
+        } else if (state.adminUsersFilter === 'all' && prevIds === nextIds) {
+          patchAdminUsersPresenceInPlace();
+        } else {
+          renderAdminUsersList($('user-search-input')?.value || '');
+        }
+      });
+
+      adminPresenceTickHandle = setInterval(() => {
+        if (state.activePage === 'users') {
+          patchAdminUsersPresenceInPlace();
+        }
+      }, 30 * 1000);
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }
@@ -1217,13 +1394,22 @@ import * as fb from './firebase-service.js';
         <div class="card-header">
           <div>
             <h2 class="card-title">Registered Teams &amp; Users (<span id="users-count-span">${state.adminUsers.length}</span>)</h2>
-            <p class="modal-sub">Inspect Participant 1 &amp; 2 documents, edit profiles, add users manually, and share credentials via WhatsApp.</p>
+            <p class="modal-sub">Inspect Participant 1 &amp; 2 documents, monitor live online/offline status, edit profiles, and share credentials via WhatsApp.</p>
           </div>
-          <button type="button" id="add-user-btn" class="btn btn-primary">+ Add User Manually</button>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span class="presence-badge is-online"><span class="presence-dot"></span><span id="users-online-count">0</span> Online</span>
+            <span class="presence-badge is-offline"><span class="presence-dot"></span><span id="users-offline-count">0</span> Offline</span>
+            <button type="button" id="add-user-btn" class="btn btn-primary">+ Add User Manually</button>
+          </div>
         </div>
 
-        <div class="toolbar">
-          <input type="text" id="user-search-input" class="search-input" placeholder="Search by name, teammate, place, college, WhatsApp, or ID..." value="${escapeHtml(searchQuery)}" />
+        <div class="toolbar" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+          <input type="text" id="user-search-input" class="search-input" style="flex:1 1 240px;" placeholder="Search by name, teammate, place, college, WhatsApp, or ID..." value="${escapeHtml(searchQuery)}" />
+          <div class="presence-filter-group" role="tablist" aria-label="Filter users by online status">
+            <button type="button" class="presence-filter-btn active" data-presence-filter="all">All (<span id="presence-filter-all-count">${state.adminUsers.length}</span>)</button>
+            <button type="button" class="presence-filter-btn" data-presence-filter="online">Online (<span id="presence-filter-on-count">0</span>)</button>
+            <button type="button" class="presence-filter-btn" data-presence-filter="offline">Offline (<span id="presence-filter-off-count">0</span>)</button>
+          </div>
         </div>
 
         <div id="users-list-container" class="users-list"></div>
@@ -1262,23 +1448,39 @@ import * as fb from './firebase-service.js';
       renderAdminUsersList(e.target.value);
     });
 
+    main.querySelectorAll('[data-presence-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.adminUsersFilter = btn.getAttribute('data-presence-filter') || 'all';
+        main.querySelectorAll('[data-presence-filter]').forEach(b =>
+          b.classList.toggle('active', b === btn)
+        );
+        renderAdminUsersList($('user-search-input')?.value || '');
+      });
+    });
+
     renderAdminUsersList(searchQuery);
   }
 
   function renderAdminUsersList(searchQuery) {
     const container = $('users-list-container');
-    $('users-count-span').textContent = String(state.adminUsers.length);
+    updateAdminUsersPresenceSummary();
     const q = (searchQuery || '').trim().toLowerCase();
-    const filtered = state.adminUsers.filter(u =>
-      !q ||
-      (u.name || '').toLowerCase().includes(q) ||
-      (u.place || '').toLowerCase().includes(q) ||
-      (u.college || '').toLowerCase().includes(q) ||
-      (u.whatsapp || '').toLowerCase().includes(q) ||
-      (u.registerId || '').toLowerCase().includes(q) ||
-      (u.teammate?.name || '').toLowerCase().includes(q) ||
-      (u.teammate?.college || '').toLowerCase().includes(q)
-    );
+    const mode = state.adminUsersFilter || 'all';
+    const filtered = state.adminUsers.filter(u => {
+      const online = fb.isUserCurrentlyOnline(u);
+      if (mode === 'online' && !online) return false;
+      if (mode === 'offline' && online) return false;
+      return (
+        !q ||
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.place || '').toLowerCase().includes(q) ||
+        (u.college || '').toLowerCase().includes(q) ||
+        (u.whatsapp || '').toLowerCase().includes(q) ||
+        (u.registerId || '').toLowerCase().includes(q) ||
+        (u.teammate?.name || '').toLowerCase().includes(q) ||
+        (u.teammate?.college || '').toLowerCase().includes(q)
+      );
+    });
 
     if (filtered.length === 0) {
       container.innerHTML = `<p class="muted-text">No users found.</p>`;
@@ -1302,6 +1504,12 @@ import * as fb from './firebase-service.js';
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
               <h3>${escapeHtml(u.name)}${t.name ? ` &amp; ${escapeHtml(t.name)}` : ''}</h3>
               <span class="badge ${hasCreds ? 'badge-green' : 'badge-amber'}">${hasCreds ? 'Active' : 'Pending ID'}</span>
+              ${renderUserPresenceBadgeHtml(u)}
+            </div>
+            <div class="muted-text" style="font-size:0.8rem; margin:4px 0 8px;" data-presence-seen="${escapeHtml(u.id)}">
+              ${fb.isUserCurrentlyOnline(u)
+                ? `Active now on ${escapeHtml(formatPresencePageLabel(u.presence?.page))}`
+                : (u.presence?.lastSeen ? `Last seen: ${escapeHtml(formatDateTime(u.presence.lastSeen))}` : 'Never logged in yet')}
             </div>
 
             <div class="team-members-grid">
