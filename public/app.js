@@ -17,10 +17,49 @@ import * as fb from './firebase-service.js';
   document.addEventListener('dragstart', (e) => e.preventDefault(), true);
 
   let quizSessionActive = false;
+  let lastLangSwitchAt = 0;
+  let langBlurCheckTimer = null;
+
+  function isLanguageSwitchKeyEvent(e) {
+    const key = e.key || '';
+    const code = e.code || '';
+    const isAltOrShiftKey =
+      key === 'Alt' ||
+      key === 'AltGraph' ||
+      key === 'Shift' ||
+      code === 'AltLeft' ||
+      code === 'AltRight' ||
+      code === 'ShiftLeft' ||
+      code === 'ShiftRight';
+
+    // AltGraph (AltGr) on international layouts can set ctrlKey + altKey together
+    if (key === 'AltGraph' || key === 'Process' || key === 'LangChange' || e.isComposing) {
+      lastLangSwitchAt = Date.now();
+      return true;
+    }
+
+    // Allow standalone Alt / Shift and Alt+Shift / Shift+Alt combos to change keyboard language
+    if (isAltOrShiftKey && !e.metaKey) {
+      if (e.altKey && e.shiftKey && !e.ctrlKey) {
+        lastLangSwitchAt = Date.now();
+        return true;
+      }
+      if (!e.ctrlKey) {
+        return true;
+      }
+    }
+
+    return false;
+  }
 
   document.addEventListener('keydown', (e) => {
     const key = (e.key || '').toLowerCase();
     const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+    // Never block or flag Alt+Shift / keyboard language switching during quiz
+    if (quizSessionActive && isLanguageSwitchKeyEvent(e)) {
+      return;
+    }
 
     if (
       e.key === 'F12' ||
@@ -1378,33 +1417,208 @@ import * as fb from './firebase-service.js';
   });
 
   // ==================== ADMIN: VIDEO PAGE ====================
+  function getScheduleStatusMeta(startTime, endTime) {
+    const now = Date.now();
+    const startMs = startTime ? new Date(startTime).getTime() : null;
+    const endMs = endTime ? new Date(endTime).getTime() : null;
+    if (startMs && now < startMs) return { cls: 'badge-amber', text: 'Upcoming' };
+    if (endMs && now > endMs) return { cls: 'badge-red', text: 'Closed' };
+    return { cls: 'badge-green', text: (startMs || endMs) ? 'Open Now' : 'No Limit' };
+  }
+
+  function renderUserScheduleRowsHtml({ users, scheduleKey, globalStart, globalEnd, searchQuery, kind }) {
+    const q = (searchQuery || '').trim().toLowerCase();
+    const filtered = (users || []).filter(u =>
+      !q ||
+      (u.name || '').toLowerCase().includes(q) ||
+      (u.registerId || '').toLowerCase().includes(q) ||
+      (u.place || '').toLowerCase().includes(q) ||
+      (u.teammate?.name || '').toLowerCase().includes(q)
+    );
+    if (filtered.length === 0) {
+      return `<tr><td colspan="5" class="muted-text">No users found.</td></tr>`;
+    }
+    return filtered.map(u => {
+      const custom = u[scheduleKey] || {};
+      const hasCustom = Boolean(custom.startTime || custom.endTime);
+      const effStart = custom.startTime || globalStart || '';
+      const effEnd = custom.endTime || globalEnd || '';
+      const status = getScheduleStatusMeta(effStart, effEnd);
+      const teamLabel = u.teammate?.name ? `${u.name} & ${u.teammate.name}` : u.name;
+      return `
+        <tr data-sched-row="${escapeHtml(u.id)}">
+          <td>
+            <strong>${escapeHtml(teamLabel)}</strong>
+            <div style="margin-top:4px; display:flex; gap:6px; flex-wrap:wrap;">
+              <span class="badge ${hasCustom ? 'badge-indigo' : 'badge-amber'}" data-sched-mode="${escapeHtml(u.id)}">${hasCustom ? 'Custom' : 'Default'}</span>
+              <span class="badge ${status.cls}" data-sched-status="${escapeHtml(u.id)}">${status.text}</span>
+            </div>
+          </td>
+          <td><strong>${escapeHtml(u.registerId || 'Unassigned')}</strong></td>
+          <td>
+            <input type="datetime-local" class="inline-input sched-dt-input" data-sched-start="${escapeHtml(u.id)}" value="${escapeHtml(toLocalInputValue(custom.startTime || ''))}" />
+          </td>
+          <td>
+            <input type="datetime-local" class="inline-input sched-dt-input" data-sched-end="${escapeHtml(u.id)}" value="${escapeHtml(toLocalInputValue(custom.endTime || ''))}" />
+          </td>
+          <td>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" data-save-sched="${escapeHtml(u.id)}" data-sched-kind="${kind}">Save</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-reset-sched="${escapeHtml(u.id)}" data-sched-kind="${kind}" ${hasCustom ? '' : 'disabled'}>Reset</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function bindUserScheduleTableEvents({ tbody, users, scheduleKey, getGlobalTimes, saveFn, label }) {
+    tbody.querySelectorAll('[data-save-sched]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const uid = btn.getAttribute('data-save-sched');
+        const startInp = tbody.querySelector(`[data-sched-start="${uid}"]`);
+        const endInp = tbody.querySelector(`[data-sched-end="${uid}"]`);
+        const startTime = fromLocalInputValue(startInp?.value || '');
+        const endTime = fromLocalInputValue(endInp?.value || '');
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+        try {
+          const saved = await saveFn(uid, { startTime, endTime });
+          const target = users.find(u => u.id === uid);
+          if (target) target[scheduleKey] = saved;
+          const { globalStart, globalEnd } = getGlobalTimes();
+          const hasCustom = Boolean(saved?.startTime || saved?.endTime);
+          const status = getScheduleStatusMeta(saved?.startTime || globalStart, saved?.endTime || globalEnd);
+          const modeEl = tbody.querySelector(`[data-sched-mode="${uid}"]`);
+          const statusEl = tbody.querySelector(`[data-sched-status="${uid}"]`);
+          const resetBtn = tbody.querySelector(`[data-reset-sched="${uid}"]`);
+          if (modeEl) {
+            modeEl.className = `badge ${hasCustom ? 'badge-indigo' : 'badge-amber'}`;
+            modeEl.textContent = hasCustom ? 'Custom' : 'Default';
+          }
+          if (statusEl) {
+            statusEl.className = `badge ${status.cls}`;
+            statusEl.textContent = status.text;
+          }
+          if (resetBtn) resetBtn.disabled = !hasCustom;
+          toast(hasCustom ? `${label} schedule published for user!` : `User reverted to default ${label.toLowerCase()} schedule.`, 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Save';
+        }
+      });
+    });
+
+    tbody.querySelectorAll('[data-reset-sched]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const uid = btn.getAttribute('data-reset-sched');
+        btn.disabled = true;
+        try {
+          await saveFn(uid, { startTime: '', endTime: '' });
+          const target = users.find(u => u.id === uid);
+          if (target) target[scheduleKey] = null;
+          const startInp = tbody.querySelector(`[data-sched-start="${uid}"]`);
+          const endInp = tbody.querySelector(`[data-sched-end="${uid}"]`);
+          if (startInp) startInp.value = '';
+          if (endInp) endInp.value = '';
+          const { globalStart, globalEnd } = getGlobalTimes();
+          const status = getScheduleStatusMeta(globalStart, globalEnd);
+          const modeEl = tbody.querySelector(`[data-sched-mode="${uid}"]`);
+          const statusEl = tbody.querySelector(`[data-sched-status="${uid}"]`);
+          if (modeEl) {
+            modeEl.className = 'badge badge-amber';
+            modeEl.textContent = 'Default';
+          }
+          if (statusEl) {
+            statusEl.className = `badge ${status.cls}`;
+            statusEl.textContent = status.text;
+          }
+          toast(`Reset to default ${label.toLowerCase()} schedule.`, 'info');
+        } catch (err) {
+          btn.disabled = false;
+          toast(err.message, 'error');
+        }
+      });
+    });
+  }
+
   async function renderAdminVideoPage() {
     const main = $('main-content');
     main.innerHTML = `<div class="card">Loading videos...</div>`;
     try {
       const data = await fb.getAdminVideos();
-      const deadlineLocal = toLocalInputValue(data.videoDeadline);
-      const isClosed = data.videoDeadline && Date.now() > new Date(data.videoDeadline).getTime();
+      let globalVideoStart = data.videoStartTime || '';
+      let globalVideoEnd = data.videoDeadline || '';
+      const startLocal = toLocalInputValue(globalVideoStart);
+      const deadlineLocal = toLocalInputValue(globalVideoEnd);
+      const statusMeta = getScheduleStatusMeta(globalVideoStart, globalVideoEnd);
+      const users = data.users || [];
 
       main.innerHTML = `
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Video Submission Deadline</h2>
-              <p class="modal-sub">Set the last date and time until participants can upload or re-upload their video.</p>
+              <h2 class="card-title">Default Video Submission Schedule</h2>
+              <p class="modal-sub">Applies to all participants unless a custom open/close time is published for them below.</p>
             </div>
-            <span id="admin-vd-badge" class="badge ${isClosed ? 'badge-red' : 'badge-green'}">
-              ${data.videoDeadline ? (isClosed ? 'Deadline Passed' : 'Accepting Uploads') : 'No Deadline Set'}
+            <span id="admin-vd-badge" class="badge ${statusMeta.cls}">
+              ${statusMeta.text}
             </span>
           </div>
-          <form id="video-deadline-form" style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end;">
-            <div class="form-group" style="margin-bottom:0; min-width:240px; flex:1;">
-              <label for="admin-video-deadline">Last Date &amp; Time for Upload</label>
-              <input type="datetime-local" id="admin-video-deadline" value="${escapeHtml(deadlineLocal)}" />
+          <form id="video-deadline-form">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="admin-video-start">Default Open Date &amp; Time (Optional)</label>
+                <input type="datetime-local" id="admin-video-start" value="${escapeHtml(startLocal)}" />
+              </div>
+              <div class="form-group">
+                <label for="admin-video-deadline">Default Close Date &amp; Time / Deadline</label>
+                <input type="datetime-local" id="admin-video-deadline" value="${escapeHtml(deadlineLocal)}" />
+              </div>
             </div>
-            <button type="submit" class="btn btn-primary">Save Deadline</button>
-            <button type="button" id="clear-video-deadline-btn" class="btn btn-ghost">Clear</button>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+              <button type="submit" class="btn btn-primary">Save Default Schedule</button>
+              <button type="button" id="clear-video-deadline-btn" class="btn btn-ghost">Clear</button>
+            </div>
           </form>
+        </div>
+
+        <!-- Per-User Video Open & Close Times -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Individual User Video Schedules (${users.length})</h2>
+              <p class="modal-sub">Publish custom video open and close times for each user separately. Leave blank to use the default schedule above.</p>
+            </div>
+          </div>
+          <div class="toolbar">
+            <input type="text" id="video-sched-search" class="search-input" placeholder="Search participant name, teammate, place, or Register ID..." />
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Participant</th>
+                  <th>Register ID</th>
+                  <th>Custom Open Time</th>
+                  <th>Custom Close Time</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="video-sched-tbody">
+                ${renderUserScheduleRowsHtml({
+                  users,
+                  scheduleKey: 'videoSchedule',
+                  globalStart: globalVideoStart,
+                  globalEnd: globalVideoEnd,
+                  searchQuery: '',
+                  kind: 'video'
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <!-- Video Instructions Editor (Admin) -->
@@ -1449,7 +1663,10 @@ import * as fb from './firebase-service.js';
                         <div class="muted-text">Register ID: <strong>${escapeHtml(item.registerId)}</strong> &bull; ${escapeHtml(item.place)}</div>
                       </div>
                     </div>
-                    <span class="badge badge-indigo">Uploaded: ${escapeHtml(formatDateTime(item.video.uploadedAt))}</span>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                      <span class="badge badge-indigo">Uploaded: ${escapeHtml(formatDateTime(item.video.uploadedAt))}</span>
+                      <button type="button" class="btn btn-danger btn-sm" data-remove-video="${escapeHtml(item.userId)}" data-remove-video-name="${escapeHtml(item.name)}">Remove Video</button>
+                    </div>
                   </div>
                   <video class="video-player" controls preload="metadata" controlsList="nodownload">
                     <source src="${escapeHtml(item.video.url)}" />
@@ -1461,28 +1678,87 @@ import * as fb from './firebase-service.js';
         </div>
       `;
 
+      const refreshVideoSchedTable = () => {
+        const tbody = $('video-sched-tbody');
+        if (!tbody) return;
+        tbody.innerHTML = renderUserScheduleRowsHtml({
+          users,
+          scheduleKey: 'videoSchedule',
+          globalStart: globalVideoStart,
+          globalEnd: globalVideoEnd,
+          searchQuery: $('video-sched-search')?.value || '',
+          kind: 'video'
+        });
+        bindUserScheduleTableEvents({
+          tbody,
+          users,
+          scheduleKey: 'videoSchedule',
+          getGlobalTimes: () => ({ globalStart: globalVideoStart, globalEnd: globalVideoEnd }),
+          saveFn: fb.saveUserVideoSchedule,
+          label: 'Video'
+        });
+      };
+
+      bindUserScheduleTableEvents({
+        tbody: $('video-sched-tbody'),
+        users,
+        scheduleKey: 'videoSchedule',
+        getGlobalTimes: () => ({ globalStart: globalVideoStart, globalEnd: globalVideoEnd }),
+        saveFn: fb.saveUserVideoSchedule,
+        label: 'Video'
+      });
+
+      $('video-sched-search').addEventListener('input', refreshVideoSchedTable);
+
       $('video-deadline-form').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const iso = fromLocalInputValue($('admin-video-deadline').value);
+        const startIso = fromLocalInputValue($('admin-video-start').value);
+        const endIso = fromLocalInputValue($('admin-video-deadline').value);
         try {
-          await fb.setVideoDeadline(iso);
-          const closed = iso && Date.now() > new Date(iso).getTime();
+          await fb.saveVideoScheduleSettings({ videoStartTime: startIso, videoDeadline: endIso });
+          globalVideoStart = startIso;
+          globalVideoEnd = endIso;
+          const meta = getScheduleStatusMeta(startIso, endIso);
           const badge = $('admin-vd-badge');
-          badge.className = `badge ${closed ? 'badge-red' : 'badge-green'}`;
-          badge.textContent = iso ? (closed ? 'Deadline Passed' : 'Accepting Uploads') : 'No Deadline Set';
-          toast('Video deadline saved!', 'success');
+          badge.className = `badge ${meta.cls}`;
+          badge.textContent = meta.text;
+          refreshVideoSchedTable();
+          toast('Default video schedule saved!', 'success');
         } catch (err) {
           toast(err.message, 'error');
         }
       });
 
       $('clear-video-deadline-btn').addEventListener('click', async () => {
-        await fb.setVideoDeadline('');
+        await fb.saveVideoScheduleSettings({ videoStartTime: '', videoDeadline: '' });
+        globalVideoStart = '';
+        globalVideoEnd = '';
+        $('admin-video-start').value = '';
         $('admin-video-deadline').value = '';
         const badge = $('admin-vd-badge');
         badge.className = 'badge badge-green';
-        badge.textContent = 'No Deadline Set';
-        toast('Video deadline cleared.', 'info');
+        badge.textContent = 'No Limit';
+        refreshVideoSchedTable();
+        toast('Default video schedule cleared.', 'info');
+      });
+
+      main.querySelectorAll('[data-remove-video]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const uid = btn.getAttribute('data-remove-video');
+          const name = btn.getAttribute('data-remove-video-name') || 'this user';
+          if (!confirm(`Remove the uploaded video for ${name}? They will be able to upload again within their scheduled time.`)) return;
+          btn.disabled = true;
+          btn.textContent = 'Removing...';
+          try {
+            await fb.deleteUserVideo(uid);
+            toast(`Video removed for ${name}. They can re-upload during their scheduled window.`, 'success');
+            renderAdminVideoPage();
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = 'Remove Video';
+            toast(err.message, 'error');
+          }
+        });
       });
 
       // Video Instructions Editor
@@ -1524,18 +1800,26 @@ import * as fb from './firebase-service.js';
     try {
       const data = await fb.getUserVideoStatus(state.user.id);
       const hasVideo = Boolean(data.video);
+      const isNotStarted = Boolean(data.isNotStarted);
       const isExpired = Boolean(data.isExpired);
+      const canUpload = Boolean(data.canUpload);
+      const statusBadgeClass = canUpload ? 'badge-green' : (isNotStarted ? 'badge-amber' : 'badge-red');
+      const statusBadgeText = canUpload ? 'Upload Open' : (isNotStarted ? 'Opens Soon' : 'Upload Closed');
+      const scheduleLine = data.videoStartTime
+        ? `Open: <strong>${escapeHtml(formatDateTime(data.videoStartTime))}</strong> &bull; Close: <strong>${escapeHtml(formatDateTime(data.videoDeadline))}</strong>`
+        : `Last Date &amp; Time: <strong>${escapeHtml(formatDateTime(data.videoDeadline))}</strong>`;
 
       main.innerHTML = `
         <div class="card">
           <div class="card-header">
             <div>
               <h2 class="card-title">Video Submission</h2>
-              <p class="modal-sub">Last Date &amp; Time: <strong>${escapeHtml(formatDateTime(data.videoDeadline))}</strong></p>
+              <p class="modal-sub">${scheduleLine}</p>
             </div>
-            <span class="badge ${isExpired ? 'badge-red' : 'badge-green'}">
-              ${isExpired ? 'Upload Closed' : 'Upload Open'}
-            </span>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              ${data.isCustomSchedule ? `<span class="badge badge-indigo">Personal Schedule</span>` : ''}
+              <span class="badge ${statusBadgeClass}">${statusBadgeText}</span>
+            </div>
           </div>
 
           <!-- Instructions heading + point-by-point -->
@@ -1543,7 +1827,7 @@ import * as fb from './firebase-service.js';
             ${renderInstructionsSectionHtml('Video Upload Instructions', data.videoInstructions || '')}
           </div>
 
-          ${!isExpired ? `
+          ${canUpload ? `
             <div class="upload-box" style="margin-top:18px;">
               <p style="margin:0 0 14px; font-weight:600; color:var(--indigo-950);">
                 ${hasVideo ? 'You can edit / re-upload your video until the deadline.' : 'Select your recitation video file to upload.'}
@@ -1569,6 +1853,10 @@ import * as fb from './firebase-service.js';
                 <span>Upload Completed!</span>
               </div>
             </div>
+          ` : isNotStarted ? `
+            <div class="instructions-box" style="border-left-color:var(--amber-600); background:var(--amber-100); color:#92400e; margin-top:18px;">
+              Video upload has not opened yet. It will open at <strong>${escapeHtml(formatDateTime(data.videoStartTime))}</strong>.
+            </div>
           ` : `
             <div class="instructions-box" style="border-left-color:var(--red-600); background:var(--red-100); color:#7f1d1d; margin-top:18px;">
               The upload deadline has passed. Upload and edit options are disabled — you may only play your uploaded video below.
@@ -1590,7 +1878,7 @@ import * as fb from './firebase-service.js';
         </div>
       `;
 
-      if (!isExpired) {
+      if (canUpload) {
         const fileInput = $('user-video-input');
         const pickBtn = $('user-video-pick-btn');
         pickBtn.addEventListener('click', () => fileInput.click());
@@ -1670,6 +1958,7 @@ import * as fb from './firebase-service.js';
   function drawAdminQuizPage() {
     const main = $('main-content');
     const { quiz } = state.adminQuizData;
+    const users = state.adminQuizData.users || [];
 
     main.innerHTML = `
       <!-- 1. Quiz Schedule & Instructions -->
@@ -1688,11 +1977,11 @@ import * as fb from './firebase-service.js';
           </div>
           <div class="form-grid">
             <div class="form-group">
-              <label for="qc-start">Starting Date &amp; Time</label>
+              <label for="qc-start">Default Starting Date &amp; Time</label>
               <input type="datetime-local" id="qc-start" value="${escapeHtml(toLocalInputValue(quiz.startTime))}" />
             </div>
             <div class="form-group">
-              <label for="qc-end">Ending Date &amp; Time</label>
+              <label for="qc-end">Default Ending Date &amp; Time</label>
               <input type="datetime-local" id="qc-end" value="${escapeHtml(toLocalInputValue(quiz.endTime))}" />
             </div>
           </div>
@@ -1703,6 +1992,42 @@ import * as fb from './firebase-service.js';
         </form>
         <div id="qc-instructions-preview" class="instructions-preview-box hidden" style="margin-top:16px;">
           ${renderInstructionsSectionHtml('Quiz Instructions', quiz.instructions || '')}
+        </div>
+      </div>
+
+      <!-- 1b. Per-User Quiz Open & Close Times -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Individual User Quiz Schedules (${users.length})</h2>
+            <p class="modal-sub">Publish custom quiz open and close times for each user separately. Leave blank to use the default schedule above.</p>
+          </div>
+        </div>
+        <div class="toolbar">
+          <input type="text" id="quiz-sched-search" class="search-input" placeholder="Search participant name, teammate, place, or Register ID..." />
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Participant</th>
+                <th>Register ID</th>
+                <th>Custom Open Time</th>
+                <th>Custom Close Time</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="quiz-sched-tbody">
+              ${renderUserScheduleRowsHtml({
+                users,
+                scheduleKey: 'quizSchedule',
+                globalStart: quiz.startTime,
+                globalEnd: quiz.endTime,
+                searchQuery: '',
+                kind: 'quiz'
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -1767,6 +2092,30 @@ import * as fb from './firebase-service.js';
       <div class="card" id="admin-submissions-container"></div>
     `;
 
+    const refreshQuizSchedTable = () => {
+      const tbody = $('quiz-sched-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = renderUserScheduleRowsHtml({
+        users,
+        scheduleKey: 'quizSchedule',
+        globalStart: state.adminQuizData.quiz.startTime,
+        globalEnd: state.adminQuizData.quiz.endTime,
+        searchQuery: $('quiz-sched-search')?.value || '',
+        kind: 'quiz'
+      });
+      bindUserScheduleTableEvents({
+        tbody,
+        users,
+        scheduleKey: 'quizSchedule',
+        getGlobalTimes: () => ({
+          globalStart: state.adminQuizData.quiz.startTime,
+          globalEnd: state.adminQuizData.quiz.endTime
+        }),
+        saveFn: fb.saveUserQuizSchedule,
+        label: 'Quiz'
+      });
+    };
+
     $('quiz-config-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const saveBtn = $('qc-save-btn');
@@ -1784,6 +2133,7 @@ import * as fb from './firebase-service.js';
         state.adminQuizData.quiz.endTime = cfg.endTime;
         $('qc-instructions-preview').innerHTML =
           renderInstructionsSectionHtml('Quiz Instructions', cfg.instructions);
+        refreshQuizSchedTable();
         toast('Quiz instructions & schedule saved!', 'success');
       } catch (err) {
         toast(err.message, 'error');
@@ -1792,6 +2142,19 @@ import * as fb from './firebase-service.js';
         saveBtn.textContent = 'Save Instructions & Schedule';
       }
     });
+
+    bindUserScheduleTableEvents({
+      tbody: $('quiz-sched-tbody'),
+      users,
+      scheduleKey: 'quizSchedule',
+      getGlobalTimes: () => ({
+        globalStart: state.adminQuizData.quiz.startTime,
+        globalEnd: state.adminQuizData.quiz.endTime
+      }),
+      saveFn: fb.saveUserQuizSchedule,
+      label: 'Quiz'
+    });
+    $('quiz-sched-search').addEventListener('input', refreshQuizSchedTable);
 
     $('qc-preview-btn').addEventListener('click', () => {
       const box = $('qc-instructions-preview');
@@ -2038,6 +2401,9 @@ import * as fb from './firebase-service.js';
                   <button type="button" class="btn ${sub.published ? 'btn-ghost' : 'btn-success'} btn-sm" data-toggle-pub="${escapeHtml(sub.id)}" data-pub-val="${!sub.published}">
                     ${sub.published ? 'Unpublish' : 'Publish'}
                   </button>
+                  <button type="button" class="btn btn-danger btn-sm" data-delete-sub="${escapeHtml(sub.id)}" data-delete-sub-name="${escapeHtml(sub.userName)}">
+                    Remove
+                  </button>
                 </td>
               </tr>
             `).join('')}
@@ -2062,6 +2428,26 @@ import * as fb from './firebase-service.js';
         if (target) target.published = published;
         toast(published ? 'Result published to participant!' : 'Result unpublished.', 'success');
         renderAdminSubmissionsTable();
+      });
+    });
+
+    container.querySelectorAll('[data-delete-sub]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-delete-sub');
+        const name = btn.getAttribute('data-delete-sub-name') || 'this participant';
+        if (!confirm(`Remove quiz submission for ${name}? They will be able to attempt and submit the quiz again during their scheduled time.`)) return;
+        btn.disabled = true;
+        btn.textContent = 'Removing...';
+        try {
+          await fb.deleteQuizSubmission(id);
+          state.adminQuizData.submissions = submissions.filter(s => s.id !== id);
+          toast(`Quiz submission removed for ${name}. They can re-attempt during their scheduled window.`, 'success');
+          renderAdminSubmissionsTable();
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = 'Remove';
+          toast(err.message, 'error');
+        }
       });
     });
 
@@ -2118,6 +2504,7 @@ import * as fb from './firebase-service.js';
 
     const footer = $('grade-modal-footer');
     footer.innerHTML = `
+      <button type="button" id="gm-remove-btn" class="btn btn-danger" style="margin-right:auto;">Remove Submission</button>
       <button type="button" class="btn btn-ghost" data-close-modal="grade-modal">Close</button>
       <button type="button" id="gm-save-btn" class="btn btn-outline">Save Points</button>
       <button type="button" id="gm-publish-btn" class="btn btn-success">Save &amp; Publish Score</button>
@@ -2146,6 +2533,18 @@ import * as fb from './firebase-service.js';
       }
     }
 
+    $('gm-remove-btn').addEventListener('click', async () => {
+      if (!confirm(`Remove quiz submission for ${sub.userName}? They will be able to attempt and submit the quiz again during their scheduled time.`)) return;
+      try {
+        await fb.deleteQuizSubmission(sub.id);
+        state.adminQuizData.submissions = (state.adminQuizData.submissions || []).filter(s => s.id !== sub.id);
+        closeModal('grade-modal');
+        toast(`Quiz submission removed for ${sub.userName}. They can re-attempt during their scheduled window.`, 'success');
+        renderAdminSubmissionsTable();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
     $('gm-save-btn').addEventListener('click', () => submitGrades(undefined));
     $('gm-publish-btn').addEventListener('click', () => submitGrades(true));
     openModal('grade-modal');
@@ -2218,7 +2617,10 @@ import * as fb from './firebase-service.js';
                 Schedule: <strong>${escapeHtml(formatDateTime(data.startTime))}</strong> to <strong>${escapeHtml(formatDateTime(data.endTime))}</strong>
               </p>
             </div>
-            <span class="badge badge-indigo">${data.questionCount} Questions &bull; ${data.totalMaxPoints} Marks</span>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              ${data.isCustomSchedule ? `<span class="badge badge-indigo">Personal Schedule</span>` : ''}
+              <span class="badge badge-indigo">${data.questionCount} Questions &bull; ${data.totalMaxPoints} Marks</span>
+            </div>
           </div>
 
           <!-- Instructions heading + point-by-point -->
@@ -2259,6 +2661,8 @@ import * as fb from './firebase-service.js';
       state.submittingQuiz = false;
       quizSessionActive = true;
       state.malpracticeArmed = false;
+      lastLangSwitchAt = 0;
+      clearTimeout(langBlurCheckTimer);
 
       $('quiz-runner-overlay').classList.remove('hidden');
       renderActiveQuestion();
@@ -2395,6 +2799,7 @@ import * as fb from './firebase-service.js';
     if (!quizSessionActive || !state.malpracticeArmed || state.submittingQuiz) return;
     state.malpracticeArmed = false;
     quizSessionActive = false;
+    clearTimeout(langBlurCheckTimer);
     clearInterval(state.quizTimerHandle);
 
     alert(`MALPRACTICE ALERT!\n\n${reason}.\nYour quiz is now being automatically submitted to the Admin.`);
@@ -2414,9 +2819,18 @@ import * as fb from './firebase-service.js';
   });
 
   window.addEventListener('blur', () => {
-    if (quizSessionActive && state.malpracticeArmed) {
-      triggerMalpractice('Window lost focus during quiz');
+    if (!quizSessionActive || !state.malpracticeArmed) return;
+    // Brief focus flicker caused by Alt+Shift keyboard language switcher
+    if (Date.now() - lastLangSwitchAt < 1500) {
+      clearTimeout(langBlurCheckTimer);
+      langBlurCheckTimer = setTimeout(() => {
+        if (quizSessionActive && state.malpracticeArmed && (!document.hasFocus() || document.hidden || !document.fullscreenElement)) {
+          triggerMalpractice('Window lost focus during quiz');
+        }
+      }, 250);
+      return;
     }
+    triggerMalpractice('Window lost focus during quiz');
   });
 
   async function finishAndSubmitQuiz(malpractice, malpracticeReason) {
@@ -2424,6 +2838,7 @@ import * as fb from './firebase-service.js';
     state.submittingQuiz = true;
     quizSessionActive = false;
     state.malpracticeArmed = false;
+    clearTimeout(langBlurCheckTimer);
     clearInterval(state.quizTimerHandle);
 
     const answers = state.quizQuestions.map(q => ({

@@ -475,10 +475,42 @@ export async function saveWhatsappGroupLink(whatsappGroupLink) {
   return clean;
 }
 
-export async function getVideoDeadline() {
+export async function getVideoScheduleSettings() {
   const { db } = ensureFirebaseReady();
   const snap = await getDoc(doc(db, 'settings', 'general'));
-  return snap.exists() ? (snap.data().videoDeadline || '') : '';
+  if (!snap.exists()) {
+    return {
+      videoStartTime: '',
+      videoDeadline: '',
+      videoInstructions: DEFAULT_VIDEO_INSTRUCTIONS
+    };
+  }
+  const data = snap.data();
+  const rawInstr = data.videoInstructions;
+  return {
+    videoStartTime: data.videoStartTime || '',
+    videoDeadline: data.videoDeadline || '',
+    videoInstructions: (rawInstr !== undefined && rawInstr !== null && String(rawInstr).trim() !== '')
+      ? String(rawInstr)
+      : DEFAULT_VIDEO_INSTRUCTIONS
+  };
+}
+
+export async function saveVideoScheduleSettings({ videoStartTime = '', videoDeadline = '' }) {
+  if (videoStartTime && videoDeadline && new Date(videoStartTime).getTime() >= new Date(videoDeadline).getTime()) {
+    throw new Error('Video close date & time must be after open date & time.');
+  }
+  const { db } = ensureFirebaseReady();
+  await setDoc(
+    doc(db, 'settings', 'general'),
+    { videoStartTime: videoStartTime || '', videoDeadline: videoDeadline || '' },
+    { merge: true }
+  );
+}
+
+export async function getVideoDeadline() {
+  const s = await getVideoScheduleSettings();
+  return s.videoDeadline;
 }
 
 export async function setVideoDeadline(videoDeadline) {
@@ -486,16 +518,89 @@ export async function setVideoDeadline(videoDeadline) {
   await setDoc(doc(db, 'settings', 'general'), { videoDeadline: videoDeadline || '' }, { merge: true });
 }
 
+export async function saveUserVideoSchedule(userId, { startTime = '', endTime = '' }) {
+  if (startTime && endTime && new Date(startTime).getTime() >= new Date(endTime).getTime()) {
+    throw new Error('Close date & time must be after open date & time.');
+  }
+  const { db } = ensureFirebaseReady();
+  const nextSchedule = (startTime || endTime)
+    ? { startTime: startTime || '', endTime: endTime || '' }
+    : null;
+  await updateDoc(doc(db, 'users', userId), { videoSchedule: nextSchedule });
+  return nextSchedule;
+}
+
+export async function saveUserQuizSchedule(userId, { startTime = '', endTime = '' }) {
+  if (startTime && endTime && new Date(startTime).getTime() >= new Date(endTime).getTime()) {
+    throw new Error('Close date & time must be after open date & time.');
+  }
+  const { db } = ensureFirebaseReady();
+  const nextSchedule = (startTime || endTime)
+    ? { startTime: startTime || '', endTime: endTime || '' }
+    : null;
+  await updateDoc(doc(db, 'users', userId), { quizSchedule: nextSchedule });
+  return nextSchedule;
+}
+
+function getEffectiveVideoWindow(user, globalSettings) {
+  const custom = user?.videoSchedule || null;
+  const startTime = custom?.startTime || globalSettings?.videoStartTime || '';
+  const endTime = custom?.endTime || globalSettings?.videoDeadline || '';
+  const isCustom = Boolean(custom?.startTime || custom?.endTime);
+  const now = Date.now();
+  const startMs = startTime ? new Date(startTime).getTime() : null;
+  const endMs = endTime ? new Date(endTime).getTime() : null;
+
+  if (startMs && now < startMs) {
+    return {
+      startTime,
+      endTime,
+      isCustom,
+      isNotStarted: true,
+      isExpired: false,
+      canUpload: false,
+      status: 'upcoming',
+      message: 'Video upload has not opened yet. Please check your scheduled open time.'
+    };
+  }
+  if (endMs && now > endMs) {
+    return {
+      startTime,
+      endTime,
+      isCustom,
+      isNotStarted: false,
+      isExpired: true,
+      canUpload: false,
+      status: 'closed',
+      message: 'The upload deadline has passed. Upload and edit options are disabled — you may only play your uploaded video below.'
+    };
+  }
+  return {
+    startTime,
+    endTime,
+    isCustom,
+    isNotStarted: false,
+    isExpired: false,
+    canUpload: true,
+    status: 'open',
+    message: 'Video upload is currently open.'
+  };
+}
+
+function getEffectiveQuizTimes(user, config) {
+  const custom = user?.quizSchedule || null;
+  return {
+    startTime: custom?.startTime || config?.startTime || '',
+    endTime: custom?.endTime || config?.endTime || '',
+    isCustom: Boolean(custom?.startTime || custom?.endTime)
+  };
+}
+
 // ==================== VIDEO INSTRUCTIONS ====================
 
 export async function getVideoInstructions() {
-  const { db } = ensureFirebaseReady();
-  const snap = await getDoc(doc(db, 'settings', 'general'));
-  if (!snap.exists()) return DEFAULT_VIDEO_INSTRUCTIONS;
-  const val = snap.data().videoInstructions;
-  return (val !== undefined && val !== null && String(val).trim() !== '')
-    ? String(val)
-    : DEFAULT_VIDEO_INSTRUCTIONS;
+  const s = await getVideoScheduleSettings();
+  return s.videoInstructions;
 }
 
 export async function saveVideoInstructions(text) {
@@ -506,10 +611,9 @@ export async function saveVideoInstructions(text) {
 }
 
 export async function getAdminVideos() {
-  const [users, videoDeadline, videoInstructions] = await Promise.all([
+  const [users, settings] = await Promise.all([
     getAllUsers(),
-    getVideoDeadline(),
-    getVideoInstructions()
+    getVideoScheduleSettings()
   ]);
   const videos = users
     .filter((u) => Boolean(u.video))
@@ -522,39 +626,62 @@ export async function getAdminVideos() {
       video: u.video
     }))
     .sort((a, b) => new Date(b.video.uploadedAt) - new Date(a.video.uploadedAt));
-  return { videoDeadline, videos, videoInstructions };
+  return {
+    videoStartTime: settings.videoStartTime,
+    videoDeadline: settings.videoDeadline,
+    videoInstructions: settings.videoInstructions,
+    videos,
+    users
+  };
+}
+
+export async function deleteUserVideo(userId) {
+  const { db } = ensureFirebaseReady();
+  await updateDoc(doc(db, 'users', userId), { video: null });
 }
 
 export async function getUserVideoStatus(userId) {
-  const [user, videoDeadline, videoInstructions] = await Promise.all([
+  const [user, settings] = await Promise.all([
     fetchUserProfile(userId),
-    getVideoDeadline(),
-    getVideoInstructions()
+    getVideoScheduleSettings()
   ]);
-  const isExpired = videoDeadline ? Date.now() > new Date(videoDeadline).getTime() : false;
+  const win = getEffectiveVideoWindow(user, settings);
   return {
-    videoDeadline,
-    videoInstructions,
-    isExpired,
+    videoStartTime: win.startTime,
+    videoDeadline: win.endTime,
+    isCustomSchedule: win.isCustom,
+    videoInstructions: settings.videoInstructions,
+    isNotStarted: win.isNotStarted,
+    isExpired: win.isExpired,
+    canUpload: win.canUpload,
+    windowStatus: win.status,
+    windowMessage: win.message,
     video: user?.video || null
   };
 }
 
 export async function uploadUserVideo(userId, file, onProgress) {
   const { db } = ensureFirebaseReady();
-  const deadline = await getVideoDeadline();
-  if (deadline && Date.now() > new Date(deadline).getTime()) {
-    throw new Error('Video upload deadline has passed. Uploads and edits are now closed.');
-  }
-
-  const user = await fetchUserProfile(userId);
+  const [user, settings] = await Promise.all([
+    fetchUserProfile(userId),
+    getVideoScheduleSettings()
+  ]);
   if (!user) throw new Error('User account not found.');
+
+  const win = getEffectiveVideoWindow(user, settings);
+  if (!win.canUpload) {
+    throw new Error(win.message);
+  }
 
   const up = await uploadToFreeStorage(`videos/${userId}`, file, onProgress);
 
-  const latestDeadline = await getVideoDeadline();
-  if (latestDeadline && Date.now() > new Date(latestDeadline).getTime()) {
-    throw new Error('Video upload deadline has passed.');
+  const [latestUser, latestSettings] = await Promise.all([
+    fetchUserProfile(userId),
+    getVideoScheduleSettings()
+  ]);
+  const latestWin = getEffectiveVideoWindow(latestUser, latestSettings);
+  if (!latestWin.canUpload) {
+    throw new Error(latestWin.message);
   }
 
   const videoData = {
@@ -657,9 +784,12 @@ export async function deleteQuizQuestion(questionId) {
   await deleteDoc(doc(db, 'quiz_questions', questionId));
 }
 
-export async function getAllSubmissions() {
+export async function getAllSubmissions(existingUsers = null) {
   const { db } = ensureFirebaseReady();
-  const [subSnap, users] = await Promise.all([getDocs(collection(db, 'quiz_submissions')), getAllUsers()]);
+  const [subSnap, users] = await Promise.all([
+    getDocs(collection(db, 'quiz_submissions')),
+    existingUsers ? Promise.resolve(existingUsers) : getAllUsers()
+  ]);
   const userMap = new Map(users.map((u) => [u.id, u]));
 
   return subSnap.docs
@@ -678,16 +808,23 @@ export async function getAllSubmissions() {
 }
 
 export async function getAdminQuizData() {
-  const [config, questions, submissions] = await Promise.all([
+  const [config, questions, users] = await Promise.all([
     getQuizConfig(),
     getQuizQuestions(),
-    getAllSubmissions()
+    getAllUsers()
   ]);
+  const submissions = await getAllSubmissions(users);
   const maxScore = questions.reduce((sum, q) => sum + (Number(q.points) || 0), 0);
   return {
     quiz: { ...config, questions, maxScore },
-    submissions
+    submissions,
+    users
   };
+}
+
+export async function deleteQuizSubmission(subId) {
+  const { db } = ensureFirebaseReady();
+  await deleteDoc(doc(db, 'quiz_submissions', subId));
 }
 
 export async function updateSubmissionGrade(subId, { answers, published }) {
@@ -756,20 +893,23 @@ function getQuizWindowStatus(quiz, questions) {
 
 export async function getUserQuizOverview(userId) {
   const { db } = ensureFirebaseReady();
-  const [config, questions, subSnap] = await Promise.all([
+  const [user, config, questions, subSnap] = await Promise.all([
+    fetchUserProfile(userId),
     getQuizConfig(),
     getQuizQuestions(),
     getDoc(doc(db, 'quiz_submissions', userId))
   ]);
 
+  const effectiveTimes = getEffectiveQuizTimes(user, config);
   const totalMaxPoints = questions.reduce((s, q) => s + (Number(q.points) || 0), 0);
 
   if (subSnap.exists()) {
     const sub = subSnap.data();
     return {
       instructions: config.instructions,
-      startTime: config.startTime,
-      endTime: config.endTime,
+      startTime: effectiveTimes.startTime,
+      endTime: effectiveTimes.endTime,
+      isCustomSchedule: effectiveTimes.isCustom,
       questionCount: questions.length,
       totalMaxPoints,
       attempted: true,
@@ -794,11 +934,12 @@ export async function getUserQuizOverview(userId) {
     };
   }
 
-  const windowInfo = getQuizWindowStatus(config, questions);
+  const windowInfo = getQuizWindowStatus(effectiveTimes, questions);
   return {
     instructions: config.instructions,
-    startTime: config.startTime,
-    endTime: config.endTime,
+    startTime: effectiveTimes.startTime,
+    endTime: effectiveTimes.endTime,
+    isCustomSchedule: effectiveTimes.isCustom,
     questionCount: questions.length,
     totalMaxPoints,
     attempted: false,
@@ -818,8 +959,13 @@ export async function startUserQuiz(user) {
     throw new Error('You have already participated in this quiz. Only one attempt is allowed.');
   }
 
-  const [config, questions] = await Promise.all([getQuizConfig(), getQuizQuestions()]);
-  const windowInfo = getQuizWindowStatus(config, questions);
+  const [freshUser, config, questions] = await Promise.all([
+    fetchUserProfile(user.id),
+    getQuizConfig(),
+    getQuizQuestions()
+  ]);
+  const effectiveTimes = getEffectiveQuizTimes(freshUser || user, config);
+  const windowInfo = getQuizWindowStatus(effectiveTimes, questions);
   if (!windowInfo.canStart) {
     throw new Error(windowInfo.message);
   }
@@ -939,22 +1085,25 @@ export async function getOverviewStats(role, userId) {
   }
 
   const { db } = ensureFirebaseReady();
-  const [user, videoDeadline, config, questions, subSnap] = await Promise.all([
+  const [user, videoSettings, config, questions, subSnap] = await Promise.all([
     fetchUserProfile(userId),
-    getVideoDeadline(),
+    getVideoScheduleSettings(),
     getQuizConfig(),
     getQuizQuestions(),
     getDoc(doc(db, 'quiz_submissions', userId))
   ]);
 
+  const effectiveVideo = getEffectiveVideoWindow(user, videoSettings);
+  const effectiveQuiz = getEffectiveQuizTimes(user, config);
   const maxQuizScore = questions.reduce((sum, q) => sum + (Number(q.points) || 0), 0);
   const sub = subSnap.exists() ? subSnap.data() : null;
 
   return {
     videoUploaded: Boolean(user?.video),
-    videoDeadline,
-    quizStartTime: config.startTime,
-    quizEndTime: config.endTime,
+    videoStartTime: effectiveVideo.startTime,
+    videoDeadline: effectiveVideo.endTime,
+    quizStartTime: effectiveQuiz.startTime,
+    quizEndTime: effectiveQuiz.endTime,
     quizSubmitted: Boolean(sub),
     quizPublished: Boolean(sub?.published),
     quizScore: sub?.published ? sub.totalScore : null,

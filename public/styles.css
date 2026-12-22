@@ -1288,6 +1288,12 @@ img {
   white-space: nowrap;
 }
 
+.sched-dt-input {
+  min-width: 195px;
+  padding: 7px 10px;
+  font-size: 0.84rem;
+}
+
 .clickable-name {
   background: none;
   border: none;
