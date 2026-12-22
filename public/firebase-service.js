@@ -20,10 +20,14 @@ import {
 } from './firebase-config.js';
 
 const DEFAULT_INSTRUCTIONS =
-  '1. Read every question carefully before answering.\n' +
-  '2. Each question has an individual timer. When time runs out, it will automatically move forward.\n' +
-  '3. The quiz runs in fullscreen mode. Exiting fullscreen, switching tabs, minimizing, or using restricted keys will trigger an immediate malpractice alert and auto-submit your quiz.\n' +
-  '4. You may only participate once during the active quiz window.';
+  'എല്ലാ ചോദ്യങ്ങളും ശ്രദ്ധാപൂർവ്വം വായിച്ച ശേഷം ഉത്തരം നൽകുക (അറബി / മലയാളം / ഇംഗ്ലീഷ്).\n' +
+  'ആദ്യം എല്ലാ മൾട്ടിപ്പിൾ ചോയ്സ് (MCQ) ചോദ്യങ്ങളും കാണിക്കും; അവസാനം എല്ലാ വിവരണാത്മക (Descriptive) ചോദ്യങ്ങളും ഉണ്ടായിരിക്കും.\n' +
+  'ഓരോ ചോദ്യത്തിനും നിശ്ചിത സമയപരിധിയുണ്ട്; സമയം കഴിയുമ്പോൾ അടുത്ത ചോദ്യത്തിലേക്ക് സ്വയം മാറും.\n' +
+  'എല്ലാ ചോദ്യങ്ങളും നിർബന്ധമാണ്. അടുത്ത ചോദ്യത്തിലേക്ക് പോകാൻ ഉത്തരം നൽകേണ്ടതുണ്ട്.\n' +
+  'ചോദ്യങ്ങളുടെ ക്രമം ഓരോ ടീമിനും വ്യത്യസ്തമായിരിക്കാം (1, 2, 3...). ഓരോ ചോദ്യത്തിന്റെയും മുകളിൽ അതിന്റെ വിഭാഗത്തിന്റെ പേര് (Section) കാണാം.\n' +
+  'ക്വിസ് ഫുൾസ്ക്രീൻ ആന്റി-മാൽപ്രാക്ടീസ് സുരക്ഷയിലാണ് നടക്കുന്നത്. ഫുൾസ്ക്രീൻ വിടുക, ടാബ്/ആപ്പ് മാറ്റുക, മിനിമൈസ് ചെയ്യുക, കോപ്പി/പേസ്റ്റ് ചെയ്യുക, അല്ലെങ്കിൽ നിയന്ത്രിത കീകൾ അമർത്തുക എന്നിവ ക്വിസ് ഉടൻ ഓട്ടോ-സബ്മിറ്റ് ചെയ്യാൻ ഇടയാക്കും.\n' +
+  'കമ്പ്യൂട്ടറിൽ കീബോർഡ് ഭാഷ മാറ്റാൻ Alt + Shift ഉപയോഗിക്കാം. മൊബൈൽ ഫോണിൽ വിവരണാത്മക ഉത്തരങ്ങൾ ടൈപ്പ് ചെയ്യാൻ കീബോർഡ് സുരക്ഷിതമായി ഉപയോഗിക്കാം.\n' +
+  'നിശ്ചിത സമയപരിധിക്കുള്ളിൽ ഒരു തവണ മാത്രമേ ക്വിസിൽ പങ്കെടുക്കാൻ കഴിയൂ.';
 
 const DEFAULT_VIDEO_INSTRUCTIONS =
   '1. Upload a clear, good-quality recitation video before the deadline.\n' +
@@ -797,37 +801,44 @@ function buildOrderedQuestionsForUser(questions, config) {
     sectionName: (q.sectionId && sectionNameMap.get(q.sectionId)) || ''
   }));
 
-  if (config?.shuffleQuestions) {
-    if (config.shuffleMode === 'within_sections' && sections.length > 0) {
-      const grouped = new Map();
-      for (const q of enriched) {
-        const key = q.sectionId && sectionOrderMap.has(q.sectionId) ? q.sectionId : '__none__';
-        if (!grouped.has(key)) grouped.set(key, []);
-        grouped.get(key).push(q);
+  const orderGroup = (list) => {
+    if (config?.shuffleQuestions) {
+      if (config.shuffleMode === 'within_sections' && sections.length > 0) {
+        const grouped = new Map();
+        for (const q of list) {
+          const key = q.sectionId && sectionOrderMap.has(q.sectionId) ? q.sectionId : '__none__';
+          if (!grouped.has(key)) grouped.set(key, []);
+          grouped.get(key).push(q);
+        }
+        const ordered = [];
+        for (const sec of sections) {
+          if (grouped.has(sec.id)) ordered.push(...shuffleArray(grouped.get(sec.id)));
+        }
+        if (grouped.has('__none__')) {
+          ordered.push(...shuffleArray(grouped.get('__none__')));
+        }
+        return ordered;
       }
-      const ordered = [];
-      for (const sec of sections) {
-        if (grouped.has(sec.id)) ordered.push(...shuffleArray(grouped.get(sec.id)));
-      }
-      if (grouped.has('__none__')) {
-        ordered.push(...shuffleArray(grouped.get('__none__')));
-      }
-      return ordered;
+      return shuffleArray(list);
     }
-    return shuffleArray(enriched);
-  }
 
-  // Default order: grouped by section order (uncategorized last), then question order
-  if (sections.length > 0) {
-    return [...enriched].sort((a, b) => {
-      const aSec = sectionOrderMap.has(a.sectionId) ? sectionOrderMap.get(a.sectionId) : Number.MAX_SAFE_INTEGER;
-      const bSec = sectionOrderMap.has(b.sectionId) ? sectionOrderMap.get(b.sectionId) : Number.MAX_SAFE_INTEGER;
-      if (aSec !== bSec) return aSec - bSec;
-      return (a.order || 0) - (b.order || 0);
-    });
-  }
+    // Default order: grouped by section order (uncategorized last), then question order
+    if (sections.length > 0) {
+      return [...list].sort((a, b) => {
+        const aSec = sectionOrderMap.has(a.sectionId) ? sectionOrderMap.get(a.sectionId) : Number.MAX_SAFE_INTEGER;
+        const bSec = sectionOrderMap.has(b.sectionId) ? sectionOrderMap.get(b.sectionId) : Number.MAX_SAFE_INTEGER;
+        if (aSec !== bSec) return aSec - bSec;
+        return (a.order || 0) - (b.order || 0);
+      });
+    }
 
-  return enriched;
+    return list;
+  };
+
+  // Always show ALL multiple-choice (optional) questions first, and ALL descriptive questions last
+  const mcqQuestions = enriched.filter((q) => q.type !== 'descriptive');
+  const descQuestions = enriched.filter((q) => q.type === 'descriptive');
+  return [...orderGroup(mcqQuestions), ...orderGroup(descQuestions)];
 }
 
 export async function getQuizQuestions() {

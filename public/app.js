@@ -19,6 +19,20 @@ import * as fb from './firebase-service.js';
   let quizSessionActive = false;
   let lastLangSwitchAt = 0;
   let langBlurCheckTimer = null;
+  let fullscreenWasActive = false;
+  let mobileInputActive = false;
+  let lastMobileInputAt = 0;
+
+  function isMobileOrTouch() {
+    try {
+      return Boolean(
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+      );
+    } catch {
+      return false;
+    }
+  }
 
   function isLanguageSwitchKeyEvent(e) {
     const key = e.key || '';
@@ -32,8 +46,16 @@ import * as fb from './firebase-service.js';
       code === 'ShiftLeft' ||
       code === 'ShiftRight';
 
-    // AltGraph (AltGr) on international layouts can set ctrlKey + altKey together
-    if (key === 'AltGraph' || key === 'Process' || key === 'LangChange' || e.isComposing) {
+    // Mobile virtual keyboards, IME composition, and AltGraph (AltGr)
+    if (
+      key === 'Unidentified' ||
+      key === 'AltGraph' ||
+      key === 'Process' ||
+      key === 'LangChange' ||
+      key === 'ModeChange' ||
+      key === 'Compose' ||
+      e.isComposing
+    ) {
       lastLangSwitchAt = Date.now();
       return true;
     }
@@ -56,7 +78,7 @@ import * as fb from './firebase-service.js';
     const key = (e.key || '').toLowerCase();
     const ctrlOrMeta = e.ctrlKey || e.metaKey;
 
-    // Never block or flag Alt+Shift / keyboard language switching during quiz
+    // Never block or flag Alt+Shift / keyboard language switching or mobile IME during quiz
     if (quizSessionActive && isLanguageSwitchKeyEvent(e)) {
       return;
     }
@@ -2023,9 +2045,9 @@ import * as fb from './firebase-service.js';
             </div>
             <div id="qc-shuffle-mode-wrap" class="${quiz.shuffleQuestions ? '' : 'hidden'}" style="margin-top:10px;">
               <label for="qc-shuffle-mode" style="display:block; font-size:0.84rem; font-weight:600; color:var(--slate-700); margin-bottom:4px;">Shuffle Mode</label>
-              <select id="qc-shuffle-mode" style="max-width:420px;">
-                <option value="all" ${quiz.shuffleMode !== 'within_sections' ? 'selected' : ''}>Shuffle all questions across all sections</option>
-                <option value="within_sections" ${quiz.shuffleMode === 'within_sections' ? 'selected' : ''}>Keep sections grouped, shuffle inside each section</option>
+              <select id="qc-shuffle-mode" style="max-width:460px;">
+                <option value="all" ${quiz.shuffleMode !== 'within_sections' ? 'selected' : ''}>Shuffle all MCQs across sections (Descriptive always last)</option>
+                <option value="within_sections" ${quiz.shuffleMode === 'within_sections' ? 'selected' : ''}>Keep sections grouped, shuffle inside each (Descriptive always last)</option>
               </select>
             </div>
           </div>
@@ -2979,8 +3001,8 @@ import * as fb from './firebase-service.js';
           </div>
 
           <!-- Instructions heading + point-by-point -->
-          <div class="instructions-box instructions-section">
-            ${renderInstructionsSectionHtml('Quiz Instructions', data.instructions || '')}
+          <div class="instructions-box instructions-section instructions-malayalam">
+            ${renderInstructionsSectionHtml('ക്വിസ് നിർദ്ദേശങ്ങൾ (Quiz Instructions)', data.instructions || '')}
           </div>
 
           <div style="margin-top:18px;">
@@ -2999,11 +3021,20 @@ import * as fb from './firebase-service.js';
   }
 
   async function startQuizSession() {
-    try {
-      if (document.documentElement.requestFullscreen) {
+    const mobile = isMobileOrTouch();
+    fullscreenWasActive = false;
+    if (document.documentElement.requestFullscreen) {
+      try {
         await document.documentElement.requestFullscreen();
+        fullscreenWasActive = Boolean(document.fullscreenElement);
+      } catch {
+        // Mobile browsers (e.g. iOS Safari) may block programmatic fullscreen
+        if (!mobile) {
+          toast('Fullscreen permission is required to start the quiz.', 'error');
+          return;
+        }
       }
-    } catch {
+    } else if (!mobile) {
       toast('Fullscreen permission is required to start the quiz.', 'error');
       return;
     }
@@ -3017,6 +3048,8 @@ import * as fb from './firebase-service.js';
       quizSessionActive = true;
       state.malpracticeArmed = false;
       lastLangSwitchAt = 0;
+      mobileInputActive = false;
+      lastMobileInputAt = 0;
       clearTimeout(langBlurCheckTimer);
 
       $('quiz-runner-overlay').classList.remove('hidden');
@@ -3029,6 +3062,7 @@ import * as fb from './firebase-service.js';
       }, 900);
     } catch (err) {
       quizSessionActive = false;
+      fullscreenWasActive = false;
       if (document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
       }
@@ -3047,54 +3081,75 @@ import * as fb from './firebase-service.js';
       return;
     }
 
-    $('qr-progress-text').textContent = `Question ${idx + 1} of ${questions.length}`;
+    $('qr-progress-text').textContent = `Question ${idx + 1} / ${questions.length}`;
+    const dotsWrap = $('qr-progress-dots');
+    if (dotsWrap) {
+      if (questions.length <= 40) {
+        dotsWrap.innerHTML = questions.map((_, i) =>
+          `<span class="qr-prog-seg ${i < idx ? 'done' : (i === idx ? 'active' : '')}"></span>`
+        ).join('');
+      } else {
+        const pctOverall = Math.round(((idx + 1) / questions.length) * 100);
+        dotsWrap.innerHTML = `<div class="qr-overall-track"><div class="qr-overall-fill" style="width:${pctOverall}%"></div></div>`;
+      }
+    }
     const card = $('qr-question-card');
+    card.classList.remove('card-anim-enter');
+    void card.offsetWidth;
+    card.classList.add('card-anim-enter');
     const saved = state.quizAnswers[q.id] || {};
+    mobileInputActive = false;
 
     const qDir = resolveTextDir(q.text, q.textDir || 'auto');
     const qLangCls = getQuizLangClass(q.text, q.textDir || 'auto');
     const answerInitDir = resolveTextDir(saved.textAnswer || q.text, q.textDir || 'auto');
+    const isDescriptive = q.type === 'descriptive';
 
     card.innerHTML = `
       ${q.sectionName ? `
-        <div class="quiz-section-banner">
-          <span class="quiz-section-label">Section</span>
-          <strong class="${getQuizLangClass(q.sectionName, 'auto')}" dir="${resolveTextDir(q.sectionName, 'auto')}">${escapeHtml(q.sectionName)}</strong>
+        <div class="qr-section-banner">
+          <span class="qr-section-label-pill">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            SECTION
+          </span>
+          <strong class="qr-section-name ${getQuizLangClass(q.sectionName, 'auto')}" dir="${resolveTextDir(q.sectionName, 'auto')}">${escapeHtml(q.sectionName)}</strong>
         </div>
       ` : ''}
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap;">
+      <div class="qr-question-meta-row">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <span class="badge badge-indigo">${q.points} Mark(s)</span>
+          <span class="badge ${isDescriptive ? 'badge-amber' : 'badge-green'}">${isDescriptive ? 'Descriptive' : 'MCQ'}</span>
         </div>
-        ${q.required ? `<span class="badge badge-red">* Required</span>` : `<span class="badge badge-amber">Optional to Answer</span>`}
+        ${q.required ? `<span class="badge badge-red">* Required</span>` : `<span class="badge badge-amber">Optional</span>`}
       </div>
-      <h2 class="quiz-question-heading ${qLangCls}" dir="${qDir}">
+      <h2 class="qr-question-text quiz-question-heading ${qLangCls}" dir="${qDir}">
         <span class="quiz-q-num">${idx + 1}.</span> ${escapeHtml(q.text)}
       </h2>
 
       ${q.type === 'optional' ? `
-        <div id="qr-options-wrap" dir="${qDir}">
+        <div id="qr-options-wrap" class="quiz-options-wrap ${qDir === 'rtl' ? 'is-rtl' : 'is-ltr'}" dir="${qDir}">
           ${q.options.map((opt, oi) => {
             const optDir = resolveTextDir(opt, q.textDir || 'auto');
             const optCls = getQuizLangClass(opt, q.textDir || 'auto');
             return `
-              <div class="quiz-option-choice ${saved.selectedOptionIndex === oi ? 'selected' : ''} ${optDir === 'rtl' ? 'opt-rtl' : 'opt-ltr'}" data-opt-choice="${oi}" dir="${optDir}">
+              <div class="quiz-option-choice ${saved.selectedOptionIndex === oi ? 'selected' : ''} ${optDir === 'rtl' ? 'opt-rtl' : 'opt-ltr'}" data-opt-choice="${oi}" dir="${optDir}" style="--opt-delay:${oi * 45}ms;">
                 <input type="radio" name="qr-opt" value="${oi}" ${saved.selectedOptionIndex === oi ? 'checked' : ''} style="pointer-events:none;" />
-                <span class="${optCls}" dir="${optDir}">${escapeHtml(opt)}</span>
+                <span class="qr-opt-text ${optCls}" dir="${optDir}">${escapeHtml(opt)}</span>
               </div>
             `;
           }).join('')}
         </div>
       ` : `
         <div class="form-group">
-          <label for="qr-desc-input">Write Your Answer</label>
-          <textarea id="qr-desc-input" class="${getQuizLangClass(saved.textAnswer || q.text, q.textDir || 'auto')}" dir="${answerInitDir}" rows="5" placeholder="Type your detailed answer here...">${escapeHtml(saved.textAnswer || '')}</textarea>
+          <label for="qr-desc-input" class="qr-desc-label">നിങ്ങളുടെ ഉത്തരം എഴുതുക (Write Your Answer)</label>
+          <textarea id="qr-desc-input" class="qr-desc-textarea ${getQuizLangClass(saved.textAnswer || q.text, q.textDir || 'auto')}" dir="${answerInitDir}" rows="5" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type your answer here...">${escapeHtml(saved.textAnswer || '')}</textarea>
+          <p class="qr-kb-hint">💻 Computer: switch language with <strong>Alt + Shift</strong> &bull; 📱 Mobile: on-screen keyboard is allowed</p>
         </div>
       `}
 
-      <div style="display:flex; justify-content:flex-end; margin-top:20px;">
-        <button type="button" id="qr-next-btn" class="btn btn-primary">
-          ${idx === questions.length - 1 ? 'Submit Quiz' : 'Next Question'}
+      <div class="qr-action-bar">
+        <button type="button" id="qr-next-btn" class="btn btn-primary qr-next-btn">
+          ${idx === questions.length - 1 ? 'Submit Quiz' : 'Next Question &rarr;'}
         </button>
       </div>
     `;
@@ -3113,11 +3168,24 @@ import * as fb from './firebase-service.js';
       });
     } else {
       const ta = $('qr-desc-input');
+      const markMobileTyping = () => {
+        mobileInputActive = true;
+        lastMobileInputAt = Date.now();
+      };
+      ta.addEventListener('touchstart', markMobileTyping, { passive: true });
+      ta.addEventListener('focus', markMobileTyping);
+      ta.addEventListener('compositionstart', markMobileTyping);
+      ta.addEventListener('compositionend', () => { lastMobileInputAt = Date.now(); });
+      ta.addEventListener('blur', () => {
+        lastMobileInputAt = Date.now();
+        mobileInputActive = false;
+      });
       ta.addEventListener('input', () => {
+        markMobileTyping();
         state.quizAnswers[q.id] = { questionId: q.id, textAnswer: ta.value };
         const liveDir = resolveTextDir(ta.value || q.text, q.textDir || 'auto');
         ta.setAttribute('dir', liveDir);
-        ta.className = getQuizLangClass(ta.value || q.text, q.textDir || 'auto');
+        ta.className = `qr-desc-textarea ${getQuizLangClass(ta.value || q.text, q.textDir || 'auto')}`;
       });
     }
 
@@ -3145,13 +3213,27 @@ import * as fb from './firebase-service.js';
   function updateQuestionTimerUI() {
     const remainingMs = Math.max(0, state.quizQuestionEndsAt - Date.now());
     const secs = Math.ceil(remainingMs / 1000);
-    const pct = Math.max(0, (remainingMs / state.quizQuestionDuration) * 100);
+    const ratio = state.quizQuestionDuration > 0 ? Math.max(0, Math.min(1, remainingMs / state.quizQuestionDuration)) : 0;
+    const pct = ratio * 100;
+    const isUrgent = secs <= 5 || ratio <= 0.25;
+    const isWarning = !isUrgent && ratio <= 0.5;
 
     const badge = $('qr-timer-badge');
     const bar = $('qr-timer-bar');
+    const ring = $('qr-timer-ring');
+    const ringWrap = $('qr-timer-ring-wrap');
+
     badge.textContent = `${secs}s`;
-    badge.classList.toggle('urgent', secs <= 5);
+    badge.classList.toggle('urgent', isUrgent);
+    if (ringWrap) ringWrap.classList.toggle('urgent', isUrgent);
+    if (ring) {
+      const circumference = 2 * Math.PI * 23;
+      ring.style.strokeDasharray = `${circumference}`;
+      ring.style.strokeDashoffset = `${circumference * (1 - ratio)}`;
+    }
     bar.style.width = `${pct}%`;
+    bar.classList.toggle('urgent', isUrgent);
+    bar.classList.toggle('warning', isWarning);
 
     if (remainingMs <= 0) {
       clearInterval(state.quizTimerHandle);
@@ -3181,9 +3263,19 @@ import * as fb from './firebase-service.js';
   }
 
   document.addEventListener('fullscreenchange', () => {
-    if (quizSessionActive && state.malpracticeArmed && !document.fullscreenElement) {
-      triggerMalpractice('Exited fullscreen mode during quiz');
+    if (!quizSessionActive || !state.malpracticeArmed || document.fullscreenElement) return;
+    if (!fullscreenWasActive) return;
+    // Allow mobile soft keyboard to momentarily exit fullscreen without false malpractice
+    if (isMobileOrTouch() && (mobileInputActive || Date.now() - lastMobileInputAt < 2000)) {
+      clearTimeout(langBlurCheckTimer);
+      langBlurCheckTimer = setTimeout(() => {
+        if (quizSessionActive && state.malpracticeArmed && document.hidden) {
+          triggerMalpractice('Exited quiz app during quiz');
+        }
+      }, 400);
+      return;
     }
+    triggerMalpractice('Exited fullscreen mode during quiz');
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -3194,16 +3286,33 @@ import * as fb from './firebase-service.js';
 
   window.addEventListener('blur', () => {
     if (!quizSessionActive || !state.malpracticeArmed) return;
-    // Brief focus flicker caused by Alt+Shift keyboard language switcher
-    if (Date.now() - lastLangSwitchAt < 1500) {
+
+    // On mobile: allow using the on-screen keyboard and switching mobile keyboard languages safely
+    if (isMobileOrTouch() && (mobileInputActive || Date.now() - lastMobileInputAt < 2200)) {
       clearTimeout(langBlurCheckTimer);
       langBlurCheckTimer = setTimeout(() => {
-        if (quizSessionActive && state.malpracticeArmed && (!document.hasFocus() || document.hidden || !document.fullscreenElement)) {
-          triggerMalpractice('Window lost focus during quiz');
+        if (quizSessionActive && state.malpracticeArmed && document.hidden) {
+          triggerMalpractice('Switched app or browser tab during quiz');
         }
-      }, 250);
+      }, 450);
       return;
     }
+
+    // On desktop: allow brief focus flicker caused by Alt+Shift keyboard language switcher
+    if (Date.now() - lastLangSwitchAt < 1800) {
+      clearTimeout(langBlurCheckTimer);
+      langBlurCheckTimer = setTimeout(() => {
+        if (
+          quizSessionActive &&
+          state.malpracticeArmed &&
+          (!document.hasFocus() || document.hidden || (fullscreenWasActive && !document.fullscreenElement))
+        ) {
+          triggerMalpractice('Window lost focus during quiz');
+        }
+      }, 350);
+      return;
+    }
+
     triggerMalpractice('Window lost focus during quiz');
   });
 
