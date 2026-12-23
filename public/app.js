@@ -2983,7 +2983,7 @@ import * as fb from './firebase-service.js';
       <div class="card-header">
         <div>
           <h2 class="card-title">Participant Scores (${submissions.length})</h2>
-          <p class="modal-sub">Click a participant's name to view their answers, grade descriptive questions, and publish their total score.</p>
+          <p class="modal-sub">Sorted by earliest submission first. Click a participant's name to view their answers, grade descriptive questions, and publish their total score.</p>
         </div>
         ${submissions.length > 0 ? `<button type="button" id="publish-all-btn" class="btn btn-success btn-sm">Publish All Scores</button>` : ''}
       </div>
@@ -2991,26 +2991,31 @@ import * as fb from './firebase-service.js';
         <table class="data-table">
           <thead>
             <tr>
+              <th>#</th>
               <th>Participant Name</th>
               <th>Register ID</th>
+              <th>Submitted At</th>
               <th>Score</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            ${submissions.length === 0 ? `<tr><td colspan="5" class="muted-text">No quiz submissions yet.</td></tr>` : submissions.map(sub => `
+            ${submissions.length === 0 ? `<tr><td colspan="7" class="muted-text">No quiz submissions yet.</td></tr>` : submissions.map((sub, idx) => `
               <tr>
+                <td><strong>${sub.status === 'submitted' ? idx + 1 : '—'}</strong></td>
                 <td>
                   <button type="button" class="clickable-name" data-grade-sub="${escapeHtml(sub.id)}">
                     ${escapeHtml(sub.userName)}
                   </button>
                 </td>
                 <td>${escapeHtml(sub.registerId)}</td>
+                <td style="white-space:nowrap;">${sub.submittedAt ? escapeHtml(formatDateTime(sub.submittedAt)) : `<span class="muted-text">In progress</span>`}</td>
                 <td><strong>${sub.totalScore} / ${sub.maxScore}</strong></td>
                 <td>
                   ${sub.shuffled ? `<span class="badge badge-indigo">Shuffled Order</span> ` : ''}
                   ${sub.malpractice ? `<span class="badge badge-red" title="${escapeHtml(sub.malpracticeReason)}">Malpractice Auto-Submit</span> ` : ''}
+                  ${sub.autoSubmittedBySchedule ? `<span class="badge badge-amber">Time Up Auto-Submit</span> ` : ''}
                   ${sub.status === 'in_progress'
                     ? `<span class="badge badge-amber">In Progress</span>`
                     : (sub.published
@@ -3212,10 +3217,12 @@ import * as fb from './firebase-service.js';
           `;
         } else {
           actionSection = `
-            <div class="instructions-box" style="border-left-color:${data.malpractice ? 'var(--red-600)' : 'var(--green-600)'}; background:${data.malpractice ? 'var(--red-100)' : 'var(--green-100)'}; color:${data.malpractice ? '#7f1d1d' : '#14532d'};">
+            <div class="instructions-box" style="border-left-color:${data.malpractice ? 'var(--red-600)' : (data.autoSubmittedBySchedule ? 'var(--amber-600)' : 'var(--green-600)')}; background:${data.malpractice ? 'var(--red-100)' : (data.autoSubmittedBySchedule ? 'var(--amber-100)' : 'var(--green-100)')}; color:${data.malpractice ? '#7f1d1d' : (data.autoSubmittedBySchedule ? '#92400e' : '#14532d')};">
               ${data.malpractice
                 ? `<strong>Quiz Auto-Submitted (Malpractice Detected):</strong> ${escapeHtml(data.malpracticeReason || 'Rule violation')}.<br/>`
-                : `<strong>Quiz Submitted Successfully!</strong><br/>`}
+                : (data.autoSubmittedBySchedule
+                    ? `<strong>Quiz Auto-Submitted (Scheduled Time Ended):</strong> Your answers were automatically submitted when the quiz window closed.<br/>`
+                    : `<strong>Quiz Submitted Successfully!</strong><br/>`)}
               Your score will be displayed here once the Admin reviews and publishes the results.
             </div>
           `;
@@ -3293,12 +3300,23 @@ import * as fb from './firebase-service.js';
       state.quizCurrentIdx = 0;
       state.quizAnswers = {};
       state.submittingQuiz = false;
+      state.quizWindowEndsAtMs = data.endTime ? new Date(data.endTime).getTime() : 0;
+      clearInterval(state.quizWindowTimerHandle);
       quizSessionActive = true;
       state.malpracticeArmed = false;
       lastLangSwitchAt = 0;
       mobileInputActive = false;
       lastMobileInputAt = 0;
       clearTimeout(langBlurCheckTimer);
+
+      if (state.quizWindowEndsAtMs && Number.isFinite(state.quizWindowEndsAtMs)) {
+        state.quizWindowTimerHandle = setInterval(() => {
+          if (!quizSessionActive || state.submittingQuiz) return;
+          if (Date.now() >= state.quizWindowEndsAtMs) {
+            triggerScheduledEndAutoSubmit();
+          }
+        }, 500);
+      }
 
       $('quiz-runner-overlay').classList.remove('hidden');
       renderActiveQuestion();
@@ -3458,7 +3476,19 @@ import * as fb from './firebase-service.js';
     state.quizTimerHandle = setInterval(updateQuestionTimerUI, 200);
   }
 
+  function triggerScheduledEndAutoSubmit() {
+    if (!quizSessionActive || state.submittingQuiz) return;
+    clearInterval(state.quizWindowTimerHandle);
+    clearInterval(state.quizTimerHandle);
+    toast('Scheduled quiz end time reached. Submitting your answers automatically...', 'warning', 5000);
+    finishAndSubmitQuiz(false, '', true);
+  }
+
   function updateQuestionTimerUI() {
+    if (state.quizWindowEndsAtMs && Date.now() >= state.quizWindowEndsAtMs) {
+      triggerScheduledEndAutoSubmit();
+      return;
+    }
     const remainingMs = Math.max(0, state.quizQuestionEndsAt - Date.now());
     const secs = Math.ceil(remainingMs / 1000);
     const ratio = state.quizQuestionDuration > 0 ? Math.max(0, Math.min(1, remainingMs / state.quizQuestionDuration)) : 0;
@@ -3505,9 +3535,10 @@ import * as fb from './firebase-service.js';
     quizSessionActive = false;
     clearTimeout(langBlurCheckTimer);
     clearInterval(state.quizTimerHandle);
+    clearInterval(state.quizWindowTimerHandle);
 
     alert(`MALPRACTICE ALERT!\n\n${reason}.\nYour quiz is now being automatically submitted to the Admin.`);
-    finishAndSubmitQuiz(true, reason);
+    finishAndSubmitQuiz(true, reason, false);
   }
 
   document.addEventListener('fullscreenchange', () => {
@@ -3564,13 +3595,15 @@ import * as fb from './firebase-service.js';
     triggerMalpractice('Window lost focus during quiz');
   });
 
-  async function finishAndSubmitQuiz(malpractice, malpracticeReason) {
+  async function finishAndSubmitQuiz(malpractice, malpracticeReason, autoSubmittedBySchedule = false) {
     if (state.submittingQuiz) return;
     state.submittingQuiz = true;
     quizSessionActive = false;
     state.malpracticeArmed = false;
+    state.quizWindowEndsAtMs = 0;
     clearTimeout(langBlurCheckTimer);
     clearInterval(state.quizTimerHandle);
+    clearInterval(state.quizWindowTimerHandle);
 
     const answers = state.quizQuestions.map(q => ({
       questionId: q.id,
@@ -3579,8 +3612,20 @@ import * as fb from './firebase-service.js';
     }));
 
     try {
-      await fb.submitUserQuiz(state.user.id, { answers, malpractice, malpracticeReason });
-      toast(malpractice ? 'Quiz auto-submitted due to malpractice.' : 'Quiz submitted successfully!', malpractice ? 'error' : 'success');
+      await fb.submitUserQuiz(state.user.id, {
+        answers,
+        malpractice,
+        malpracticeReason,
+        autoSubmittedBySchedule
+      });
+      toast(
+        malpractice
+          ? 'Quiz auto-submitted due to malpractice.'
+          : (autoSubmittedBySchedule
+              ? 'Quiz auto-submitted as the scheduled time ended.'
+              : 'Quiz submitted successfully!'),
+        malpractice ? 'error' : (autoSubmittedBySchedule ? 'warning' : 'success')
+      );
     } catch (err) {
       toast(err.message, 'error');
     } finally {

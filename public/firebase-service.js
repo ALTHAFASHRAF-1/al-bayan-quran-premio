@@ -1021,7 +1021,14 @@ export async function getAllSubmissions(existingUsers = null) {
         profilePic: user?.profilePic || ''
       };
     })
-    .sort((a, b) => new Date(b.submittedAt || b.startedAt || 0) - new Date(a.submittedAt || a.startedAt || 0));
+    .sort((a, b) => {
+      const aDone = a.status === 'submitted' && Boolean(a.submittedAt);
+      const bDone = b.status === 'submitted' && Boolean(b.submittedAt);
+      if (aDone !== bDone) return aDone ? -1 : 1;
+      const aTime = new Date(a.submittedAt || a.startedAt || 0).getTime() || 0;
+      const bTime = new Date(b.submittedAt || b.startedAt || 0).getTime() || 0;
+      return aTime - bTime;
+    });
 }
 
 export async function getAdminQuizData() {
@@ -1121,7 +1128,26 @@ export async function getUserQuizOverview(userId) {
   const totalMaxPoints = questions.reduce((s, q) => s + (Number(q.points) || 0), 0);
 
   if (subSnap.exists()) {
-    const sub = subSnap.data();
+    let sub = subSnap.data();
+    const endMs = effectiveTimes.endTime ? new Date(effectiveTimes.endTime).getTime() : null;
+    if (sub.status === 'in_progress' && endMs && Date.now() > endMs) {
+      try {
+        await submitUserQuiz(userId, {
+          answers: (sub.answers || []).map((a) => ({
+            questionId: a.questionId,
+            selectedOptionIndex: a.selectedOptionIndex ?? null,
+            textAnswer: a.textAnswer || ''
+          })),
+          malpractice: false,
+          malpracticeReason: '',
+          autoSubmittedBySchedule: true
+        });
+        const refreshed = await getDoc(doc(db, 'quiz_submissions', userId));
+        if (refreshed.exists()) sub = refreshed.data();
+      } catch {
+        // Ignore auto-finalize error and display current record
+      }
+    }
     return {
       instructions: config.instructions,
       startTime: effectiveTimes.startTime,
@@ -1134,6 +1160,7 @@ export async function getUserQuizOverview(userId) {
       status: sub.status,
       malpractice: sub.malpractice,
       malpracticeReason: sub.malpracticeReason,
+      autoSubmittedBySchedule: Boolean(sub.autoSubmittedBySchedule),
       submittedAt: sub.submittedAt,
       published: Boolean(sub.published),
       result: sub.published
@@ -1224,6 +1251,7 @@ export async function startUserQuiz(user) {
 
   return {
     submissionId: user.id,
+    endTime: effectiveTimes.endTime || '',
     questions: orderedQuestions.map((q) => ({
       id: q.id,
       type: q.type,
@@ -1239,7 +1267,7 @@ export async function startUserQuiz(user) {
   };
 }
 
-export async function submitUserQuiz(userId, { answers, malpractice, malpracticeReason }) {
+export async function submitUserQuiz(userId, { answers, malpractice, malpracticeReason, autoSubmittedBySchedule = false }) {
   const { db } = ensureFirebaseReady();
   const subRef = doc(db, 'quiz_submissions', userId);
   const snap = await getDoc(subRef);
@@ -1282,10 +1310,11 @@ export async function submitUserQuiz(userId, { answers, malpractice, malpractice
     status: 'submitted',
     submittedAt: new Date().toISOString(),
     malpractice: Boolean(malpractice),
-    malpracticeReason: String(malpracticeReason || '').trim()
+    malpracticeReason: String(malpracticeReason || '').trim(),
+    autoSubmittedBySchedule: Boolean(autoSubmittedBySchedule)
   });
 
-  return { ok: true, malpractice: Boolean(malpractice) };
+  return { ok: true, malpractice: Boolean(malpractice), autoSubmittedBySchedule: Boolean(autoSubmittedBySchedule) };
 }
 
 // ==================== OVERVIEW ====================
