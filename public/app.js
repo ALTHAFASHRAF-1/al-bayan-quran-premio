@@ -177,8 +177,8 @@ import * as fb from './firebase-service.js';
 
   function getAllowedPages(role) {
     return role === 'admin'
-      ? ['home', 'users', 'video', 'quiz', 'result']
-      : ['home', 'video', 'quiz', 'result'];
+      ? ['home', 'users', 'video', 'files', 'quiz', 'result']
+      : ['home', 'video', 'files', 'quiz', 'result'];
   }
 
   function getInitialPageForRole(role, savedPage) {
@@ -837,6 +837,7 @@ import * as fb from './firebase-service.js';
 
   function formatPresencePageLabel(page) {
     if (page === 'video') return 'Video';
+    if (page === 'files') return 'Files';
     if (page === 'quiz') return 'Quiz';
     if (page === 'result') return 'Result';
     return 'Home';
@@ -1095,12 +1096,14 @@ import * as fb from './firebase-service.js';
           { id: 'home', label: 'Home' },
           { id: 'users', label: 'Users' },
           { id: 'video', label: 'Video' },
+          { id: 'files', label: 'Files' },
           { id: 'quiz', label: 'Quiz' },
           { id: 'result', label: 'Result' }
         ]
       : [
           { id: 'home', label: 'Home' },
           { id: 'video', label: 'Video' },
+          { id: 'files', label: 'Files' },
           { id: 'quiz', label: 'Quiz' },
           { id: 'result', label: 'Result' }
         ];
@@ -1171,6 +1174,9 @@ import * as fb from './firebase-service.js';
     else if (target === 'video') {
       if (state.role === 'admin') renderAdminVideoPage();
       else renderUserVideoPage();
+    } else if (target === 'files') {
+      if (state.role === 'admin') renderAdminFilesPage();
+      else renderUserFilesPage();
     } else if (target === 'quiz') {
       if (state.role === 'admin') renderAdminQuizPage();
       else renderUserQuizPage();
@@ -1236,6 +1242,7 @@ import * as fb from './firebase-service.js';
               <div style="display:flex; flex-wrap:wrap; gap:10px;">
                 <button type="button" class="btn btn-primary" data-jump="users">Manage Users</button>
                 <button type="button" class="btn btn-outline" data-jump="video">Review Videos</button>
+                <button type="button" class="btn btn-outline" data-jump="files">Review Files</button>
                 <button type="button" class="btn btn-outline" data-jump="quiz">Quiz &amp; Scores</button>
                 <button type="button" class="btn btn-outline" data-jump="result">Publish Results</button>
               </div>
@@ -1282,6 +1289,7 @@ import * as fb from './firebase-service.js';
               </p>
               <div style="display:flex; flex-wrap:wrap; gap:10px;">
                 <button type="button" class="btn btn-primary" data-jump="video">Video Upload</button>
+                <button type="button" class="btn btn-outline" data-jump="files">Files</button>
                 <button type="button" class="btn btn-outline" data-jump="quiz">Quiz</button>
                 <button type="button" class="btn btn-outline" data-jump="result">View Result</button>
               </div>
@@ -3634,6 +3642,341 @@ import * as fb from './firebase-service.js';
         document.exitFullscreen().catch(() => {});
       }
       renderUserQuizPage();
+    }
+  }
+
+  // ==================== ADMIN: FILES PAGE ====================
+  function getFilesWindowBadgeMeta(status) {
+    if (status === 'open') return { cls: 'badge-green', text: 'Upload Open' };
+    if (status === 'upcoming') return { cls: 'badge-amber', text: 'Opens Soon' };
+    if (status === 'closed') return { cls: 'badge-red', text: 'Upload Closed' };
+    return { cls: 'badge-amber', text: 'Not Scheduled' };
+  }
+
+  function getDocTypeLabel(fileObj) {
+    const ext = String(fileObj?.extension || fileObj?.originalName || '').toLowerCase();
+    if (ext.endsWith('.pdf') || fileObj?.mimeType === 'application/pdf') return { label: 'PDF', cls: 'badge-red' };
+    if (ext.endsWith('.doc') || ext.endsWith('.docx')) return { label: 'WORD', cls: 'badge-indigo' };
+    return { label: 'FILE', cls: 'badge-amber' };
+  }
+
+  async function renderAdminFilesPage() {
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading files...</div>`;
+    try {
+      const data = await fb.getAdminFiles();
+      const startLocal = toLocalInputValue(data.filesStartTime);
+      const endLocal = toLocalInputValue(data.filesEndTime);
+      const meta = getFilesWindowBadgeMeta(data.window?.status);
+
+      main.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Files Submission Schedule</h2>
+              <p class="modal-sub">Users can upload PDF or Word files (.pdf, .doc, .docx) strictly under 50 MB, only after Start Date &amp; Time and before End Date &amp; Time.</p>
+            </div>
+            <span id="admin-files-badge" class="badge ${meta.cls}">${meta.text}</span>
+          </div>
+          <form id="files-schedule-form">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="admin-files-start">Start Date &amp; Time *</label>
+                <input type="datetime-local" id="admin-files-start" value="${escapeHtml(startLocal)}" required />
+              </div>
+              <div class="form-group">
+                <label for="admin-files-end">End Date &amp; Time *</label>
+                <input type="datetime-local" id="admin-files-end" value="${escapeHtml(endLocal)}" required />
+              </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+              <button type="submit" id="admin-files-save-btn" class="btn btn-primary">Save Schedule</button>
+              <button type="button" id="clear-files-schedule-btn" class="btn btn-ghost">Clear</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">File Upload Instructions</h2>
+              <p class="modal-sub">Displayed as a point-by-point list on the user's Files page. Write one instruction per line.</p>
+            </div>
+          </div>
+          <form id="admin-files-instructions-form">
+            <div class="form-group">
+              <label for="admin-files-instructions-input">Instructions (one point per line)</label>
+              <textarea id="admin-files-instructions-input" rows="5" placeholder="Type each instruction on a new line...">${escapeHtml(data.filesInstructions || '')}</textarea>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+              <button type="submit" id="admin-files-instructions-save-btn" class="btn btn-primary">Save Instructions</button>
+              <button type="button" id="admin-files-instructions-preview-btn" class="btn btn-outline btn-sm">Preview</button>
+            </div>
+          </form>
+          <div id="admin-files-instructions-preview" class="instructions-preview-box hidden" style="margin-top:16px;">
+            ${renderInstructionsSectionHtml('File Upload Instructions', data.filesInstructions || '')}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">All Uploaded Files (${data.files.length})</h2>
+          </div>
+          <div class="files-stack">
+            ${data.files.length === 0
+              ? `<p class="muted-text">No participants have uploaded PDF or Word files yet.</p>`
+              : data.files.map(item => {
+                  const typeMeta = getDocTypeLabel(item.file);
+                  return `
+                    <div class="file-item-card">
+                      <div class="file-item-head">
+                        <div style="display:flex; align-items:center; gap:12px;">
+                          ${item.profilePic
+                            ? `<img src="${escapeHtml(item.profilePic)}" class="profile-avatar-circle" style="border-color:var(--indigo-700);" alt="" />`
+                            : `<div class="admin-avatar-badge">${escapeHtml((item.name || 'U')[0].toUpperCase())}</div>`}
+                          <div>
+                            <strong style="font-size:1.02rem; color:var(--indigo-950);">${escapeHtml(item.name)}</strong>
+                            <div class="muted-text">Register ID: <strong>${escapeHtml(item.registerId)}</strong> &bull; ${escapeHtml(item.place)}</div>
+                          </div>
+                        </div>
+                        <span class="badge badge-indigo">Uploaded: ${escapeHtml(formatDateTime(item.file.uploadedAt))}</span>
+                      </div>
+                      <div class="file-item-body">
+                        <div class="file-meta-info">
+                          <span class="badge ${typeMeta.cls}">${typeMeta.label}</span>
+                          <strong class="file-name-text">${escapeHtml(item.file.originalName)}</strong>
+                          <span class="muted-text">(${formatBytes(item.file.size)})</span>
+                        </div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                          <a href="${escapeHtml(item.file.url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open / Download</a>
+                          <button type="button" class="btn btn-danger btn-sm" data-remove-file="${escapeHtml(item.userId)}" data-remove-file-name="${escapeHtml(item.name)}">Remove File</button>
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+          </div>
+        </div>
+      `;
+
+      $('files-schedule-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const startIso = fromLocalInputValue($('admin-files-start').value);
+        const endIso = fromLocalInputValue($('admin-files-end').value);
+        if (!startIso || !endIso) {
+          toast('Please set both Start Date & Time and End Date & Time.', 'warning');
+          return;
+        }
+        const btn = $('admin-files-save-btn');
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+        try {
+          await fb.saveFilesScheduleSettings({ filesStartTime: startIso, filesEndTime: endIso });
+          toast('Files schedule saved!', 'success');
+          renderAdminFilesPage();
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = 'Save Schedule';
+          toast(err.message, 'error');
+        }
+      });
+
+      $('clear-files-schedule-btn').addEventListener('click', async () => {
+        try {
+          await fb.saveFilesScheduleSettings({ filesStartTime: '', filesEndTime: '' });
+          toast('Files schedule cleared.', 'info');
+          renderAdminFilesPage();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('admin-files-instructions-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = $('admin-files-instructions-save-btn');
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+        try {
+          const saved = await fb.saveFilesInstructions($('admin-files-instructions-input').value);
+          $('admin-files-instructions-preview').innerHTML =
+            renderInstructionsSectionHtml('File Upload Instructions', saved);
+          toast('File instructions saved!', 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Save Instructions';
+        }
+      });
+
+      $('admin-files-instructions-preview-btn').addEventListener('click', () => {
+        const box = $('admin-files-instructions-preview');
+        box.innerHTML = renderInstructionsSectionHtml(
+          'File Upload Instructions',
+          $('admin-files-instructions-input').value
+        );
+        box.classList.toggle('hidden');
+      });
+
+      main.querySelectorAll('[data-remove-file]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const uid = btn.getAttribute('data-remove-file');
+          const name = btn.getAttribute('data-remove-file-name') || 'this user';
+          if (!confirm(`Remove the uploaded file for ${name}? They will be able to upload again within the scheduled time.`)) return;
+          btn.disabled = true;
+          btn.textContent = 'Removing...';
+          try {
+            await fb.deleteUserFile(uid);
+            toast(`File removed for ${name}.`, 'success');
+            renderAdminFilesPage();
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = 'Remove File';
+            toast(err.message, 'error');
+          }
+        });
+      });
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  // ==================== USER: FILES PAGE ====================
+  async function renderUserFilesPage() {
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading file submission status...</div>`;
+    try {
+      const data = await fb.getUserFilesStatus(state.user.id);
+      const hasFile = Boolean(data.file);
+      const canUpload = Boolean(data.canUpload);
+      const meta = getFilesWindowBadgeMeta(data.windowStatus);
+      const typeMeta = hasFile ? getDocTypeLabel(data.file) : null;
+
+      main.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Files Submission (PDF / Word)</h2>
+              <p class="modal-sub">
+                Start: <strong>${escapeHtml(formatDateTime(data.filesStartTime))}</strong> &bull;
+                End: <strong>${escapeHtml(formatDateTime(data.filesEndTime))}</strong>
+              </p>
+            </div>
+            <span class="badge ${meta.cls}">${meta.text}</span>
+          </div>
+
+          <div class="instructions-box instructions-section">
+            ${renderInstructionsSectionHtml('File Upload Instructions', data.filesInstructions || '')}
+          </div>
+
+          ${canUpload ? `
+            <div class="upload-box" style="margin-top:18px;">
+              <p style="margin:0 0 14px; font-weight:600; color:var(--indigo-950);">
+                ${hasFile ? 'You can replace your PDF or Word file until the end time (under 50 MB).' : 'Select a PDF (.pdf) or Word (.doc, .docx) file under 50 MB to upload.'}
+              </p>
+              <input type="file" id="user-file-input" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
+              <button type="button" id="user-file-pick-btn" class="btn btn-primary">
+                ${hasFile ? 'Replace File' : 'Upload PDF / Word File'}
+              </button>
+
+              <div id="user-file-progress-wrap" class="upload-progress-card hidden">
+                <div style="display:flex; justify-content:space-between; font-weight:700; font-size:0.9rem;">
+                  <span id="file-upload-status-text">Uploading file...</span>
+                  <span id="file-upload-percent-text">0%</span>
+                </div>
+                <div class="progress-track">
+                  <div id="file-upload-progress-fill" class="progress-fill"></div>
+                </div>
+                <div id="file-upload-size-text" class="muted-text"></div>
+              </div>
+
+              <div id="file-upload-complete-banner" class="upload-complete-banner hidden">
+                <span class="tick-circle">&#10003;</span>
+                <span>File Upload Completed!</span>
+              </div>
+            </div>
+          ` : `
+            <div class="instructions-box" style="margin-top:18px; border-left-color:${data.windowStatus === 'closed' ? 'var(--red-600)' : 'var(--amber-600)'}; background:${data.windowStatus === 'closed' ? 'var(--red-100)' : 'var(--amber-100)'}; color:${data.windowStatus === 'closed' ? '#7f1d1d' : '#92400e'};">
+              ${escapeHtml(data.windowMessage)}
+            </div>
+          `}
+
+          ${hasFile ? `
+            <div class="file-item-card" style="margin-top:22px;">
+              <div class="file-item-head">
+                <h3 style="margin:0; color:var(--indigo-950);">Your Uploaded File</h3>
+                <span class="badge badge-green">Uploaded ${escapeHtml(formatDateTime(data.file.uploadedAt))}</span>
+              </div>
+              <div class="file-item-body">
+                <div class="file-meta-info">
+                  <span class="badge ${typeMeta.cls}">${typeMeta.label}</span>
+                  <strong class="file-name-text">${escapeHtml(data.file.originalName)}</strong>
+                  <span class="muted-text">(${formatBytes(data.file.size)})</span>
+                </div>
+                <a href="${escapeHtml(data.file.url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open / Download</a>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      if (canUpload) {
+        const fileInput = $('user-file-input');
+        const pickBtn = $('user-file-pick-btn');
+        pickBtn.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', async () => {
+          const file = fileInput.files?.[0];
+          if (!file) return;
+          if (!fb.isDocumentFile(file)) {
+            toast('Only PDF (.pdf) and Word (.doc, .docx) files are allowed.', 'error');
+            fileInput.value = '';
+            return;
+          }
+          if (file.size >= 50 * 1024 * 1024) {
+            toast('File size must be under 50 MB.', 'error');
+            fileInput.value = '';
+            return;
+          }
+
+          const wrap = $('user-file-progress-wrap');
+          const fill = $('file-upload-progress-fill');
+          const pctText = $('file-upload-percent-text');
+          const statusText = $('file-upload-status-text');
+          const sizeText = $('file-upload-size-text');
+          const completeBanner = $('file-upload-complete-banner');
+
+          wrap.classList.remove('hidden');
+          completeBanner.classList.add('hidden');
+          pickBtn.disabled = true;
+          fill.style.width = '0%';
+          pctText.textContent = '0%';
+          statusText.textContent = `Uploading ${file.name}...`;
+
+          try {
+            await fb.uploadUserFile(state.user.id, file, (pct, transferred, total) => {
+              fill.style.width = `${pct}%`;
+              pctText.textContent = `${pct}%`;
+              sizeText.textContent = `${formatBytes(transferred)} / ${formatBytes(total)}`;
+              if (pct === 100) statusText.textContent = 'Finalizing upload...';
+            });
+            fill.style.width = '100%';
+            pctText.textContent = '100%';
+            statusText.textContent = 'Done!';
+            completeBanner.classList.remove('hidden');
+            toast('File uploaded successfully!', 'success');
+            setTimeout(() => renderUserFilesPage(), 1000);
+          } catch (err) {
+            wrap.classList.add('hidden');
+            toast(err.message, 'error', 5500);
+          } finally {
+            pickBtn.disabled = false;
+            fileInput.value = '';
+          }
+        });
+      }
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }
   }
 

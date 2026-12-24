@@ -36,6 +36,80 @@ const DEFAULT_VIDEO_INSTRUCTIONS =
   '3. You can edit or re-upload your video until the deadline.\n' +
   '4. Only one video per team is accepted.';
 
+const DEFAULT_FILES_INSTRUCTIONS =
+  '1. Only PDF (.pdf) and Word (.doc, .docx) files are accepted.\n' +
+  '2. Maximum file size is 50 MB.\n' +
+  '3. Upload is allowed only between the scheduled start time and end time.\n' +
+  '4. You can replace your uploaded file until the closing time.';
+
+const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
+const DOC_EXT_RE = /\.(pdf|doc|docx)$/i;
+const DOC_MIME_SET = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+]);
+
+export function isDocumentFile(file) {
+  if (!file) return false;
+  if (file.type && DOC_MIME_SET.has(file.type.toLowerCase())) {
+    return true;
+  }
+  return DOC_EXT_RE.test(String(file.name || ''));
+}
+
+export async function uploadDocumentToFreeStorage(folder, file, onProgress) {
+  if (!isCloudinaryConfigured()) {
+    throw new Error('Free file storage (Cloudinary) is not configured yet. Please add your Cloud Name and Unsigned Upload Preset in public/firebase-config.js.');
+  }
+  if (!isDocumentFile(file)) {
+    throw new Error('Only PDF (.pdf) and Word (.doc, .docx) files are allowed.');
+  }
+  if (file.size >= MAX_DOCUMENT_BYTES) {
+    throw new Error('File size must be under 50 MB. Please compress the file and try again.');
+  }
+
+  const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudinaryConfig.cloudName)}/raw/upload`;
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('upload_preset', cloudinaryConfig.uploadPreset);
+  formData.append('folder', `al-bayan/${folder}`);
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', endpoint, true);
+    xhr.timeout = 300000;
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && typeof onProgress === 'function') {
+        const pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
+        onProgress(pct, e.loaded, e.total);
+      }
+    };
+
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText || '{}');
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300 && data.secure_url) {
+        if (typeof onProgress === 'function') onProgress(100, file.size, file.size);
+        resolve({ url: data.secure_url, storagePath: data.public_id || '' });
+      } else {
+        const rawErr = data.error?.message || '';
+        const friendly = /file size too large/i.test(rawErr)
+          ? `Storage limit reached: ${rawErr}. Please compress the file or check your Cloudinary plan limit.`
+          : (rawErr || `Upload failed (${xhr.status}). Check your Cloudinary upload preset.`);
+        reject(new Error(friendly));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error('Network error during file upload.'));
+    xhr.ontimeout = () => reject(new Error('Upload timed out. Please check your internet connection and try again.'));
+    xhr.send(formData);
+  });
+}
+
 let app = null;
 let db = null;
 
@@ -1366,6 +1440,186 @@ export async function getOverviewStats(role, userId) {
     quizScore: sub?.published ? sub.totalScore : null,
     maxQuizScore: sub?.published ? sub.maxScore : maxQuizScore
   };
+}
+
+// ==================== FILES (PDF & WORD SUBMISSION) ====================
+
+export async function getFilesScheduleSettings() {
+  const { db } = ensureFirebaseReady();
+  const snap = await getDoc(doc(db, 'settings', 'general'));
+  if (!snap.exists()) {
+    return {
+      filesStartTime: '',
+      filesEndTime: '',
+      filesInstructions: DEFAULT_FILES_INSTRUCTIONS
+    };
+  }
+  const data = snap.data();
+  const rawInstr = data.filesInstructions;
+  return {
+    filesStartTime: data.filesStartTime || '',
+    filesEndTime: data.filesEndTime || '',
+    filesInstructions: (rawInstr !== undefined && rawInstr !== null && String(rawInstr).trim() !== '')
+      ? String(rawInstr)
+      : DEFAULT_FILES_INSTRUCTIONS
+  };
+}
+
+export async function saveFilesScheduleSettings({ filesStartTime = '', filesEndTime = '' }) {
+  if (filesStartTime && filesEndTime && new Date(filesStartTime).getTime() >= new Date(filesEndTime).getTime()) {
+    throw new Error('End date & time must be after start date & time.');
+  }
+  const { db } = ensureFirebaseReady();
+  await setDoc(
+    doc(db, 'settings', 'general'),
+    { filesStartTime: filesStartTime || '', filesEndTime: filesEndTime || '' },
+    { merge: true }
+  );
+}
+
+export async function saveFilesInstructions(text) {
+  const { db } = ensureFirebaseReady();
+  const clean = String(text || '');
+  await setDoc(doc(db, 'settings', 'general'), { filesInstructions: clean }, { merge: true });
+  return clean;
+}
+
+function getEffectiveFilesWindow(settings) {
+  const startTime = settings?.filesStartTime || '';
+  const endTime = settings?.filesEndTime || '';
+  const now = Date.now();
+  const startMs = startTime ? new Date(startTime).getTime() : null;
+  const endMs = endTime ? new Date(endTime).getTime() : null;
+
+  if (!startMs || !endMs) {
+    return {
+      startTime,
+      endTime,
+      canUpload: false,
+      status: 'not_scheduled',
+      message: 'File upload schedule has not been set by the Admin yet.'
+    };
+  }
+  if (now < startMs) {
+    return {
+      startTime,
+      endTime,
+      canUpload: false,
+      status: 'upcoming',
+      message: 'File upload has not started yet. Please check the scheduled start time.'
+    };
+  }
+  if (now > endMs) {
+    return {
+      startTime,
+      endTime,
+      canUpload: false,
+      status: 'closed',
+      message: 'File upload window has closed. Upload and replace options are disabled.'
+    };
+  }
+  return {
+    startTime,
+    endTime,
+    canUpload: true,
+    status: 'open',
+    message: 'File upload is currently open.'
+  };
+}
+
+export async function getAdminFiles() {
+  const [users, settings] = await Promise.all([
+    getAllUsers(),
+    getFilesScheduleSettings()
+  ]);
+  const files = users
+    .filter((u) => Boolean(u.uploadedFile))
+    .map((u) => ({
+      userId: u.id,
+      name: u.name,
+      registerId: u.registerId || 'Unassigned',
+      place: u.place,
+      profilePic: u.profilePic || '',
+      file: u.uploadedFile
+    }))
+    .sort((a, b) => new Date(b.file.uploadedAt || 0) - new Date(a.file.uploadedAt || 0));
+
+  return {
+    filesStartTime: settings.filesStartTime,
+    filesEndTime: settings.filesEndTime,
+    filesInstructions: settings.filesInstructions,
+    window: getEffectiveFilesWindow(settings),
+    files
+  };
+}
+
+export async function deleteUserFile(userId) {
+  const { db } = ensureFirebaseReady();
+  await updateDoc(doc(db, 'users', userId), { uploadedFile: null });
+}
+
+export async function getUserFilesStatus(userId) {
+  const [user, settings] = await Promise.all([
+    fetchUserProfile(userId),
+    getFilesScheduleSettings()
+  ]);
+  const win = getEffectiveFilesWindow(settings);
+  return {
+    filesStartTime: win.startTime,
+    filesEndTime: win.endTime,
+    filesInstructions: settings.filesInstructions,
+    canUpload: win.canUpload,
+    windowStatus: win.status,
+    windowMessage: win.message,
+    file: user?.uploadedFile || null
+  };
+}
+
+export async function uploadUserFile(userId, file, onProgress) {
+  if (!isDocumentFile(file)) {
+    throw new Error('Only PDF (.pdf) and Word (.doc, .docx) files are allowed.');
+  }
+  if (file.size >= MAX_DOCUMENT_BYTES) {
+    throw new Error('File size must be under 50 MB. Please compress the file and try again.');
+  }
+
+  const { db } = ensureFirebaseReady();
+  const [user, settings] = await Promise.all([
+    fetchUserProfile(userId),
+    getFilesScheduleSettings()
+  ]);
+  if (!user) throw new Error('User account not found.');
+
+  const win = getEffectiveFilesWindow(settings);
+  if (!win.canUpload) {
+    throw new Error(win.message);
+  }
+
+  const up = await uploadDocumentToFreeStorage(`files/${userId}`, file, onProgress);
+
+  // Re-check schedule window right before saving
+  const latestSettings = await getFilesScheduleSettings();
+  const latestWin = getEffectiveFilesWindow(latestSettings);
+  if (!latestWin.canUpload) {
+    throw new Error(latestWin.message);
+  }
+
+  const nameStr = String(file.name || 'document');
+  const extMatch = nameStr.match(/\.(pdf|doc|docx)$/i);
+  const ext = extMatch ? extMatch[0].toLowerCase() : (file.type === 'application/pdf' ? '.pdf' : '.docx');
+
+  const fileData = {
+    originalName: nameStr,
+    extension: ext,
+    mimeType: file.type || (ext === '.pdf' ? 'application/pdf' : (ext === '.doc' ? 'application/msword' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')),
+    url: up.url,
+    storagePath: up.storagePath,
+    size: file.size,
+    uploadedAt: new Date().toISOString()
+  };
+
+  await updateDoc(doc(db, 'users', userId), { uploadedFile: fileData });
+  return fileData;
 }
 
 // ==================== NEXT-ROUND RESULTS (ADMIN & USER) ====================
