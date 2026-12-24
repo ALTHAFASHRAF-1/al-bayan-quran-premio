@@ -3660,6 +3660,51 @@ import * as fb from './firebase-service.js';
     return { label: 'FILE', cls: 'badge-amber' };
   }
 
+  function getDocDownloadUrl(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return '';
+    // fl_attachment is supported on Cloudinary /image/upload/ assets; keep /raw/upload/ URLs untouched
+    const match = raw.match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(.+)$/i);
+    if (match && !/^fl_attachment/i.test(match[2])) {
+      return `${match[1]}fl_attachment/${match[2]}`;
+    }
+    return raw;
+  }
+
+  async function downloadDocumentFile(url, originalName, btn) {
+    if (!url) return;
+    const prevText = btn ? btn.textContent : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Downloading...';
+    }
+    try {
+      const resp = await fetch(getDocDownloadUrl(url));
+      if (!resp.ok) {
+        if (resp.status === 401 || resp.status === 403) {
+          throw new Error('Download blocked by Cloudinary (HTTP ' + resp.status + ' — deny or ACL failure). Enable "Allow delivery of PDF and ZIP files" in Cloudinary Settings → Security.');
+        }
+        throw new Error(`Download failed (HTTP ${resp.status}).`);
+      }
+      const blob = await resp.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = originalName || 'document';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 4000);
+    } catch (err) {
+      toast(err.message, 'error', 7000);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = prevText || 'Download';
+      }
+    }
+  }
+
   async function renderAdminFilesPage() {
     const main = $('main-content');
     main.innerHTML = `<div class="card">Loading files...</div>`;
@@ -3748,7 +3793,8 @@ import * as fb from './firebase-service.js';
                           <span class="muted-text">(${formatBytes(item.file.size)})</span>
                         </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                          <a href="${escapeHtml(item.file.url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open / Download</a>
+                          <a href="${escapeHtml(item.file.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Open</a>
+                          <button type="button" class="btn btn-primary btn-sm" data-download-file="${escapeHtml(item.file.url)}" data-download-name="${escapeHtml(item.file.originalName)}">Download</button>
                           <button type="button" class="btn btn-danger btn-sm" data-remove-file="${escapeHtml(item.userId)}" data-remove-file-name="${escapeHtml(item.name)}">Remove File</button>
                         </div>
                       </div>
@@ -3816,6 +3862,16 @@ import * as fb from './firebase-service.js';
           $('admin-files-instructions-input').value
         );
         box.classList.toggle('hidden');
+      });
+
+      main.querySelectorAll('[data-download-file]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          downloadDocumentFile(
+            btn.getAttribute('data-download-file'),
+            btn.getAttribute('data-download-name'),
+            btn
+          );
+        });
       });
 
       main.querySelectorAll('[data-remove-file]').forEach(btn => {
@@ -3913,12 +3969,25 @@ import * as fb from './firebase-service.js';
                   <strong class="file-name-text">${escapeHtml(data.file.originalName)}</strong>
                   <span class="muted-text">(${formatBytes(data.file.size)})</span>
                 </div>
-                <a href="${escapeHtml(data.file.url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open / Download</a>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <a href="${escapeHtml(data.file.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Open</a>
+                  <button type="button" class="btn btn-primary btn-sm" data-download-file="${escapeHtml(data.file.url)}" data-download-name="${escapeHtml(data.file.originalName)}">Download</button>
+                </div>
               </div>
             </div>
           ` : ''}
         </div>
       `;
+
+      main.querySelectorAll('[data-download-file]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          downloadDocumentFile(
+            btn.getAttribute('data-download-file'),
+            btn.getAttribute('data-download-name'),
+            btn
+          );
+        });
+      });
 
       if (canUpload) {
         const fileInput = $('user-file-input');
