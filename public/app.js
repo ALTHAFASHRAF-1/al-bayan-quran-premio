@@ -7179,6 +7179,7 @@ import * as fb from './firebase-service.js';
       activeNum = null;
       slides = [];
       slideIdx = 0;
+      overlay.classList.remove('is-slide-view');
 
       overlay.innerHTML = `
         <div class="qr-ov-topbar">
@@ -7187,7 +7188,7 @@ import * as fb from './firebase-service.js';
             <h1 class="qr-ov-title">Qira'th &mdash; Select a Number</h1>
           </div>
           <div class="qr-ov-controls">
-            ${usedSet.size > 0 ? `<button type="button" id="qr-ov-reset-btn" class="btn btn-outline btn-sm qr-ov-ctrl-btn">Reset Marks</button>` : ''}
+            ${usedSet.size > 0 ? `<button type="button" id="qr-ov-reset-btn" class="btn btn-outline btn-sm qr-ov-ctrl-btn">Reset Done Marks (${usedSet.size})</button>` : ''}
             <button type="button" id="qr-ov-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
             <button type="button" id="qr-ov-close-btn" class="qr-ov-close-icon" title="Close" aria-label="Close">&times;</button>
           </div>
@@ -7255,6 +7256,7 @@ import * as fb from './firebase-service.js';
       stopTimer();
       // Final Exit screen after all slides
       if (slideIdx >= slides.length) {
+        overlay.classList.remove('is-slide-view');
         overlay.innerHTML = `
           <div class="qr-ov-topbar">
             <div class="qr-ov-brand">
@@ -7282,6 +7284,8 @@ import * as fb from './firebase-service.js';
       }
 
       const slide = slides[slideIdx];
+      // White background on ALL presentation slides (image, text, question)
+      overlay.classList.add('is-slide-view');
       let bodyHtml = '';
       if (slide.type === 'image') {
         const hasRight = Boolean(slide.imageUrl);
@@ -7370,6 +7374,28 @@ import * as fb from './firebase-service.js';
         overlay.querySelector('#qr-timer-ring'),
         overlay.querySelector('#qr-ring-wrap')
       );
+
+      // Auto-fit Qur'an text so the ENTIRE passage fits cleanly in ONE landscape screen without scrolling
+      if (slide.type === 'text') {
+        requestAnimationFrame(() => {
+          const stageEl = overlay.querySelector('.qr-slide-stage');
+          const textEl = overlay.querySelector('.qr-slide-arabic-text');
+          const cardEl = overlay.querySelector('.qr-slide-text-card');
+          if (!stageEl || !textEl || !cardEl) return;
+          const maxH = stageEl.clientHeight - 8;
+          if (maxH <= 40) return;
+          let fs = Math.min(34, Math.max(20, Math.round(window.innerWidth * 0.025)));
+          textEl.style.fontSize = `${fs}px`;
+          textEl.style.lineHeight = '1.85';
+          let guard = 0;
+          while (cardEl.scrollHeight > maxH && fs > 13 && guard < 40) {
+            fs -= 1;
+            textEl.style.fontSize = `${fs}px`;
+            if (fs <= 20) textEl.style.lineHeight = '1.68';
+            guard++;
+          }
+        });
+      }
     };
 
     renderBoard();
@@ -7439,10 +7465,15 @@ import * as fb from './firebase-service.js';
               }).join('')}
             </div>
 
-            <div class="qr-present-cta-row">
+            <div class="qr-present-cta-row" style="gap:10px; flex-wrap:wrap;">
               <button type="button" id="qr-present-btn" class="btn btn-primary qr-present-launch-btn">
                 ${FR_ICON_PRESENT}<span>Present Fullscreen (1–10)</span>
               </button>
+              ${(data.usedNumbers || []).length > 0 ? `
+                <button type="button" id="qr-page-reset-done-btn" class="btn btn-outline spin-icon-btn">
+                  ${TH_ICON_RESET}<span>Reset Done Marks (${data.usedNumbers.length})</span>
+                </button>
+              ` : ''}
             </div>
           </div>
 
@@ -7605,8 +7636,25 @@ import * as fb from './firebase-service.js';
         $('qr-present-btn').addEventListener('click', () => {
           openQirathPresentationOverlay(data, (nextUsed) => {
             data.usedNumbers = nextUsed;
+            render();
           });
         });
+
+        const pageResetDoneBtn = $('qr-page-reset-done-btn');
+        if (pageResetDoneBtn) {
+          pageResetDoneBtn.addEventListener('click', async () => {
+            pageResetDoneBtn.disabled = true;
+            try {
+              await fb.setQirathUsedNumbers([]);
+              data.usedNumbers = [];
+              toast("All 'Done' marks cleared!", 'success');
+              render();
+            } catch (err) {
+              pageResetDoneBtn.disabled = false;
+              toast(err.message, 'error');
+            }
+          });
+        }
 
         // Image 1 (Right) & Image 2 (Left) uploads
         const bindImgUpload = (inputId, statusId, fieldKey, labelName) => {

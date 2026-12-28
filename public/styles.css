@@ -7581,18 +7581,18 @@ img {
   width: 100%;
   height: 100%;
   min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  gap: 14px;
+  display: flex;
+  flex-direction: row;
   align-items: center;
-  justify-items: center;
+  justify-content: center;
+  gap: 6px;
   overflow: hidden;
 }
 
 .qr-dual-img-slot {
-  width: 100%;
+  flex: 0 1 auto;
   height: 100%;
+  max-width: calc(50% - 3px);
   min-height: 0;
   min-width: 0;
   overflow: hidden;
@@ -7605,69 +7605,120 @@ img {
   max-width: 100%;
   max-height: 100%;
   width: auto;
-  height: auto;
+  height: 100%;
   object-fit: contain;
-  border-radius: 12px;
-  border: 2.5px solid rgba(245, 158, 11, 0.75);
+  border-radius: 6px;
+  border: 1.5px solid #cbd5e1;
   background: #ffffff;
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.52);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
 }
 
 .qr-ov-bottom-bar.is-slim {
-  padding-top: 8px;
+  padding-top: 6px;
 }
 
-.qr-slide-text-card,
-.qr-slide-question-card {
-  width: min(100%, 980px);
+/* PURE WHITE BACKGROUND FOR ALL QIRA'TH SLIDES (IMAGE, TEXT, QUESTION) */
+.qr-present-overlay.is-slide-view {
+  background: #ffffff !important;
+  color: #0f172a;
+}
+
+.qr-present-overlay.is-slide-view .qr-ov-slide-label {
+  color: #0f172a;
+}
+
+.qr-present-overlay.is-slide-view .qr-ov-step-sub {
+  color: #475569;
+}
+
+.qr-present-overlay.is-slide-view .spin-fs-icon-btn {
+  background: #f1f5f9;
+  color: #1e1b4b;
+  border-color: #cbd5e1;
+}
+
+.qr-present-overlay.is-slide-view .spin-fs-icon-btn:hover {
+  background: #e2e8f0;
+}
+
+.qr-present-overlay.is-slide-view .qr-round-timer {
+  background: #0f172a;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
+}
+
+.qr-present-overlay.is-slide-view .qr-slide-img {
+  border: 1.5px solid #cbd5e1;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12);
+}
+
+.qr-slide-text-card {
+  width: 90%;
+  max-width: 90vw;
   max-height: 100%;
-  overflow-y: auto;
-  background: linear-gradient(180deg, #fffdf5 0%, #fefce8 100%);
-  border: 3.5px solid #f59e0b;
-  border-radius: 26px;
-  padding: clamp(24px, 5vw, 54px) clamp(20px, 4.5vw, 48px);
+  overflow: hidden;
+  background: #ffffff;
+  border: none;
+  border-radius: 16px;
+  padding: clamp(10px, 2vh, 24px) clamp(14px, 2.5vw, 32px);
   text-align: center;
-  box-shadow: 0 26px 65px rgba(0, 0, 0, 0.55);
+  box-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .qr-slide-arabic-text {
   font-family: 'Amiri', 'Cairo', serif;
-  font-size: clamp(1.85rem, 4.8vw, 3.6rem);
+  font-size: clamp(1.25rem, 2.5vw, 2.15rem);
   font-weight: 700;
   color: #0f172a;
-  line-height: 2.05;
+  line-height: 1.82;
   word-spacing: 2px;
+  width: 100%;
+}
+
+.qr-slide-question-card {
+  width: 90%;
+  max-width: 90vw;
+  max-height: 100%;
+  overflow-y: auto;
+  background: #ffffff;
+  border: none;
+  border-radius: 18px;
+  padding: clamp(18px, 3vh, 36px) clamp(20px, 3.5vw, 44px);
+  text-align: center;
+  box-shadow: none;
 }
 
 .qr-slide-q-kicker {
   display: inline-block;
-  font-size: 0.82rem;
+  font-size: 0.9rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.14em;
   color: #312e81;
   background: #eef2ff;
   border: 1.5px solid #a5b4fc;
-  padding: 4px 14px;
+  padding: 5px 16px;
   border-radius: 999px;
   margin-bottom: 18px;
 }
 
 .qr-slide-q-text {
-  font-size: clamp(1.45rem, 3.8vw, 2.5rem);
-  font-weight: 700;
-  color: #0f172a;
-  line-height: 1.85;
+  font-size: clamp(1.95rem, 4.7vw, 3.55rem);
+  font-weight: 800;
+  color: #0b1130;
+  line-height: 1.68;
 }
 
 .qr-slide-q-text.lang-ar {
   font-family: 'Amiri', 'Cairo', serif;
-  line-height: 2;
+  line-height: 1.85;
 }
 
 .qr-slide-q-text.lang-ml {
   font-family: 'Noto Sans Malayalam', 'Plus Jakarta Sans', sans-serif;
-  line-height: 1.8;
+  line-height: 1.68;
 }
 
 .qr-ov-bottom-bar {
