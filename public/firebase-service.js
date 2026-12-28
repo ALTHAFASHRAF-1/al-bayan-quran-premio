@@ -1967,12 +1967,13 @@ export const FINAL_PROGRAMS = [
 
 export async function getAdminFinalResultsData() {
   const { db } = ensureFirebaseReady();
-  const [users, elimSnap, regData, finalSnap, thScoresSnap] = await Promise.all([
+  const [users, elimSnap, regData, finalSnap, thScoresSnap, qzScoresSnap] = await Promise.all([
     getAllUsers(),
     getDoc(doc(db, 'settings', 'results')),
     getRegistrationData(),
     getDoc(doc(db, 'settings', 'final_results')),
-    getDoc(doc(db, 'settings', 'thanafus_scores'))
+    getDoc(doc(db, 'settings', 'thanafus_scores')),
+    getDoc(doc(db, 'settings', 'quiz_stage_scores'))
   ]);
 
   const elimData = elimSnap.exists() ? elimSnap.data() : {};
@@ -2001,21 +2002,22 @@ export async function getAdminFinalResultsData() {
   }
 
   // Always reflect totals calculated in Thanafus-R inside Result -> Thanafus
-  const thScoresData = thScoresSnap.exists() ? thScoresSnap.data() : {};
-  const thScoresMap = thScoresData.scores && typeof thScoresData.scores === 'object' ? thScoresData.scores : {};
-  const thanafusSyncedIds = new Set();
-  for (const [uid, entry] of Object.entries(thScoresMap)) {
-    if (entry && typeof entry === 'object' && Array.isArray(entry.q)) {
-      const sum = entry.q.reduce((acc, v) => acc + (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0), 0);
-      programs.munafasa[uid] = Math.round(sum * 100) / 100;
-      thanafusSyncedIds.add(uid);
-    }
+  const thNorm = normalizeThanafusScoresDoc(thScoresSnap.exists() ? thScoresSnap.data() : null);
+  const thTotals = computeQuestionMapTotals(thNorm.questions);
+  for (const [uid, tot] of Object.entries(thTotals)) {
+    programs.munafasa[uid] = tot;
+  }
+
+  // Always reflect totals calculated in R-Quiz inside Result -> Quiz
+  const qzNorm = normalizeQuizStageScoresDoc(qzScoresSnap.exists() ? qzScoresSnap.data() : null);
+  const qzTotals = computeQuestionMapTotals(qzNorm.questions);
+  for (const [uid, tot] of Object.entries(qzTotals)) {
+    programs.quiz[uid] = tot;
   }
 
   return {
     selectedUsers,
     programs,
-    thanafusSyncedIds: Array.from(thanafusSyncedIds),
     updatedAt: finalData.updatedAt || ''
   };
 }
@@ -2036,41 +2038,73 @@ export async function saveFinalProgramPoints(programKey, pointsMap) {
   return { programs: { [programKey]: cleanMap }, updatedAt };
 }
 
-// ==================== THANAFUS-R (ADMIN-ONLY 15-QUESTION SCORING) ====================
+// ==================== QUESTION-WISE SCORING HELPERS (THANAFUS-R & R-QUIZ) ====================
 
 export const THANAFUS_Q_COUNT = 15;
 
-function normalizeThanafusMarksArray(rawArr) {
-  const out = [];
-  for (let i = 0; i < THANAFUS_Q_COUNT; i++) {
-    const raw = Array.isArray(rawArr) ? rawArr[i] : '';
-    if (raw === '' || raw === null || raw === undefined) {
-      out.push(0);
-    } else {
-      const n = Number(raw);
-      out.push(Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0);
+function cleanMarkVal(raw) {
+  if (raw === '' || raw === null || raw === undefined) return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0;
+}
+
+function cleanUserMarkMap(rawMap) {
+  const out = {};
+  if (rawMap && typeof rawMap === 'object') {
+    for (const [uid, v] of Object.entries(rawMap)) {
+      if (!uid) continue;
+      out[uid] = cleanMarkVal(v);
     }
   }
   return out;
 }
 
+function computeQuestionMapTotals(questionsMap) {
+  const totals = {};
+  if (!questionsMap || typeof questionsMap !== 'object') return totals;
+  for (const userMap of Object.values(questionsMap)) {
+    if (!userMap || typeof userMap !== 'object') continue;
+    for (const [uid, val] of Object.entries(userMap)) {
+      const n = cleanMarkVal(val);
+      totals[uid] = Math.round(((totals[uid] || 0) + n) * 100) / 100;
+    }
+  }
+  return totals;
+}
+
 function normalizeThanafusScoresDoc(raw) {
   const data = raw && typeof raw === 'object' ? raw : {};
-  const scores = {};
+  const questions = {};
+  for (let i = 1; i <= THANAFUS_Q_COUNT; i++) {
+    questions[String(i)] = {};
+  }
+  // Seed from legacy per-user format if present
   if (data.scores && typeof data.scores === 'object') {
     for (const [uid, entry] of Object.entries(data.scores)) {
-      if (!entry || typeof entry !== 'object') continue;
-      const q = normalizeThanafusMarksArray(entry.q);
-      const total = Math.round(q.reduce((acc, v) => acc + v, 0) * 100) / 100;
-      scores[uid] = {
-        q,
-        total,
-        updatedAt: entry.updatedAt || ''
+      if (!entry || typeof entry !== 'object' || !Array.isArray(entry.q)) continue;
+      for (let i = 0; i < THANAFUS_Q_COUNT; i++) {
+        const val = cleanMarkVal(entry.q[i]);
+        if (val > 0 || questions[String(i + 1)][uid] === undefined) {
+          questions[String(i + 1)][uid] = val;
+        }
+      }
+    }
+  }
+  // Overlay question-wise format (authoritative)
+  if (data.questions && typeof data.questions === 'object') {
+    for (const [qKey, userMap] of Object.entries(data.questions)) {
+      const qn = Number(qKey);
+      if (!Number.isInteger(qn) || qn < 1 || qn > THANAFUS_Q_COUNT) continue;
+      questions[String(qn)] = {
+        ...(questions[String(qn)] || {}),
+        ...cleanUserMarkMap(userMap)
       };
     }
   }
   return {
-    scores,
+    questionCount: THANAFUS_Q_COUNT,
+    questions,
+    totals: computeQuestionMapTotals(questions),
     updatedAt: data.updatedAt || ''
   };
 }
@@ -2094,29 +2128,133 @@ export function subscribeThanafusScoresData(onChange, onError) {
   );
 }
 
-export async function saveThanafusTeamScore(userId, marksArray) {
-  if (!userId) throw new Error('Invalid team ID.');
+export async function saveThanafusQuestionMarks(qNum, marksByUser) {
+  const num = Number(qNum);
+  if (!Number.isInteger(num) || num < 1 || num > THANAFUS_Q_COUNT) {
+    throw new Error('Invalid question number (1–15).');
+  }
   const { db } = ensureFirebaseReady();
-  const q = normalizeThanafusMarksArray(marksArray);
-  const total = Math.round(q.reduce((acc, v) => acc + v, 0) * 100) / 100;
+  const ref = doc(db, 'settings', 'thanafus_scores');
+  const cleanMap = cleanUserMarkMap(marksByUser);
   const now = new Date().toISOString();
-  const entry = { q, total, updatedAt: now };
 
-  // Deep nested merge per userId so multiple admins scoring different teams concurrently stay completely safe
-  await Promise.all([
-    setDoc(
-      doc(db, 'settings', 'thanafus_scores'),
-      { scores: { [userId]: entry }, updatedAt: now },
-      { merge: true }
-    ),
-    setDoc(
-      doc(db, 'settings', 'final_results'),
-      { programs: { munafasa: { [userId]: total } }, updatedAt: now },
-      { merge: true }
-    )
-  ]);
+  // Deep merge ONLY this question so multiple admins scoring different questions never overwrite each other
+  await setDoc(ref, { questions: { [String(num)]: cleanMap }, updatedAt: now }, { merge: true });
 
-  return entry;
+  // Recompute totals from latest doc & sync into Result -> Thanafus (munafasa)
+  const freshSnap = await getDoc(ref);
+  const freshNorm = normalizeThanafusScoresDoc(freshSnap.exists() ? freshSnap.data() : null);
+  await setDoc(
+    doc(db, 'settings', 'final_results'),
+    { programs: { munafasa: freshNorm.totals }, updatedAt: now },
+    { merge: true }
+  );
+  return freshNorm;
+}
+
+// ==================== R-QUIZ (ADMIN-ONLY UNLIMITED QUESTION SCORING) ====================
+
+function normalizeQuizStageScoresDoc(raw) {
+  const data = raw && typeof raw === 'object' ? raw : {};
+  const questions = {};
+  let maxKey = 0;
+  if (data.questions && typeof data.questions === 'object') {
+    for (const [qKey, userMap] of Object.entries(data.questions)) {
+      const qn = Number(qKey);
+      if (!Number.isInteger(qn) || qn < 1) continue;
+      if (qn > maxKey) maxKey = qn;
+      questions[String(qn)] = cleanUserMarkMap(userMap);
+    }
+  }
+  const rawCount = Math.round(Number(data.questionCount) || 0);
+  const questionCount = Math.max(1, rawCount, maxKey);
+  for (let i = 1; i <= questionCount; i++) {
+    if (!questions[String(i)]) questions[String(i)] = {};
+  }
+  return {
+    questionCount,
+    questions,
+    totals: computeQuestionMapTotals(questions),
+    updatedAt: data.updatedAt || ''
+  };
+}
+
+export async function getQuizStageScoresData() {
+  const { db } = ensureFirebaseReady();
+  const snap = await getDoc(doc(db, 'settings', 'quiz_stage_scores'));
+  return normalizeQuizStageScoresDoc(snap.exists() ? snap.data() : null);
+}
+
+export function subscribeQuizStageScoresData(onChange, onError) {
+  const { db } = ensureFirebaseReady();
+  return onSnapshot(
+    doc(db, 'settings', 'quiz_stage_scores'),
+    (snap) => {
+      onChange(normalizeQuizStageScoresDoc(snap.exists() ? snap.data() : null));
+    },
+    (err) => {
+      if (typeof onError === 'function') onError(err);
+    }
+  );
+}
+
+export async function saveQuizStageQuestionMarks(qNum, marksByUser, minCount = 1) {
+  const num = Number(qNum);
+  if (!Number.isInteger(num) || num < 1) {
+    throw new Error('Invalid question number.');
+  }
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'quiz_stage_scores');
+  const cleanMap = cleanUserMarkMap(marksByUser);
+  const now = new Date().toISOString();
+  const nextCount = Math.max(1, Number(minCount) || 1, num);
+
+  await setDoc(
+    ref,
+    { questionCount: nextCount, questions: { [String(num)]: cleanMap }, updatedAt: now },
+    { merge: true }
+  );
+
+  const freshSnap = await getDoc(ref);
+  const freshNorm = normalizeQuizStageScoresDoc(freshSnap.exists() ? freshSnap.data() : null);
+  await setDoc(
+    doc(db, 'settings', 'final_results'),
+    { programs: { quiz: freshNorm.totals }, updatedAt: now },
+    { merge: true }
+  );
+  return freshNorm;
+}
+
+export async function setQuizStageQuestionCount(count) {
+  const nextCount = Math.max(1, Math.round(Number(count) || 1));
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'quiz_stage_scores');
+  const now = new Date().toISOString();
+  await setDoc(ref, { questionCount: nextCount, updatedAt: now }, { merge: true });
+  return nextCount;
+}
+
+export async function removeLastQuizStageQuestion(qNum) {
+  const num = Number(qNum);
+  if (!Number.isInteger(num) || num < 2) {
+    throw new Error('At least Question-1 must remain.');
+  }
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'quiz_stage_scores');
+  const snap = await getDoc(ref);
+  const current = normalizeQuizStageScoresDoc(snap.exists() ? snap.data() : null);
+  const nextQuestions = { ...current.questions };
+  delete nextQuestions[String(num)];
+  const nextCount = Math.max(1, num - 1);
+  const now = new Date().toISOString();
+  await setDoc(ref, { questionCount: nextCount, questions: nextQuestions, updatedAt: now });
+  const freshNorm = normalizeQuizStageScoresDoc({ questionCount: nextCount, questions: nextQuestions, updatedAt: now });
+  await setDoc(
+    doc(db, 'settings', 'final_results'),
+    { programs: { quiz: freshNorm.totals }, updatedAt: now },
+    { merge: true }
+  );
+  return freshNorm;
 }
 
 // ==================== NEXT-ROUND RESULTS (ELIMINATION) ====================

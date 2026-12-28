@@ -177,7 +177,7 @@ import * as fb from './firebase-service.js';
 
   function getAllowedPages(role) {
     return role === 'admin'
-      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'thanafus_r', 'qirath', 'elimination', 'result']
+      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'thanafus_r', 'r_quiz', 'qirath', 'elimination', 'result']
       : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'elimination'];
   }
 
@@ -843,6 +843,7 @@ import * as fb from './firebase-service.js';
     if (page === 'registration') return 'Registration';
     if (page === 'thanafus') return 'Thanafus';
     if (page === 'thanafus_r') return 'Thanafus-R';
+    if (page === 'r_quiz') return 'R-Quiz';
     if (page === 'qirath') return "Qir'ath";
     if (page === 'elimination') return 'Elimination';
     if (page === 'result') return 'Result';
@@ -895,6 +896,7 @@ import * as fb from './firebase-service.js';
   let thDismissedOppSpinId = '';
   let qirathTimerRaf = null;
   let thanafusScoresUnsub = null;
+  let quizStageScoresUnsub = null;
 
   function cleanupAdminLiveSubscriptions() {
     if (adminUsersUnsub) {
@@ -960,6 +962,10 @@ import * as fb from './firebase-service.js';
     if (thanafusScoresUnsub) {
       thanafusScoresUnsub();
       thanafusScoresUnsub = null;
+    }
+    if (quizStageScoresUnsub) {
+      quizStageScoresUnsub();
+      quizStageScoresUnsub = null;
     }
     const pop = $('spin-winner-popup');
     if (pop) pop.remove();
@@ -1197,6 +1203,7 @@ import * as fb from './firebase-service.js';
     if (id === 'registration') return `<svg ${base}><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9z"/><path d="m9 13 2 2 4-4"/></svg>`;
     if (id === 'thanafus') return `<svg ${base}><path d="m14.5 17.5-10-10V4h3.5l10 10"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/><path d="m14.5 6.5 3-3H21v3.5l-3 3"/><path d="m5 14 4 4"/><path d="m7 17-3 3"/><path d="m3 19 2 2"/></svg>`;
     if (id === 'thanafus_r') return `<svg ${base}><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h3M14 11h2M8 15h3M14 15h2"/></svg>`;
+    if (id === 'r_quiz') return `<svg ${base}><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h4M15 11l2 2 3-4"/></svg>`;
     if (id === 'qirath') return `<svg ${base}><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v17H4.5A2.5 2.5 0 0 1 2 17.5z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v17h7.5a2.5 2.5 0 0 0 2.5-2.5z"/><path d="M6 7h3M6 11h3M15 7h3M15 11h3"/></svg>`;
     if (id === 'elimination') return `<svg ${base}><path d="M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4z"/><path d="m9 12 2 2 4-4"/></svg>`;
     if (id === 'result') return `<svg ${base}><path d="M8 21h8M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/></svg>`;
@@ -1215,6 +1222,7 @@ import * as fb from './firebase-service.js';
           { id: 'registration', label: 'Registration' },
           { id: 'thanafus', label: 'Thanafus' },
           { id: 'thanafus_r', label: 'Thanafus-R' },
+          { id: 'r_quiz', label: 'R-Quiz' },
           { id: 'qirath', label: "Qir'ath" },
           { id: 'elimination', label: 'Elimination' },
           { id: 'result', label: 'Result' }
@@ -1317,6 +1325,8 @@ import * as fb from './firebase-service.js';
       else renderUserThanafusPage();
     } else if (target === 'thanafus_r' && state.role === 'admin') {
       renderAdminThanafusResultPage();
+    } else if (target === 'r_quiz' && state.role === 'admin') {
+      renderAdminRQuizPage();
     } else if (target === 'qirath' && state.role === 'admin') {
       renderAdminQirathPage();
     } else if (target === 'elimination') {
@@ -7073,6 +7083,10 @@ import * as fb from './firebase-service.js';
       thanafusScoresUnsub();
       thanafusScoresUnsub = null;
     }
+    if (quizStageScoresUnsub) {
+      quizStageScoresUnsub();
+      quizStageScoresUnsub = null;
+    }
 
     const usedSet = new Set(qirathData.usedNumbers || []);
     let activeNum = null;
@@ -7696,18 +7710,31 @@ import * as fb from './firebase-service.js';
     }
   }
 
-  // ==================== ADMIN: THANAFUS-R (15-QUESTION SCORING, ADMIN ONLY) ====================
-  async function renderAdminThanafusResultPage() {
+  // ==================== ADMIN: QUESTION-WISE SCORING (THANAFUS-R & R-QUIZ) ====================
+  async function renderQuestionWiseScoringPage({
+    pageId,
+    title,
+    subtitle,
+    resultLabel,
+    unlimited,
+    fixedCount,
+    getSectionBadge,
+    loadData,
+    subscribeData,
+    saveQuestionMarks,
+    setQuestionCount,
+    removeLastQuestion
+  }) {
     if (state.role !== 'admin') {
       navigateTo('home');
       return;
     }
     const main = $('main-content');
-    main.innerHTML = `<div class="card">Loading Thanafus-R scoring sheet...</div>`;
+    main.innerHTML = `<div class="card">Loading ${escapeHtml(title)}...</div>`;
     try {
       const [finalData, initialScores] = await Promise.all([
         fb.getAdminFinalResultsData(),
-        fb.getThanafusScoresData()
+        loadData()
       ]);
 
       const selectedUsers = finalData.selectedUsers || [];
@@ -7716,8 +7743,8 @@ import * as fb from './firebase-service.js';
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Thanafus-R — 15 Question Scoring</h2>
-                <p class="modal-sub">Admin Only — Marks entered here auto-sync to <strong>Result &rarr; Thanafus</strong>.</p>
+                <h2 class="card-title">${escapeHtml(title)}</h2>
+                <p class="modal-sub">${subtitle}</p>
               </div>
               <span class="badge badge-indigo">Admin Only</span>
             </div>
@@ -7725,81 +7752,97 @@ import * as fb from './firebase-service.js';
               No finalist teams are currently marked as <strong>Selected to Next Round</strong> in the <strong>Elimination</strong> menu.
             </div>
             <div style="margin-top:14px;">
-              <button type="button" id="thr-go-elim-btn" class="btn btn-primary">Open Elimination Menu</button>
+              <button type="button" id="qw-go-elim-btn" class="btn btn-primary">Open Elimination Menu</button>
             </div>
           </div>
         `;
-        $('thr-go-elim-btn').addEventListener('click', () => navigateTo('elimination'));
+        $('qw-go-elim-btn').addEventListener('click', () => navigateTo('elimination'));
         return;
       }
 
-      let liveScores = { ...(initialScores.scores || {}) };
-      const dirtyUsers = new Set();
+      let qCount = unlimited ? Math.max(1, initialScores.questionCount || 1) : fixedCount;
+      let questionsMap = {};
+      for (let i = 1; i <= qCount; i++) {
+        questionsMap[String(i)] = { ...(initialScores.questions?.[String(i)] || {}) };
+      }
+      const dirtyQuestions = new Set();
 
-      const getTeamDraftArray = (uid) => {
-        const entry = liveScores[uid];
-        const arr = Array.isArray(entry?.q) ? entry.q : [];
-        const out = [];
-        for (let i = 0; i < fb.THANAFUS_Q_COUNT; i++) {
-          out.push(Number.isFinite(Number(arr[i])) ? Number(arr[i]) : 0);
+      const calcTotalsFromMap = () => {
+        const totals = {};
+        for (const u of selectedUsers) totals[u.id] = 0;
+        for (let i = 1; i <= qCount; i++) {
+          const m = questionsMap[String(i)] || {};
+          for (const u of selectedUsers) {
+            const v = Number(m[u.id]);
+            if (Number.isFinite(v) && v > 0) totals[u.id] += v;
+          }
         }
-        return out;
+        for (const u of selectedUsers) {
+          totals[u.id] = Math.round(totals[u.id] * 100) / 100;
+        }
+        return totals;
       };
 
-      const calcSum = (arr) => Math.round(arr.reduce((a, v) => a + (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0), 0) * 100) / 100;
-
-      const buildTeamCardHtml = (u) => {
-        const marks = getTeamDraftArray(u.id);
-        const total = calcSum(marks);
-        const teamLabel = u.teammate?.name ? `${u.name} & ${u.teammate.name}` : u.name;
-        const isDirty = dirtyUsers.has(u.id);
-        return `
-          <section class="card thr-team-card ${isDirty ? 'is-dirty' : ''}" data-thr-card="${escapeHtml(u.id)}">
-            <div class="thr-team-head">
-              <div class="thr-team-info">
-                ${u.codeLetter ? `<span class="th-code-pill is-asker">${escapeHtml(u.codeLetter)}</span>` : `<span class="th-code-pill" style="font-size:0.78rem;">&mdash;</span>`}
-                <div>
-                  <h3 class="thr-team-name">${escapeHtml(teamLabel)}</h3>
-                  <div class="muted-text" style="font-size:0.8rem;">
-                    ID: <strong>${escapeHtml(u.registerId || 'Unassigned')}</strong>${u.college ? ` &bull; ${escapeHtml(u.college)}` : ''}
-                  </div>
-                </div>
+      const renderTotalsStripHtml = () => {
+        const totals = calcTotalsFromMap();
+        return selectedUsers.map(u => {
+          const tName = u.teammate?.name ? `${u.name} & ${u.teammate.name}` : u.name;
+          return `
+            <div class="qw-total-chip">
+              <div class="qw-total-chip-top">
+                ${u.codeLetter ? `<span class="qw-mini-code">${escapeHtml(u.codeLetter)}</span>` : ''}
+                <span class="qw-total-chip-name">${escapeHtml(tName)}</span>
               </div>
-              <div class="thr-team-right">
-                <div class="thr-total-pill">
-                  <span class="thr-total-lbl">Total</span>
-                  <span class="thr-total-val" data-thr-total="${escapeHtml(u.id)}">${formatScoreNum(total)}</span>
-                </div>
-                <span class="badge badge-amber ${isDirty ? '' : 'hidden'}" data-thr-dirty-badge="${escapeHtml(u.id)}">Unsaved</span>
-                <button type="button" class="btn btn-success btn-sm spin-icon-btn" data-thr-save="${escapeHtml(u.id)}">
-                  ${FR_ICON_SAVE}<span>Save</span>
+              <div class="qw-total-chip-score" data-qw-sum="${escapeHtml(u.id)}">${formatScoreNum(totals[u.id] || 0)}</div>
+            </div>
+          `;
+        }).join('');
+      };
+
+      const renderQuestionCardHtml = (qNum) => {
+        const qKey = String(qNum);
+        const marksMap = questionsMap[qKey] || {};
+        const isDirty = dirtyQuestions.has(qNum);
+        const sec = typeof getSectionBadge === 'function' ? getSectionBadge(qNum) : null;
+        const canRemove = unlimited && qNum === qCount && qCount > 1;
+        return `
+          <section class="card qw-q-card ${isDirty ? 'is-dirty' : ''}" data-qw-qcard="${qNum}">
+            <div class="qw-q-head">
+              <div class="qw-q-title-wrap">
+                <h3 class="qw-q-heading">Question-${qNum}</h3>
+                ${sec ? `<span class="badge ${sec.cls}">${escapeHtml(sec.label)}</span>` : ''}
+                <span class="badge badge-amber ${isDirty ? '' : 'hidden'}" data-qw-dirty="${qNum}">Unsaved</span>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                ${canRemove ? `<button type="button" class="btn btn-danger btn-sm" data-qw-rm-last="${qNum}">Remove</button>` : ''}
+                <button type="button" class="btn btn-success btn-sm spin-icon-btn" data-qw-save-q="${qNum}">
+                  ${FR_ICON_SAVE}<span>Save Question-${qNum}</span>
                 </button>
               </div>
             </div>
 
-            <div class="thr-q-section-label">One-word Questions (Q1–Q10)</div>
-            <div class="thr-q-grid">
-              ${Array.from({ length: 10 }, (_, idx) => `
-                <label class="thr-q-cell">
-                  <span class="thr-q-tag">Q${idx + 1}</span>
-                  <input type="number" min="0" step="any" class="inline-input thr-mark-inp"
-                    data-thr-uid="${escapeHtml(u.id)}" data-thr-qi="${idx}"
-                    value="${marks[idx] === 0 ? '' : escapeHtml(String(marks[idx]))}" placeholder="0" />
-                </label>
-              `).join('')}
-            </div>
-
-            <div class="thr-q-section-label" style="margin-top:12px;">Descriptive Questions (Q11–Q15)</div>
-            <div class="thr-q-grid is-desc">
-              ${Array.from({ length: 5 }, (_, k) => {
-                const idx = 10 + k;
+            <div class="qw-teams-list">
+              ${selectedUsers.map(u => {
+                const tName = u.teammate?.name ? `${u.name} & ${u.teammate.name}` : u.name;
+                const val = marksMap[u.id];
+                const disp = val === undefined || val === null || Number(val) === 0 ? '' : String(val);
                 return `
-                  <label class="thr-q-cell is-desc">
-                    <span class="thr-q-tag">Q${idx + 1}</span>
-                    <input type="number" min="0" step="any" class="inline-input thr-mark-inp"
-                      data-thr-uid="${escapeHtml(u.id)}" data-thr-qi="${idx}"
-                      value="${marks[idx] === 0 ? '' : escapeHtml(String(marks[idx]))}" placeholder="0" />
-                  </label>
+                  <div class="qw-team-row">
+                    <div class="qw-team-left">
+                      ${u.codeLetter ? `<span class="th-code-pill is-asker qw-code-orb">${escapeHtml(u.codeLetter)}</span>` : `<span class="th-code-pill is-asker qw-code-orb" style="font-size:0.78rem;">&mdash;</span>`}
+                      <div class="qw-team-meta">
+                        <div class="qw-team-name">${escapeHtml(tName)}</div>
+                        <div class="muted-text" style="font-size:0.78rem;">
+                          ID: <strong>${escapeHtml(u.registerId || 'Unassigned')}</strong>${u.college ? ` &bull; ${escapeHtml(u.college)}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="qw-team-right">
+                      <input type="number" min="0" step="any" class="inline-input qw-mark-inp"
+                        data-qw-q="${qNum}" data-qw-uid="${escapeHtml(u.id)}"
+                        value="${escapeHtml(disp)}" placeholder="0" aria-label="Question ${qNum} mark for ${escapeHtml(u.codeLetter || tName)}" />
+                    </div>
+                  </div>
                 `;
               }).join('')}
             </div>
@@ -7807,135 +7850,265 @@ import * as fb from './firebase-service.js';
         `;
       };
 
-      main.innerHTML = `
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <span>Thanafus-R &mdash; 15 Question Scoring</span>
-                <span class="badge badge-indigo">Admin Only</span>
-                <span class="badge badge-green">Live Multi-Admin Sync</span>
-              </h2>
-              <p class="modal-sub">Enter marks for all 15 questions each team faces. Totals automatically sync to <strong>Result &rarr; Thanafus</strong>. Multiple admins can log in and score different teams simultaneously without overwriting each other.</p>
+      const renderAll = () => {
+        if (state.activePage !== pageId) return;
+        main.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span>${escapeHtml(title)}</span>
+                  <span class="badge badge-indigo">Admin Only</span>
+                  <span class="badge badge-green">Live Multi-Admin Sync</span>
+                </h2>
+                <p class="modal-sub">${subtitle}</p>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                ${unlimited ? `<button type="button" id="qw-add-q-top-btn" class="btn btn-primary btn-sm">+ Add Question</button>` : ''}
+                <button type="button" id="qw-save-all-btn" class="btn btn-success btn-sm spin-icon-btn">
+                  ${FR_ICON_SAVE}<span>Save All</span>
+                </button>
+                <button type="button" id="qw-open-result-btn" class="btn btn-outline btn-sm">Open Result</button>
+              </div>
             </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="button" id="thr-save-all-btn" class="btn btn-success btn-sm spin-icon-btn">
-                ${FR_ICON_SAVE}<span>Save All Teams</span>
-              </button>
-              <button type="button" id="thr-open-result-btn" class="btn btn-primary btn-sm">Open Result</button>
+
+            <div class="qw-totals-strip-label">Live ${escapeHtml(resultLabel)} Totals (Auto-synced to Result)</div>
+            <div id="qw-totals-strip" class="qw-totals-strip">
+              ${renderTotalsStripHtml()}
             </div>
           </div>
-        </div>
 
-        <div id="thr-teams-container" class="thr-teams-stack">
-          ${selectedUsers.map(buildTeamCardHtml).join('')}
-        </div>
-      `;
+          <div id="qw-questions-stack" class="qw-questions-stack">
+            ${Array.from({ length: qCount }, (_, i) => renderQuestionCardHtml(i + 1)).join('')}
+          </div>
 
-      const readTeamInputs = (uid) => {
-        const arr = new Array(fb.THANAFUS_Q_COUNT).fill(0);
-        main.querySelectorAll(`.thr-mark-inp[data-thr-uid="${uid}"]`).forEach(inp => {
-          const qi = Number(inp.getAttribute('data-thr-qi'));
-          const val = inp.value === '' ? 0 : Math.max(0, Number(inp.value) || 0);
-          arr[qi] = Math.round(val * 100) / 100;
+          ${unlimited ? `
+            <div class="qw-add-footer">
+              <button type="button" id="qw-add-q-bottom-btn" class="btn btn-primary qw-add-big-btn">
+                + Add Question-${qCount + 1}
+              </button>
+            </div>
+          ` : ''}
+        `;
+
+        const readQInputs = (qNum) => {
+          const map = {};
+          main.querySelectorAll(`.qw-mark-inp[data-qw-q="${qNum}"]`).forEach(inp => {
+            const uid = inp.getAttribute('data-qw-uid');
+            const v = inp.value === '' ? 0 : Math.max(0, Number(inp.value) || 0);
+            map[uid] = Math.round(v * 100) / 100;
+          });
+          return map;
+        };
+
+        const refreshTotalsUI = () => {
+          const totals = calcTotalsFromMap();
+          for (const u of selectedUsers) {
+            const el = main.querySelector(`[data-qw-sum="${u.id}"]`);
+            if (el) el.textContent = formatScoreNum(totals[u.id] || 0);
+          }
+        };
+
+        const setQDirtyUI = (qNum, dirty) => {
+          const card = main.querySelector(`[data-qw-qcard="${qNum}"]`);
+          const badge = main.querySelector(`[data-qw-dirty="${qNum}"]`);
+          if (card) card.classList.toggle('is-dirty', dirty);
+          if (badge) badge.classList.toggle('hidden', !dirty);
+        };
+
+        main.querySelectorAll('.qw-mark-inp').forEach(inp => {
+          inp.addEventListener('input', () => {
+            const qn = Number(inp.getAttribute('data-qw-q'));
+            const uid = inp.getAttribute('data-qw-uid');
+            const val = inp.value === '' ? 0 : Math.max(0, Number(inp.value) || 0);
+            if (!questionsMap[String(qn)]) questionsMap[String(qn)] = {};
+            questionsMap[String(qn)][uid] = Math.round(val * 100) / 100;
+            dirtyQuestions.add(qn);
+            setQDirtyUI(qn, true);
+            refreshTotalsUI();
+          });
         });
-        return arr;
-      };
 
-      const setCardDirtyUI = (uid, isDirty) => {
-        const card = main.querySelector(`[data-thr-card="${uid}"]`);
-        const badge = main.querySelector(`[data-thr-dirty-badge="${uid}"]`);
-        if (card) card.classList.toggle('is-dirty', isDirty);
-        if (badge) badge.classList.toggle('hidden', !isDirty);
-      };
-
-      const updateCardTotalUI = (uid, total) => {
-        const el = main.querySelector(`[data-thr-total="${uid}"]`);
-        if (el) el.textContent = formatScoreNum(total);
-      };
-
-      main.querySelectorAll('.thr-mark-inp').forEach(inp => {
-        inp.addEventListener('input', () => {
-          const uid = inp.getAttribute('data-thr-uid');
-          const arr = readTeamInputs(uid);
-          dirtyUsers.add(uid);
-          setCardDirtyUI(uid, true);
-          updateCardTotalUI(uid, calcSum(arr));
-        });
-      });
-
-      const saveOneTeam = async (uid, btn) => {
-        const arr = readTeamInputs(uid);
-        const prevHtml = btn ? btn.innerHTML : '';
-        if (btn) {
-          btn.disabled = true;
-          btn.textContent = 'Saving...';
-        }
-        try {
-          const saved = await fb.saveThanafusTeamScore(uid, arr);
-          liveScores[uid] = saved;
-          dirtyUsers.delete(uid);
-          setCardDirtyUI(uid, false);
-          updateCardTotalUI(uid, saved.total);
-          return saved;
-        } finally {
+        const saveOneQ = async (qNum, btn) => {
+          const map = readQInputs(qNum);
+          const prevHtml = btn ? btn.innerHTML : '';
           if (btn) {
-            btn.disabled = false;
-            btn.innerHTML = prevHtml;
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
           }
-        }
-      };
-
-      main.querySelectorAll('[data-thr-save]').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const uid = btn.getAttribute('data-thr-save');
-          const u = selectedUsers.find(x => x.id === uid);
           try {
-            const saved = await saveOneTeam(uid, btn);
-            toast(`${u?.codeLetter ? `Team ${u.codeLetter}` : (u?.name || 'Team')} saved (Total: ${formatScoreNum(saved.total)}) — synced to Result!`, 'success');
-          } catch (err) {
-            toast(err.message, 'error');
+            const fresh = await saveQuestionMarks(qNum, map, qCount);
+            questionsMap[String(qNum)] = { ...(fresh.questions?.[String(qNum)] || map) };
+            dirtyQuestions.delete(qNum);
+            setQDirtyUI(qNum, false);
+            refreshTotalsUI();
+            return fresh;
+          } finally {
+            if (btn) {
+              btn.disabled = false;
+              btn.innerHTML = prevHtml;
+            }
           }
+        };
+
+        main.querySelectorAll('[data-qw-save-q]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const qn = Number(btn.getAttribute('data-qw-save-q'));
+            try {
+              await saveOneQ(qn, btn);
+              toast(`Question-${qn} saved & synced to Result → ${resultLabel}!`, 'success');
+            } catch (err) {
+              toast(err.message, 'error');
+            }
+          });
         });
-      });
 
-      $('thr-save-all-btn').addEventListener('click', async (e) => {
-        const btn = e.currentTarget;
-        const prevHtml = btn.innerHTML;
-        btn.disabled = true;
-        btn.textContent = 'Saving all...';
-        try {
-          await Promise.all(selectedUsers.map(u => saveOneTeam(u.id, null)));
-          toast('All teams saved and synced to Result → Thanafus!', 'success');
-        } catch (err) {
-          toast(err.message, 'error');
-        } finally {
-          btn.disabled = false;
-          btn.innerHTML = prevHtml;
-        }
-      });
-
-      $('thr-open-result-btn').addEventListener('click', () => navigateTo('result'));
-
-      // Live real-time sync across multiple Admin devices (never clobbers a team currently being edited locally)
-      thanafusScoresUnsub = fb.subscribeThanafusScoresData((live) => {
-        if (state.activePage !== 'thanafus_r') return;
-        liveScores = { ...(live.scores || {}) };
-        for (const u of selectedUsers) {
-          if (dirtyUsers.has(u.id)) continue;
-          const marks = getTeamDraftArray(u.id);
-          const total = calcSum(marks);
-          updateCardTotalUI(u.id, total);
-          main.querySelectorAll(`.thr-mark-inp[data-thr-uid="${u.id}"]`).forEach(inp => {
-            if (document.activeElement === inp) return;
-            const qi = Number(inp.getAttribute('data-thr-qi'));
-            inp.value = marks[qi] === 0 ? '' : String(marks[qi]);
+        const saveAllBtn = $('qw-save-all-btn');
+        if (saveAllBtn) {
+          saveAllBtn.addEventListener('click', async () => {
+            const prevHtml = saveAllBtn.innerHTML;
+            saveAllBtn.disabled = true;
+            saveAllBtn.textContent = 'Saving all...';
+            try {
+              for (let i = 1; i <= qCount; i++) {
+                await saveOneQ(i, null);
+              }
+              toast(`All ${qCount} questions saved & synced to Result → ${resultLabel}!`, 'success');
+            } catch (err) {
+              toast(err.message, 'error');
+            } finally {
+              saveAllBtn.disabled = false;
+              saveAllBtn.innerHTML = prevHtml;
+            }
           });
         }
+
+        $('qw-open-result-btn').addEventListener('click', () => navigateTo('result'));
+
+        if (unlimited) {
+          const handleAdd = async (btn) => {
+            const nextCount = qCount + 1;
+            btn.disabled = true;
+            try {
+              qCount = nextCount;
+              if (!questionsMap[String(qCount)]) questionsMap[String(qCount)] = {};
+              await setQuestionCount(qCount);
+              renderAll();
+              const newCard = main.querySelector(`[data-qw-qcard="${qCount}"]`);
+              if (newCard) newCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            } catch (err) {
+              qCount = Math.max(1, qCount - 1);
+              toast(err.message, 'error');
+              btn.disabled = false;
+            }
+          };
+          const addTop = $('qw-add-q-top-btn');
+          const addBot = $('qw-add-q-bottom-btn');
+          if (addTop) addTop.addEventListener('click', () => handleAdd(addTop));
+          if (addBot) addBot.addEventListener('click', () => handleAdd(addBot));
+
+          main.querySelectorAll('[data-qw-rm-last]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const qn = Number(btn.getAttribute('data-qw-rm-last'));
+              openThanafusConfirmModal({
+                title: `Remove Question-${qn}?`,
+                message: `Any marks entered under <strong>Question-${qn}</strong> will be deleted and totals will update.`,
+                confirmLabel: 'Remove',
+                onConfirm: async () => {
+                  const fresh = await removeLastQuestion(qn);
+                  qCount = fresh.questionCount;
+                  questionsMap = { ...fresh.questions };
+                  dirtyQuestions.delete(qn);
+                  renderAll();
+                  toast(`Question-${qn} removed.`, 'info');
+                }
+              });
+            });
+          });
+        }
+      };
+
+      renderAll();
+
+      const unsub = subscribeData((live) => {
+        if (state.activePage !== pageId) return;
+        const countChanged = unlimited && live.questionCount !== qCount;
+        if (countChanged && dirtyQuestions.size === 0) {
+          qCount = live.questionCount;
+          questionsMap = { ...live.questions };
+          renderAll();
+          return;
+        }
+        // In-place sync for non-dirty questions so typing on another device never breaks active edits
+        if (unlimited && live.questionCount > qCount) {
+          qCount = live.questionCount;
+          for (let i = 1; i <= qCount; i++) {
+            if (!questionsMap[String(i)]) questionsMap[String(i)] = { ...(live.questions?.[String(i)] || {}) };
+          }
+          if (dirtyQuestions.size === 0) {
+            renderAll();
+            return;
+          }
+        }
+        for (let i = 1; i <= qCount; i++) {
+          if (dirtyQuestions.has(i)) continue;
+          const nextMap = { ...(live.questions?.[String(i)] || {}) };
+          questionsMap[String(i)] = nextMap;
+          main.querySelectorAll(`.qw-mark-inp[data-qw-q="${i}"]`).forEach(inp => {
+            if (document.activeElement === inp) return;
+            const uid = inp.getAttribute('data-qw-uid');
+            const v = nextMap[uid];
+            inp.value = v === undefined || v === null || Number(v) === 0 ? '' : String(v);
+          });
+        }
+        const totals = calcTotalsFromMap();
+        for (const u of selectedUsers) {
+          const el = main.querySelector(`[data-qw-sum="${u.id}"]`);
+          if (el) el.textContent = formatScoreNum(totals[u.id] || 0);
+        }
       });
+
+      if (pageId === 'thanafus_r') thanafusScoresUnsub = unsub;
+      else quizStageScoresUnsub = unsub;
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }
+  }
+
+  async function renderAdminThanafusResultPage() {
+    await renderQuestionWiseScoringPage({
+      pageId: 'thanafus_r',
+      title: 'Thanafus-R — 15 Questions',
+      subtitle: 'Enter marks under each heading (<strong>Question-1</strong> to <strong>Question-15</strong>) in code letter order. Totals auto-sync to <strong>Result &rarr; Thanafus</strong>.',
+      resultLabel: 'Thanafus',
+      unlimited: false,
+      fixedCount: fb.THANAFUS_Q_COUNT,
+      getSectionBadge: (qNum) => (qNum <= 10
+        ? { label: 'One-word', cls: 'badge-green' }
+        : { label: 'Descriptive', cls: 'badge-amber' }),
+      loadData: fb.getThanafusScoresData,
+      subscribeData: fb.subscribeThanafusScoresData,
+      saveQuestionMarks: (qNum, map) => fb.saveThanafusQuestionMarks(qNum, map),
+      setQuestionCount: null,
+      removeLastQuestion: null
+    });
+  }
+
+  async function renderAdminRQuizPage() {
+    await renderQuestionWiseScoringPage({
+      pageId: 'r_quiz',
+      title: 'R-Quiz — Live Question Scoring',
+      subtitle: 'Add unlimited questions one by one (<strong>Question-1</strong>, <strong>Question-2</strong>, ...) and enter each team\'s marks in code letter order. Totals auto-sync to <strong>Result &rarr; Quiz</strong>.',
+      resultLabel: 'Quiz',
+      unlimited: true,
+      fixedCount: 1,
+      getSectionBadge: null,
+      loadData: fb.getQuizStageScoresData,
+      subscribeData: fb.subscribeQuizStageScoresData,
+      saveQuestionMarks: (qNum, map, cnt) => fb.saveQuizStageQuestionMarks(qNum, map, cnt),
+      setQuestionCount: fb.setQuizStageQuestionCount,
+      removeLastQuestion: fb.removeLastQuizStageQuestion
+    });
   }
 
   // ==================== ADMIN: FINAL ROUND RESULT (ADMIN ONLY) ====================
@@ -8149,13 +8322,17 @@ import * as fb from './firebase-service.js';
                 <span class="badge badge-indigo">Program ${pIdx + 1}</span>
                 <span>${escapeHtml(prog.label)}</span>
                 ${prog.key === 'munafasa' ? `<span class="badge badge-green">Auto-synced from Thanafus-R</span>` : ''}
+                ${prog.key === 'quiz' ? `<span class="badge badge-green">Auto-synced from R-Quiz</span>` : ''}
               </h2>
               <p class="modal-sub">${prog.key === 'munafasa'
-                ? 'Totals are automatically pulled from <strong>Thanafus-R</strong> (15-question scoring). You can also edit or save directly here.'
-                : `Enter ${escapeHtml(prog.label)} points for each selected finalist team.`}</p>
+                ? 'Totals are automatically pulled from <strong>Thanafus-R</strong> (Question-1 to Question-15). You can also edit or save directly here.'
+                : (prog.key === 'quiz'
+                  ? 'Totals are automatically pulled from <strong>R-Quiz</strong> (unlimited question-by-question scoring). You can also edit or save directly here.'
+                  : `Enter ${escapeHtml(prog.label)} points for each selected finalist team.`)}</p>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
               ${prog.key === 'munafasa' ? `<button type="button" class="btn btn-outline btn-sm" data-fr-open-thr>Open Thanafus-R</button>` : ''}
+              ${prog.key === 'quiz' ? `<button type="button" class="btn btn-outline btn-sm" data-fr-open-rqz>Open R-Quiz</button>` : ''}
               <button type="button" class="btn btn-success btn-sm spin-icon-btn" data-fr-save="${prog.key}">
                 ${FR_ICON_SAVE}<span>Save ${escapeHtml(prog.label)}</span>
               </button>
@@ -8314,6 +8491,9 @@ import * as fb from './firebase-service.js';
       $('fr-top-present-total-btn').addEventListener('click', openTotalPoster);
       main.querySelectorAll('[data-fr-open-thr]').forEach(btn => {
         btn.addEventListener('click', () => navigateTo('thanafus_r'));
+      });
+      main.querySelectorAll('[data-fr-open-rqz]').forEach(btn => {
+        btn.addEventListener('click', () => navigateTo('r_quiz'));
       });
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
