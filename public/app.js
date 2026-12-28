@@ -7014,16 +7014,18 @@ import * as fb from './firebase-service.js';
   // ==================== ADMIN: QIR'ATH STAGE PRESENTATION (ADMIN ONLY) ====================
   function qirathSlotHasContent(slot) {
     if (!slot) return false;
-    return Boolean(slot.imageUrl || (slot.text && slot.text.trim()) || (Array.isArray(slot.questions) && slot.questions.some(q => q && q.text && q.text.trim())));
+    return Boolean(slot.imageUrl || slot.imageUrl2 || (slot.text && slot.text.trim()) || (Array.isArray(slot.questions) && slot.questions.some(q => q && q.text && q.text.trim())));
   }
 
   function buildQirathSlides(slot) {
     const slides = [];
-    if (slot.imageUrl) {
+    const imgs = [slot.imageUrl, slot.imageUrl2].filter(Boolean);
+    if (imgs.length > 0) {
       slides.push({
         type: 'image',
-        label: "Qur'an Image",
-        imageUrl: slot.imageUrl,
+        label: imgs.length === 2 ? "Qur'an Pages (2 Images)" : "Qur'an Image",
+        imageUrl: slot.imageUrl || '',
+        imageUrl2: slot.imageUrl2 || '',
         timer: Number(slot.imageTimer) || 30
       });
     }
@@ -7091,10 +7093,11 @@ import * as fb from './firebase-service.js';
     };
     document.addEventListener('keydown', onEsc);
 
-    const runSlideTimer = (seconds, valEl, barEl, badgeEl) => {
+    const runSlideTimer = (seconds, valEl, ringEl, wrapEl) => {
       stopTimer();
       const totalMs = Math.max(1000, (Number(seconds) || 30) * 1000);
       const startMs = Date.now();
+      const circum = 2 * Math.PI * 28; // r = 28
       const tick = () => {
         if (!valEl || !valEl.isConnected) {
           qirathTimerRaf = null;
@@ -7102,22 +7105,20 @@ import * as fb from './firebase-service.js';
         }
         const elapsed = Date.now() - startMs;
         const remainMs = Math.max(0, totalMs - elapsed);
-        const pct = Math.max(0, Math.min(100, (remainMs / totalMs) * 100));
+        const pct = Math.max(0, Math.min(1, remainMs / totalMs));
         valEl.textContent = formatCountdownMmSs(remainMs / 1000);
-        if (barEl) barEl.style.width = `${pct.toFixed(2)}%`;
+        if (ringEl) {
+          ringEl.style.strokeDashoffset = (circum * (1 - pct)).toFixed(2);
+        }
 
         const isWarn = remainMs > 0 && remainMs <= 10000;
         const isEnd = remainMs <= 0;
+        if (wrapEl) {
+          wrapEl.classList.toggle('is-warn', isWarn);
+          wrapEl.classList.toggle('is-ended', isEnd);
+        }
         valEl.classList.toggle('is-warn', isWarn);
         valEl.classList.toggle('is-ended', isEnd);
-        if (barEl) {
-          barEl.classList.toggle('is-warn', isWarn);
-          barEl.classList.toggle('is-ended', isEnd);
-        }
-        if (badgeEl && isEnd) {
-          badgeEl.textContent = "Time's Up";
-          badgeEl.classList.add('is-ended');
-        }
         if (remainMs <= 0) {
           qirathTimerRaf = null;
           return;
@@ -7255,11 +7256,28 @@ import * as fb from './firebase-service.js';
       const slide = slides[slideIdx];
       let bodyHtml = '';
       if (slide.type === 'image') {
-        bodyHtml = `
-          <div class="qr-slide-image-wrap">
-            <img src="${escapeHtml(slide.imageUrl)}" alt="Qur'an passage #${activeNum}" class="qr-slide-img" draggable="false" />
-          </div>
-        `;
+        const hasRight = Boolean(slide.imageUrl);
+        const hasLeft = Boolean(slide.imageUrl2);
+        if (hasRight && hasLeft) {
+          // Qur'an reading order: Image 2 on Left, Image 1 on Right — full projector height, zero cropping
+          bodyHtml = `
+            <div class="qr-dual-image-grid">
+              <div class="qr-dual-img-slot">
+                <img src="${escapeHtml(slide.imageUrl2)}" alt="Qur'an page left #${activeNum}" class="qr-slide-dual-img" draggable="false" />
+              </div>
+              <div class="qr-dual-img-slot">
+                <img src="${escapeHtml(slide.imageUrl)}" alt="Qur'an page right #${activeNum}" class="qr-slide-dual-img" draggable="false" />
+              </div>
+            </div>
+          `;
+        } else {
+          const singleUrl = slide.imageUrl || slide.imageUrl2;
+          bodyHtml = `
+            <div class="qr-slide-image-wrap">
+              <img src="${escapeHtml(singleUrl)}" alt="Qur'an passage #${activeNum}" class="qr-slide-img" draggable="false" />
+            </div>
+          `;
+        }
       } else if (slide.type === 'text') {
         bodyHtml = `
           <div class="qr-slide-text-card">
@@ -7277,8 +7295,9 @@ import * as fb from './firebase-service.js';
         `;
       }
 
+      const ringCircum = (2 * Math.PI * 28).toFixed(2);
       overlay.innerHTML = `
-        <div class="qr-ov-topbar">
+        <div class="qr-ov-topbar is-slide">
           <div class="qr-ov-slide-meta">
             <span class="qr-ov-num-chip">#${activeNum}</span>
             <div>
@@ -7287,26 +7306,24 @@ import * as fb from './firebase-service.js';
             </div>
           </div>
 
-          <div class="qr-ov-timer-pill">
-            <span id="qr-timer-badge" class="qr-timer-state-badge">Timer</span>
-            <span id="qr-timer-val" class="qr-timer-digits">${formatCountdownMmSs(slide.timer)}</span>
-          </div>
-
-          <div class="qr-ov-controls">
+          <div class="qr-ov-right-group">
+            <div id="qr-ring-wrap" class="qr-round-timer" aria-label="Timer">
+              <svg class="qr-ring-svg" viewBox="0 0 68 68" width="64" height="64" aria-hidden="true">
+                <circle class="qr-ring-track" cx="34" cy="34" r="28" fill="none" stroke-width="5.5"/>
+                <circle id="qr-timer-ring" class="qr-ring-progress" cx="34" cy="34" r="28" fill="none" stroke-width="5.5" stroke-dasharray="${ringCircum}" stroke-dashoffset="0"/>
+              </svg>
+              <span id="qr-timer-val" class="qr-ring-digits">${formatCountdownMmSs(slide.timer)}</span>
+            </div>
             <button type="button" id="qr-ov-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
             <button type="button" id="qr-ov-close-btn" class="qr-ov-close-icon" title="Close" aria-label="Close">&times;</button>
           </div>
         </div>
 
-        <div class="qr-timer-track" aria-hidden="true">
-          <div id="qr-timer-bar" class="qr-timer-bar" style="width:100%;"></div>
-        </div>
-
-        <div class="qr-slide-stage">
+        <div class="qr-slide-stage ${slide.type === 'image' ? 'is-image-stage' : ''}">
           ${bodyHtml}
         </div>
 
-        <div class="qr-ov-bottom-bar">
+        <div class="qr-ov-bottom-bar is-slim">
           <button type="button" id="qr-slide-next-btn" class="btn qr-next-btn">
             <span>Next</span><span aria-hidden="true">&rarr;</span>
           </button>
@@ -7322,8 +7339,8 @@ import * as fb from './firebase-service.js';
       runSlideTimer(
         slide.timer,
         overlay.querySelector('#qr-timer-val'),
-        overlay.querySelector('#qr-timer-bar'),
-        overlay.querySelector('#qr-timer-badge')
+        overlay.querySelector('#qr-timer-ring'),
+        overlay.querySelector('#qr-ring-wrap')
       );
     };
 
@@ -7349,6 +7366,7 @@ import * as fb from './firebase-service.js';
         return {
           number: num,
           imageUrl: s.imageUrl || '',
+          imageUrl2: s.imageUrl2 || '',
           imageTimer: s.imageTimer || data.defaults.imageTimer,
           text: s.text || '',
           textTimer: s.textTimer || data.defaults.textTimer,
@@ -7380,7 +7398,8 @@ import * as fb from './firebase-service.js';
                 const ready = qirathSlotHasContent(s);
                 const selected = num === activeSlotNum;
                 const parts = [];
-                if (s.imageUrl) parts.push('Img');
+                const imgCount = (s.imageUrl ? 1 : 0) + (s.imageUrl2 ? 1 : 0);
+                if (imgCount > 0) parts.push(imgCount === 2 ? '2 Img' : 'Img');
                 if (s.text) parts.push('Text');
                 if (s.questions.length > 0) parts.push(`${s.questions.length}Q`);
                 return `
@@ -7411,12 +7430,12 @@ import * as fb from './firebase-service.js';
             </div>
 
             <div class="qr-editor-stack">
-              <!-- Slide 1: Qur'an Image -->
+              <!-- Slide 1: Qur'an Images (1 or 2 side-by-side) -->
               <section class="qr-editor-box">
                 <div class="qr-editor-box-head">
                   <div>
-                    <h3 class="qr-editor-box-title">1. Qur'an Image</h3>
-                    <p class="muted-text" style="font-size:0.8rem; margin:2px 0 0;">Upload a clear image of the Qur'an ayah/page for Slide 1.</p>
+                    <h3 class="qr-editor-box-title">1. Qur'an Image(s) — Slide 1</h3>
+                    <p class="muted-text" style="font-size:0.8rem; margin:2px 0 0;">Upload 1 image, or upload <strong>both Right &amp; Left images</strong> to show two full-size Mushaf pages side-by-side on one slide.</p>
                   </div>
                   <label class="qr-timer-inline">
                     <span>Timer (sec)</span>
@@ -7424,19 +7443,39 @@ import * as fb from './firebase-service.js';
                   </label>
                 </div>
 
-                <div class="qr-img-upload-row">
-                  <div class="qr-img-preview-box">
-                    ${draft.imageUrl
-                      ? `<img src="${escapeHtml(draft.imageUrl)}" alt="Slot ${activeSlotNum}" class="qr-img-thumb" />`
-                      : `<div class="qr-img-empty">No image uploaded</div>`}
-                  </div>
-                  <div style="display:flex; flex-direction:column; gap:8px; align-items:flex-start;">
-                    <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-                      <input type="file" id="qr-img-file-input" accept="image/*" hidden />
-                      <span>${draft.imageUrl ? 'Replace Image' : 'Upload Image'}</span>
-                    </label>
-                    ${draft.imageUrl ? `<button type="button" id="qr-img-remove-btn" class="btn btn-danger btn-sm">Remove Image</button>` : ''}
+                <div class="qr-dual-upload-grid">
+                  <div class="qr-upload-slot-card">
+                    <div class="qr-upload-slot-lbl">Right Image (Page 1)</div>
+                    <div class="qr-img-preview-box">
+                      ${draft.imageUrl
+                        ? `<img src="${escapeHtml(draft.imageUrl)}" alt="Slot ${activeSlotNum} Right" class="qr-img-thumb" />`
+                        : `<div class="qr-img-empty">No right image</div>`}
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                      <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                        <input type="file" id="qr-img-file-input" accept="image/*" hidden />
+                        <span>${draft.imageUrl ? 'Replace' : 'Upload Right'}</span>
+                      </label>
+                      ${draft.imageUrl ? `<button type="button" id="qr-img-remove-btn" class="btn btn-danger btn-sm">Remove</button>` : ''}
+                    </div>
                     <span id="qr-img-upload-status" class="muted-text" style="font-size:0.78rem;"></span>
+                  </div>
+
+                  <div class="qr-upload-slot-card">
+                    <div class="qr-upload-slot-lbl">Left Image (Page 2 — Optional)</div>
+                    <div class="qr-img-preview-box">
+                      ${draft.imageUrl2
+                        ? `<img src="${escapeHtml(draft.imageUrl2)}" alt="Slot ${activeSlotNum} Left" class="qr-img-thumb" />`
+                        : `<div class="qr-img-empty">Optional second image</div>`}
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                      <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                        <input type="file" id="qr-img2-file-input" accept="image/*" hidden />
+                        <span>${draft.imageUrl2 ? 'Replace' : 'Upload Left'}</span>
+                      </label>
+                      ${draft.imageUrl2 ? `<button type="button" id="qr-img2-remove-btn" class="btn btn-danger btn-sm">Remove</button>` : ''}
+                    </div>
+                    <span id="qr-img2-upload-status" class="muted-text" style="font-size:0.78rem;"></span>
                   </div>
                 </div>
               </section>
@@ -7541,34 +7580,45 @@ import * as fb from './firebase-service.js';
           });
         });
 
-        // Image upload
-        const fileInp = $('qr-img-file-input');
-        if (fileInp) {
-          fileInp.addEventListener('change', async () => {
-            const file = fileInp.files?.[0];
+        // Image 1 (Right) & Image 2 (Left) uploads
+        const bindImgUpload = (inputId, statusId, fieldKey, labelName) => {
+          const inp = $(inputId);
+          if (!inp) return;
+          inp.addEventListener('change', async () => {
+            const file = inp.files?.[0];
             if (!file) return;
             syncDraftFromDom();
-            const statusEl = $('qr-img-upload-status');
+            const statusEl = $(statusId);
             if (statusEl) statusEl.textContent = 'Uploading image...';
             try {
               const url = await fb.uploadQirathImage(activeSlotNum, file, (pct) => {
                 if (statusEl) statusEl.textContent = `Uploading... ${Math.round(pct)}%`;
               });
-              draft.imageUrl = url;
-              toast(`Image uploaded for #${activeSlotNum}. Click Save to persist!`, 'success');
+              draft[fieldKey] = url;
+              toast(`${labelName} uploaded for #${activeSlotNum}. Click Save to persist!`, 'success');
               render();
             } catch (err) {
               if (statusEl) statusEl.textContent = '';
               toast(err.message, 'error');
             }
           });
-        }
+        };
+        bindImgUpload('qr-img-file-input', 'qr-img-upload-status', 'imageUrl', 'Right image');
+        bindImgUpload('qr-img2-file-input', 'qr-img2-upload-status', 'imageUrl2', 'Left image');
 
         const rmImgBtn = $('qr-img-remove-btn');
         if (rmImgBtn) {
           rmImgBtn.addEventListener('click', () => {
             syncDraftFromDom();
             draft.imageUrl = '';
+            render();
+          });
+        }
+        const rmImg2Btn = $('qr-img2-remove-btn');
+        if (rmImg2Btn) {
+          rmImg2Btn.addEventListener('click', () => {
+            syncDraftFromDom();
+            draft.imageUrl2 = '';
             render();
           });
         }

@@ -2461,6 +2461,7 @@ function normalizeQirathSlot(num, raw, defaults) {
   return {
     number: num,
     imageUrl: String(data.imageUrl || '').trim(),
+    imageUrl2: String(data.imageUrl2 || '').trim(),
     imageTimer: normalizeQirathTimer(data.imageTimer, defaults.imageTimer),
     text: String(data.text || '').trim(),
     textTimer: normalizeQirathTimer(data.textTimer, defaults.textTimer),

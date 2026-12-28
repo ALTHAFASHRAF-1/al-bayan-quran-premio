@@ -6917,13 +6917,37 @@ img {
   flex-wrap: wrap;
 }
 
+.qr-dual-upload-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.qr-upload-slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+}
+
+.qr-upload-slot-lbl {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--indigo-950);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
 .qr-img-preview-box {
-  width: 190px;
-  height: 118px;
+  width: 100%;
+  height: 148px;
   border-radius: 12px;
   overflow: hidden;
   border: 1.5px dashed #94a3b8;
-  background: #ffffff;
+  background: #f8fafc;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7234,6 +7258,83 @@ img {
   background: #f43f5e;
 }
 
+.qr-ov-topbar.is-slide {
+  margin-bottom: 6px;
+}
+
+.qr-ov-right-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.qr-round-timer {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.88);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.qr-round-timer.is-warn {
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.42), inset 0 0 0 1px rgba(251, 191, 36, 0.35);
+}
+
+.qr-round-timer.is-ended {
+  box-shadow: 0 0 20px rgba(244, 63, 94, 0.55), inset 0 0 0 1px rgba(244, 63, 94, 0.45);
+}
+
+.qr-ring-svg {
+  transform: rotate(-90deg);
+  display: block;
+}
+
+.qr-ring-track {
+  stroke: rgba(255, 255, 255, 0.16);
+}
+
+.qr-ring-progress {
+  stroke: #34d399;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.08s linear, stroke 0.2s ease;
+}
+
+.qr-round-timer.is-warn .qr-ring-progress {
+  stroke: #fbbf24;
+}
+
+.qr-round-timer.is-ended .qr-ring-progress {
+  stroke: #fb7185;
+}
+
+.qr-ring-digits {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Unbounded', 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 900;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.qr-ring-digits.is-warn {
+  color: #fde047;
+}
+
+.qr-ring-digits.is-ended {
+  color: #fda4af;
+  animation: thPulseText 0.9s ease-in-out infinite;
+}
+
 /* Slide Body Stage */
 .qr-slide-stage {
   flex: 1 1 auto;
@@ -7245,9 +7346,15 @@ img {
   padding: 6px 0;
 }
 
+.qr-slide-stage.is-image-stage {
+  overflow: hidden;
+  padding: 2px 0;
+}
+
 .qr-slide-image-wrap {
   width: 100%;
   height: 100%;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7259,10 +7366,50 @@ img {
   width: auto;
   height: auto;
   object-fit: contain;
-  border-radius: 16px;
-  border: 3px solid rgba(245, 158, 11, 0.7);
+  border-radius: 14px;
+  border: 2.5px solid rgba(245, 158, 11, 0.75);
   background: #ffffff;
-  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+.qr-dual-image-grid {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  justify-items: center;
+  overflow: hidden;
+}
+
+.qr-dual-img-slot {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qr-slide-dual-img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 12px;
+  border: 2.5px solid rgba(245, 158, 11, 0.75);
+  background: #ffffff;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.52);
+}
+
+.qr-ov-bottom-bar.is-slim {
+  padding-top: 8px;
 }
 
 .qr-slide-text-card,
@@ -7408,6 +7555,9 @@ img {
 }
 
 @media (max-width: 760px) {
+  .qr-dual-upload-grid {
+    grid-template-columns: 1fr;
+  }
   .qr-setup-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
