@@ -1960,7 +1960,7 @@ export async function restoreRemovedRegistrationUsers() {
 
 export const FINAL_PROGRAMS = [
   { key: 'qirath', label: "Qir'ath" },
-  { key: 'munafasa', label: 'Munafasa' },
+  { key: 'munafasa', label: 'Thanafus' },
   { key: 'quiz', label: 'Quiz' },
   { key: 'special', label: 'Special Session' }
 ];
@@ -2063,4 +2063,303 @@ export async function getUserResultStatus(userId) {
     updatedAt: resData.updatedAt || '',
     status
   };
+}
+
+// ==================== THANAFUS (LIVE QUESTION SPIN & CHALLENGE) ====================
+
+function normalizeThanafusDoc(raw) {
+  const data = raw && typeof raw === 'object' ? raw : {};
+  const qByCode = {};
+  const usedByCode = {};
+  for (const letter of REG_CODE_LETTERS) {
+    const arr = data.questionsByCode?.[letter];
+    qByCode[letter] = Array.isArray(arr) ? arr.filter((q) => q && q.id && q.text) : [];
+    const used = data.usedQuestionIds?.[letter];
+    usedByCode[letter] = Array.isArray(used) ? [...new Set(used.map(String))] : [];
+  }
+  const timerRaw = Number(data.timerSeconds);
+  const timerSeconds = Number.isFinite(timerRaw) && timerRaw >= 5 && timerRaw <= 600 ? Math.round(timerRaw) : 30;
+  const received = Array.isArray(data.receivedOpponents)
+    ? [...new Set(data.receivedOpponents.map((c) => String(c || '').trim().toUpperCase()).filter((c) => REG_CODE_LETTERS.includes(c)))]
+    : [];
+  return {
+    codeLetters: REG_CODE_LETTERS,
+    timerSeconds,
+    questionsByCode: qByCode,
+    usedQuestionIds: usedByCode,
+    receivedOpponents: received,
+    activeTurn: data.activeTurn && typeof data.activeTurn === 'object' ? data.activeTurn : null,
+    updatedAt: data.updatedAt || ''
+  };
+}
+
+export async function getThanafusData() {
+  const { db } = ensureFirebaseReady();
+  const snap = await getDoc(doc(db, 'settings', 'thanafus'));
+  return normalizeThanafusDoc(snap.exists() ? snap.data() : null);
+}
+
+export function subscribeThanafusData(onChange, onError) {
+  const { db } = ensureFirebaseReady();
+  return onSnapshot(
+    doc(db, 'settings', 'thanafus'),
+    (snap) => {
+      onChange(normalizeThanafusDoc(snap.exists() ? snap.data() : null));
+    },
+    (err) => {
+      if (typeof onError === 'function') onError(err);
+    }
+  );
+}
+
+export async function saveThanafusTimer(seconds) {
+  const num = Math.round(Number(seconds));
+  if (!Number.isFinite(num) || num < 5 || num > 600) {
+    throw new Error('Timer must be between 5 and 600 seconds.');
+  }
+  const { db } = ensureFirebaseReady();
+  await setDoc(
+    doc(db, 'settings', 'thanafus'),
+    { timerSeconds: num, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+  return num;
+}
+
+export async function startThanafusAskTurn(askerInfo) {
+  const cleanCode = String(askerInfo?.codeLetter || '').trim().toUpperCase();
+  if (!REG_CODE_LETTERS.includes(cleanCode)) {
+    throw new Error('Please select a valid code letter (A–F).');
+  }
+  const { db } = ensureFirebaseReady();
+  const now = new Date().toISOString();
+  const activeTurn = {
+    turnId: `turn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    spinId: '',
+    status: 'waiting_spin',
+    askerCode: cleanCode,
+    askerUserId: askerInfo.userId || '',
+    askerName: askerInfo.name || `Team ${cleanCode}`,
+    askerRegId: askerInfo.registerId || '',
+    askerCollege: askerInfo.college || '',
+    opponentCode: '',
+    opponentUserId: '',
+    opponentName: '',
+    opponentRegId: '',
+    opponentCollege: '',
+    questionId: '',
+    questionText: '',
+    questionDir: 'auto',
+    questionNumber: 0,
+    wheelLetters: [],
+    targetDeg: 0,
+    spinStartMs: 0,
+    spinFastMs: 3600,
+    spinSlowMs: 2400,
+    timerSeconds: Number(askerInfo.timerSeconds) || 30,
+    askedAt: now,
+    acceptedAt: 0
+  };
+  await setDoc(
+    doc(db, 'settings', 'thanafus'),
+    { activeTurn, updatedAt: now },
+    { merge: true }
+  );
+  return activeTurn;
+}
+
+export async function triggerThanafusSpin({
+  askerCode,
+  questionId,
+  questionText,
+  questionDir,
+  questionNumber,
+  codeTeamMap
+}) {
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'thanafus');
+  const snap = await getDoc(ref);
+  const current = normalizeThanafusDoc(snap.exists() ? snap.data() : null);
+  const turn = current.activeTurn;
+
+  if (!turn || turn.status !== 'waiting_spin' || turn.askerCode !== askerCode) {
+    throw new Error('It is not your turn to spin right now.');
+  }
+  const alreadyUsed = current.usedQuestionIds[askerCode] || [];
+  if (alreadyUsed.includes(questionId)) {
+    throw new Error('This question has already been asked and is locked.');
+  }
+
+  // Compute remaining eligible opponents in the current 6-letter cycle
+  const allCodes = REG_CODE_LETTERS;
+  const remaining = allCodes.filter((c) => !current.receivedOpponents.includes(c));
+  let wheelLetters = remaining.filter((c) => c !== askerCode);
+  let baseReceived = [...current.receivedOpponents];
+
+  // Safety: if only the asker's own letter remained un-asked, start a fresh cycle excluding asker
+  if (wheelLetters.length === 0) {
+    wheelLetters = allCodes.filter((c) => c !== askerCode);
+    baseReceived = [];
+  }
+
+  // Cryptographically fair random selection
+  let winnerIdx = 0;
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    winnerIdx = arr[0] % wheelLetters.length;
+  } else {
+    winnerIdx = Math.floor(Math.random() * wheelLetters.length);
+  }
+  const opponentCode = wheelLetters[winnerIdx];
+  const n = wheelLetters.length;
+  const sliceDeg = 360 / n;
+  const sliceCenter = (winnerIdx + 0.5) * sliceDeg;
+  const desiredMod = ((360 - sliceCenter) % 360 + 360) % 360;
+  const targetDeg = 8 * 360 + desiredMod;
+
+  // Add chosen opponent to cycle; if all 6 have now received a question, reset cycle for next round
+  const nextReceivedSet = new Set(baseReceived);
+  nextReceivedSet.add(opponentCode);
+  const nextReceived = nextReceivedSet.size >= allCodes.length ? [] : Array.from(nextReceivedSet);
+
+  // Lock this question for the asker
+  const nextUsed = { ...current.usedQuestionIds };
+  nextUsed[askerCode] = [...new Set([...alreadyUsed, questionId])];
+
+  const oppTeam = codeTeamMap?.[opponentCode] || {};
+  const spinStartMs = Date.now();
+  const spinId = `spin_${spinStartMs}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const nextTurn = {
+    ...turn,
+    spinId,
+    status: 'spinning',
+    opponentCode,
+    opponentUserId: oppTeam.userId || '',
+    opponentName: oppTeam.name || `Team ${opponentCode}`,
+    opponentRegId: oppTeam.registerId || '',
+    opponentCollege: oppTeam.college || '',
+    questionId,
+    questionText,
+    questionDir: questionDir || 'auto',
+    questionNumber: Number(questionNumber) || 1,
+    wheelLetters,
+    targetDeg,
+    spinStartMs,
+    spinFastMs: 3600,
+    spinSlowMs: 2400,
+    timerSeconds: current.timerSeconds,
+    acceptedAt: 0
+  };
+
+  await setDoc(
+    ref,
+    {
+      usedQuestionIds: nextUsed,
+      receivedOpponents: nextReceived,
+      activeTurn: nextTurn,
+      updatedAt: new Date().toISOString()
+    },
+    { merge: true }
+  );
+  return { activeTurn: nextTurn, receivedOpponents: nextReceived, usedQuestionIds: nextUsed };
+}
+
+export async function markThanafusSpinFinished(spinId) {
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'thanafus');
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return;
+  const current = normalizeThanafusDoc(snap.data());
+  if (current.activeTurn && current.activeTurn.spinId === spinId && current.activeTurn.status === 'spinning') {
+    await setDoc(
+      ref,
+      {
+        activeTurn: { ...current.activeTurn, status: 'awaiting_accept' },
+        updatedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
+  }
+}
+
+export async function acceptThanafusQuestion(spinId) {
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'thanafus');
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return;
+  const current = normalizeThanafusDoc(snap.data());
+  if (
+    current.activeTurn &&
+    (!spinId || current.activeTurn.spinId === spinId) &&
+    current.activeTurn.status === 'awaiting_accept'
+  ) {
+    await setDoc(
+      ref,
+      {
+        activeTurn: {
+          ...current.activeTurn,
+          status: 'accepted',
+          acceptedAt: Date.now()
+        },
+        updatedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
+  }
+}
+
+export async function closeThanafusTurn() {
+  const { db } = ensureFirebaseReady();
+  await setDoc(
+    doc(db, 'settings', 'thanafus'),
+    { activeTurn: null, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+}
+
+export async function resetThanafusOpponentCycle() {
+  const { db } = ensureFirebaseReady();
+  await setDoc(
+    doc(db, 'settings', 'thanafus'),
+    { receivedOpponents: [], updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+}
+
+export async function resetThanafusUsedQuestions() {
+  const { db } = ensureFirebaseReady();
+  const empty = {};
+  for (const letter of REG_CODE_LETTERS) empty[letter] = [];
+  await setDoc(
+    doc(db, 'settings', 'thanafus'),
+    { usedQuestionIds: empty, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+}
+
+export async function saveThanafusQuestionsForCode(codeLetter, questions) {
+  const cleanCode = String(codeLetter || '').trim().toUpperCase();
+  if (!REG_CODE_LETTERS.includes(cleanCode)) {
+    throw new Error('Invalid code letter.');
+  }
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'thanafus');
+  const snap = await getDoc(ref);
+  const current = normalizeThanafusDoc(snap.exists() ? snap.data() : null);
+  const cleanList = (Array.isArray(questions) ? questions : [])
+    .map((q, i) => ({
+      id: String(q.id || `th_${cleanCode}_${Date.now()}_${i}`),
+      text: String(q.text || '').trim(),
+      dir: q.dir === 'rtl' || q.dir === 'ltr' ? q.dir : 'auto'
+    }))
+    .filter((q) => q.text);
+  const nextQuestionsByCode = { ...current.questionsByCode, [cleanCode]: cleanList };
+  await setDoc(
+    ref,
+    { questionsByCode: nextQuestionsByCode, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+  return cleanList;
 }

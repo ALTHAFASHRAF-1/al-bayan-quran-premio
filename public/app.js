@@ -177,8 +177,8 @@ import * as fb from './firebase-service.js';
 
   function getAllowedPages(role) {
     return role === 'admin'
-      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'elimination', 'result']
-      : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'elimination'];
+      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'elimination', 'result']
+      : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'elimination'];
   }
 
   function getInitialPageForRole(role, savedPage) {
@@ -841,6 +841,7 @@ import * as fb from './firebase-service.js';
     if (page === 'quiz') return 'Quiz';
     if (page === 'spin') return 'Spin';
     if (page === 'registration') return 'Registration';
+    if (page === 'thanafus') return 'Thanafus';
     if (page === 'elimination') return 'Elimination';
     if (page === 'result') return 'Result';
     return 'Home';
@@ -885,6 +886,10 @@ import * as fb from './firebase-service.js';
   let regUnsub = null;
   let codeSpinAnimRaf = null;
   let codeSpinTimer = null;
+  let thanafusUnsub = null;
+  let thanafusSpinRaf = null;
+  let thanafusTimerInterval = null;
+  let thanafusAutoCloseTimer = null;
 
   function cleanupAdminLiveSubscriptions() {
     if (adminUsersUnsub) {
@@ -927,6 +932,22 @@ import * as fb from './firebase-service.js';
       clearTimeout(codeSpinTimer);
       codeSpinTimer = null;
     }
+    if (thanafusUnsub) {
+      thanafusUnsub();
+      thanafusUnsub = null;
+    }
+    if (thanafusSpinRaf) {
+      cancelAnimationFrame(thanafusSpinRaf);
+      thanafusSpinRaf = null;
+    }
+    if (thanafusTimerInterval) {
+      clearInterval(thanafusTimerInterval);
+      thanafusTimerInterval = null;
+    }
+    if (thanafusAutoCloseTimer) {
+      clearTimeout(thanafusAutoCloseTimer);
+      thanafusAutoCloseTimer = null;
+    }
     const pop = $('spin-winner-popup');
     if (pop) pop.remove();
     const cpop = $('reg-code-spin-popup');
@@ -935,6 +956,14 @@ import * as fb from './firebase-service.js';
     if (rpop) rpop.remove();
     const fpop = $('final-result-poster-overlay');
     if (fpop) fpop.remove();
+    const thAdm = $('th-admin-stage-overlay');
+    if (thAdm) thAdm.remove();
+    const thAsk = $('th-asker-spin-overlay');
+    if (thAsk) thAsk.remove();
+    const thOpp = $('th-opponent-popup');
+    if (thOpp) thOpp.remove();
+    const thConf = $('th-confirm-modal');
+    if (thConf) thConf.remove();
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -1151,6 +1180,7 @@ import * as fb from './firebase-service.js';
     if (id === 'quiz') return `<svg ${base}><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>`;
     if (id === 'spin') return `<svg ${base}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M12 3v6.8M12 14.2V21M3 12h6.8M14.2 12H21M5.6 5.6l4.8 4.8M13.6 13.6l4.8 4.8M18.4 5.6l-4.8 4.8M10.4 13.6l-4.8 4.8"/></svg>`;
     if (id === 'registration') return `<svg ${base}><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9z"/><path d="m9 13 2 2 4-4"/></svg>`;
+    if (id === 'thanafus') return `<svg ${base}><path d="m14.5 17.5-10-10V4h3.5l10 10"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/><path d="m14.5 6.5 3-3H21v3.5l-3 3"/><path d="m5 14 4 4"/><path d="m7 17-3 3"/><path d="m3 19 2 2"/></svg>`;
     if (id === 'elimination') return `<svg ${base}><path d="M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4z"/><path d="m9 12 2 2 4-4"/></svg>`;
     if (id === 'result') return `<svg ${base}><path d="M8 21h8M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/></svg>`;
     return `<svg ${base}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>`;
@@ -1166,6 +1196,7 @@ import * as fb from './firebase-service.js';
           { id: 'quiz', label: 'Quiz' },
           { id: 'spin', label: 'Spin' },
           { id: 'registration', label: 'Registration' },
+          { id: 'thanafus', label: 'Thanafus' },
           { id: 'elimination', label: 'Elimination' },
           { id: 'result', label: 'Result' }
         ]
@@ -1176,6 +1207,7 @@ import * as fb from './firebase-service.js';
           { id: 'quiz', label: 'Quiz' },
           { id: 'spin', label: 'Spin' },
           { id: 'registration', label: 'Registration' },
+          { id: 'thanafus', label: 'Thanafus' },
           { id: 'elimination', label: 'Elimination' }
         ];
 
@@ -1261,6 +1293,9 @@ import * as fb from './firebase-service.js';
     } else if (target === 'registration') {
       if (state.role === 'admin') renderAdminRegistrationPage();
       else renderUserRegistrationPage();
+    } else if (target === 'thanafus') {
+      if (state.role === 'admin') renderAdminThanafusPage();
+      else renderUserThanafusPage();
     } else if (target === 'elimination') {
       if (state.role === 'admin') renderAdminResultPage();
       else renderUserResultPage();
@@ -5217,7 +5252,7 @@ import * as fb from './firebase-service.js';
       ctx.stroke();
 
       // Big centered crisp letter inside each slice
-      const rText = n === 1 ? 0 : wheelR * 0.6;
+      const rText = n === 1 ? wheelR * 0.56 : wheelR * 0.6;
       const tx = Math.cos(midAngle) * rText;
       const ty = Math.sin(midAngle) * rText;
       ctx.save();
@@ -5825,6 +5860,1073 @@ import * as fb from './firebase-service.js';
     }
   }
 
+  // ==================== THANAFUS (LIVE QUESTION SPIN & CHALLENGE) ====================
+  const TH_ICON_SPIN = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/></svg>`;
+  const TH_ICON_LOCK = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+  const TH_ICON_SEND = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>`;
+  const TH_ICON_RESET = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`;
+  const TH_ICON_CLOCK = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
+
+  function detectThanafusDir(text, explicitDir) {
+    if (explicitDir === 'rtl' || explicitDir === 'ltr') return explicitDir;
+    const s = String(text || '');
+    if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(s)) return 'rtl';
+    return 'ltr';
+  }
+
+  function detectThanafusLangClass(text) {
+    const s = String(text || '');
+    if (/[\u0600-\u06FF]/.test(s)) return 'lang-ar';
+    if (/[\u0D00-\u0D7F]/.test(s)) return 'lang-ml';
+    return 'lang-en';
+  }
+
+  function formatCountdownMmSs(sec) {
+    const s = Math.max(0, Math.ceil(Number(sec) || 0));
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  function buildThanafusCodeTeamMap(users, regData) {
+    const map = {};
+    const entries = regData?.entries || {};
+    const userById = new Map((users || []).map(u => [u.id, u]));
+    for (const letter of fb.REG_CODE_LETTERS) {
+      map[letter] = {
+        codeLetter: letter,
+        userId: '',
+        name: `Team ${letter}`,
+        registerId: '',
+        college: '',
+        assigned: false
+      };
+    }
+    for (const [uid, entry] of Object.entries(entries)) {
+      const code = String(entry?.codeLetter || '').trim().toUpperCase();
+      if (!fb.REG_CODE_LETTERS.includes(code)) continue;
+      const u = userById.get(uid);
+      if (!u) continue;
+      const teamLabel = u.teammate?.name ? `${u.name} & ${u.teammate.name}` : u.name;
+      map[code] = {
+        codeLetter: code,
+        userId: u.id,
+        name: teamLabel,
+        registerId: u.registerId || '',
+        college: u.college || u.teammate?.college || '',
+        assigned: true
+      };
+    }
+    return map;
+  }
+
+  function getThanafusTurnStatusLabel(turn) {
+    if (!turn) return { text: 'Idle — Ready', cls: 'badge-indigo' };
+    if (turn.status === 'waiting_spin') return { text: `Waiting for ${turn.askerCode} to Spin`, cls: 'badge-amber' };
+    if (turn.status === 'spinning') return { text: `${turn.askerCode} Spinning Opponent...`, cls: 'badge-amber' };
+    if (turn.status === 'awaiting_accept') return { text: `Waiting for ${turn.opponentCode} to Accept`, cls: 'badge-amber' };
+    if (turn.status === 'accepted') return { text: `LIVE: ${turn.askerCode} → ${turn.opponentCode}`, cls: 'badge-green' };
+    return { text: 'Idle — Ready', cls: 'badge-indigo' };
+  }
+
+  function openThanafusConfirmModal({ title, message, confirmLabel = 'Confirm', onConfirm }) {
+    const prev = $('th-confirm-modal');
+    if (prev) prev.remove();
+    const modal = document.createElement('div');
+    modal.id = 'th-confirm-modal';
+    modal.className = 'modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.innerHTML = `
+      <div class="modal-backdrop" data-th-conf-cancel></div>
+      <div class="modal-dialog reg-reset-dialog">
+        <div class="reg-reset-icon-wrap">${TH_ICON_RESET}</div>
+        <h2 style="margin:0 0 6px; color:var(--indigo-950); font-size:1.18rem;">${escapeHtml(title)}</h2>
+        <p class="modal-sub" style="margin:0 0 18px;">${message}</p>
+        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost" data-th-conf-cancel>Cancel</button>
+          <button type="button" id="th-conf-ok-btn" class="btn btn-danger">${escapeHtml(confirmLabel)}</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => { if (modal.isConnected) modal.remove(); };
+    modal.querySelectorAll('[data-th-conf-cancel]').forEach(el => el.addEventListener('click', close));
+    modal.querySelector('#th-conf-ok-btn').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Working...';
+      try {
+        await onConfirm();
+        close();
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = confirmLabel;
+        toast(err.message, 'error');
+      }
+    });
+  }
+
+  function startThanafusCountdown(el, statusBadgeEl, turn) {
+    if (thanafusTimerInterval) {
+      clearInterval(thanafusTimerInterval);
+      thanafusTimerInterval = null;
+    }
+    if (!el || !turn) return;
+    const totalSec = Number(turn.timerSeconds) || 30;
+    const update = () => {
+      if (!el.isConnected) {
+        clearInterval(thanafusTimerInterval);
+        thanafusTimerInterval = null;
+        return;
+      }
+      if (turn.status !== 'accepted' || !turn.acceptedAt) {
+        el.textContent = formatCountdownMmSs(totalSec);
+        el.classList.remove('is-warn', 'is-ended');
+        return;
+      }
+      const elapsedSec = (Date.now() - Number(turn.acceptedAt)) / 1000;
+      const remain = Math.max(0, totalSec - elapsedSec);
+      el.textContent = formatCountdownMmSs(remain);
+      el.classList.toggle('is-warn', remain > 0 && remain <= 10);
+      el.classList.toggle('is-ended', remain <= 0);
+      if (statusBadgeEl && remain <= 0) {
+        statusBadgeEl.textContent = "Time's Up";
+        statusBadgeEl.className = 'th-live-pill is-ended';
+      }
+      if (remain <= 0) {
+        clearInterval(thanafusTimerInterval);
+        thanafusTimerInterval = null;
+      }
+    };
+    update();
+    if (turn.status === 'accepted' && turn.acceptedAt) {
+      thanafusTimerInterval = setInterval(update, 200);
+    }
+  }
+
+  function runSyncedThanafusWheel(canvas, ptrEl, statusEl, turn, onDone) {
+    if (thanafusSpinRaf) {
+      cancelAnimationFrame(thanafusSpinRaf);
+      thanafusSpinRaf = null;
+    }
+    const letters = Array.isArray(turn.wheelLetters) && turn.wheelLetters.length > 0
+      ? turn.wheelLetters
+      : fb.REG_CODE_LETTERS.filter(c => c !== turn.askerCode);
+    const n = letters.length;
+    const sliceDeg = 360 / n;
+    const fastMs = Number(turn.spinFastMs) || 3600;
+    const slowMs = Number(turn.spinSlowMs) || 2400;
+    const totalMs = fastMs + slowMs;
+    const targetDeg = Number(turn.targetDeg) || (8 * 360);
+    const startedAt = Number(turn.spinStartMs) || Date.now();
+    let lastSliceIdx = -1;
+
+    const frame = () => {
+      if (!canvas.isConnected) {
+        thanafusSpinRaf = null;
+        return;
+      }
+      const elapsed = Math.max(0, Date.now() - startedAt);
+      if (elapsed >= totalMs) {
+        drawCodeLetterWheelCanvas(canvas, letters, targetDeg, turn.opponentCode);
+        thanafusSpinRaf = null;
+        if (typeof onDone === 'function') onDone();
+        return;
+      }
+      const progress = evalSpinProgress(elapsed, fastMs, slowMs);
+      const curDeg = targetDeg * progress;
+      drawCodeLetterWheelCanvas(canvas, letters, curDeg, '');
+
+      const ptrAngle = ((360 - (curDeg % 360)) % 360 + 360) % 360;
+      const idxUnder = Math.floor(ptrAngle / sliceDeg) % n;
+      if (idxUnder !== lastSliceIdx) {
+        lastSliceIdx = idxUnder;
+        if (ptrEl) {
+          ptrEl.classList.remove('is-ticking');
+          void ptrEl.offsetWidth;
+          ptrEl.classList.add('is-ticking');
+        }
+      }
+      if (statusEl) {
+        statusEl.textContent = elapsed < fastMs
+          ? `Spinning opponent... (${((totalMs - elapsed) / 1000).toFixed(1)}s)`
+          : `Slowing down... (${((totalMs - elapsed) / 1000).toFixed(1)}s)`;
+      }
+      thanafusSpinRaf = requestAnimationFrame(frame);
+    };
+    thanafusSpinRaf = requestAnimationFrame(frame);
+  }
+
+  function renderAdminThanafusStageOverlay(turn, codeTeamMap, { forceShow = false } = {}) {
+    if (!turn || turn.status === 'waiting_spin') {
+      const prev = $('th-admin-stage-overlay');
+      if (prev) prev.remove();
+      if (thanafusTimerInterval) {
+        clearInterval(thanafusTimerInterval);
+        thanafusTimerInterval = null;
+      }
+      if (thanafusSpinRaf) {
+        cancelAnimationFrame(thanafusSpinRaf);
+        thanafusSpinRaf = null;
+      }
+      return;
+    }
+
+    let overlay = $('th-admin-stage-overlay');
+    const stateKey = `${turn.spinId || turn.turnId}:${turn.status}`;
+    if (overlay && overlay.getAttribute('data-state-key') === stateKey && !forceShow) {
+      return;
+    }
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'th-admin-stage-overlay';
+      overlay.className = 'th-stage-overlay';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      document.body.appendChild(overlay);
+    }
+    overlay.setAttribute('data-state-key', stateKey);
+
+    const asker = codeTeamMap[turn.askerCode] || { codeLetter: turn.askerCode, name: turn.askerName || `Team ${turn.askerCode}`, registerId: turn.askerRegId || '' };
+    const opponent = codeTeamMap[turn.opponentCode] || { codeLetter: turn.opponentCode, name: turn.opponentName || `Team ${turn.opponentCode}`, registerId: turn.opponentRegId || '' };
+    const qDir = detectThanafusDir(turn.questionText, turn.questionDir);
+    const qLangCls = detectThanafusLangClass(turn.questionText);
+
+    const bindCommonControls = () => {
+      const closeBtn = overlay.querySelector('#th-stage-close-btn');
+      if (closeBtn) {
+        closeBtn.addEventListener('click', async () => {
+          closeBtn.disabled = true;
+          closeBtn.textContent = 'Closing...';
+          try {
+            await fb.closeThanafusTurn();
+            toast('Question closed. Ready for next team!', 'info');
+          } catch (err) {
+            closeBtn.disabled = false;
+            closeBtn.textContent = 'Close';
+            toast(err.message, 'error');
+          }
+        });
+      }
+      const fsBtn = overlay.querySelector('#th-stage-fs-btn');
+      if (fsBtn) {
+        fsBtn.innerHTML = document.fullscreenElement === overlay ? SPIN_ICON_COMPRESS : SPIN_ICON_EXPAND;
+        fsBtn.addEventListener('click', () => {
+          if (!document.fullscreenElement) {
+            overlay.requestFullscreen?.().catch(() => {});
+            fsBtn.innerHTML = SPIN_ICON_COMPRESS;
+          } else {
+            document.exitFullscreen?.().catch(() => {});
+            fsBtn.innerHTML = SPIN_ICON_EXPAND;
+          }
+        });
+      }
+    };
+
+    if (turn.status === 'spinning') {
+      const spinEnded = Date.now() - (Number(turn.spinStartMs) || 0) >= ((Number(turn.spinFastMs) || 3600) + (Number(turn.spinSlowMs) || 2400));
+      if (spinEnded && turn.spinId) {
+        fb.markThanafusSpinFinished(turn.spinId).catch(() => {});
+      }
+      overlay.innerHTML = `
+        <canvas id="th-stage-confetti" class="spin-popup-confetti" aria-hidden="true"></canvas>
+        <div class="th-stage-toolbar">
+          <span class="th-live-pill is-spin">Live Opponent Spin</span>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button type="button" id="th-stage-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
+            <button type="button" id="th-stage-close-btn" class="btn btn-danger btn-sm">&times; Close</button>
+          </div>
+        </div>
+        <div class="th-stage-spin-card">
+          <div class="th-stage-asker-strip">
+            <span class="th-code-pill is-asker">${escapeHtml(turn.askerCode)}</span>
+            <div>
+              <div class="th-stage-mini-lbl">Asking Team</div>
+              <div class="th-stage-mini-name">${escapeHtml(asker.name)}</div>
+            </div>
+          </div>
+          <div id="th-stage-spin-status" class="reg-spin-status">Spinning opponent code letter...</div>
+          <div class="reg-spin-wheel-wrap">
+            <div id="th-stage-spin-ptr" class="spin-pointer" aria-hidden="true">
+              <svg viewBox="0 0 54 62" width="46" height="52">
+                <defs>
+                  <linearGradient id="thPtrGold" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#fef9c3"/><stop offset="45%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#92400e"/>
+                  </linearGradient>
+                  <linearGradient id="thPtrRuby" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#fb7185"/><stop offset="55%" stop-color="#e11d48"/><stop offset="100%" stop-color="#881337"/>
+                  </linearGradient>
+                </defs>
+                <path d="M27 59 L6 16 Q27 -1 48 16 Z" fill="url(#thPtrGold)" stroke="#fffbeb" stroke-width="2.6" stroke-linejoin="round"/>
+                <path d="M27 50 L12 19 Q27 7 42 19 Z" fill="url(#thPtrRuby)"/>
+                <circle cx="27" cy="18" r="8" fill="#1e1b4b" stroke="#fde047" stroke-width="2.5"/>
+                <circle cx="27" cy="18" r="3.4" fill="#fef08a"/>
+              </svg>
+            </div>
+            <div class="reg-spin-frame">
+              <canvas id="th-stage-wheel-canvas" class="spin-wheel-canvas"></canvas>
+            </div>
+          </div>
+        </div>
+      `;
+      bindCommonControls();
+      const canvas = overlay.querySelector('#th-stage-wheel-canvas');
+      const ptrEl = overlay.querySelector('#th-stage-spin-ptr');
+      const statusEl = overlay.querySelector('#th-stage-spin-status');
+      runSyncedThanafusWheel(canvas, ptrEl, statusEl, turn, () => {
+        if (statusEl) statusEl.textContent = `Selected Opponent: ${turn.opponentCode}!`;
+        launchSpinConfetti(overlay.querySelector('#th-stage-confetti'));
+        setTimeout(() => {
+          fb.markThanafusSpinFinished(turn.spinId).catch(() => {});
+        }, 1200);
+      });
+      return;
+    }
+
+    const isAccepted = turn.status === 'accepted';
+    overlay.innerHTML = `
+      <div class="th-stage-toolbar">
+        <span id="th-stage-live-badge" class="th-live-pill ${isAccepted ? 'is-live' : 'is-wait'}">
+          ${isAccepted ? 'LIVE — Question Active' : `Waiting for Team ${escapeHtml(turn.opponentCode)} to Accept...`}
+        </span>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" id="th-stage-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
+          <button type="button" id="th-stage-close-btn" class="btn btn-danger btn-sm">&times; Close Question</button>
+        </div>
+      </div>
+
+      <div class="th-stage-board">
+        <div class="th-stage-matchup">
+          <div class="th-team-box is-asker">
+            <div class="th-team-box-role">Asking Code</div>
+            <div class="th-team-box-code">${escapeHtml(turn.askerCode)}</div>
+            <div class="th-team-box-name">${escapeHtml(asker.name)}</div>
+            ${asker.registerId ? `<div class="th-team-box-id">${escapeHtml(asker.registerId)}</div>` : ''}
+          </div>
+
+          <div class="th-matchup-center">
+            <div class="th-vs-arrow">&rarr;</div>
+            <div class="th-timer-card">
+              <div class="th-timer-label">${TH_ICON_CLOCK}<span>Timer</span></div>
+              <div id="th-stage-timer-val" class="th-timer-val">${formatCountdownMmSs(turn.timerSeconds)}</div>
+              <div class="th-timer-sub">${isAccepted ? 'Counting down' : 'Starts on Accept'}</div>
+            </div>
+          </div>
+
+          <div class="th-team-box is-opponent">
+            <div class="th-team-box-role">Opponent Code</div>
+            <div class="th-team-box-code">${escapeHtml(turn.opponentCode)}</div>
+            <div class="th-team-box-name">${escapeHtml(opponent.name)}</div>
+            ${opponent.registerId ? `<div class="th-team-box-id">${escapeHtml(opponent.registerId)}</div>` : ''}
+          </div>
+        </div>
+
+        <div class="th-stage-question-card">
+          <div class="th-stage-q-head">
+            <span class="badge badge-indigo">Question #${Number(turn.questionNumber) || 1}</span>
+            <span class="badge badge-amber">From Team ${escapeHtml(turn.askerCode)} &rarr; Team ${escapeHtml(turn.opponentCode)}</span>
+          </div>
+          <div class="th-stage-q-text ${qLangCls}" dir="${qDir}">${escapeHtml(turn.questionText)}</div>
+        </div>
+      </div>
+    `;
+    bindCommonControls();
+    startThanafusCountdown(
+      overlay.querySelector('#th-stage-timer-val'),
+      overlay.querySelector('#th-stage-live-badge'),
+      turn
+    );
+  }
+
+  function renderAskerThanafusSpinOverlay(turn, myCode) {
+    const prev = $('th-asker-spin-overlay');
+    if (!turn || turn.askerCode !== myCode || (turn.status !== 'spinning' && turn.status !== 'awaiting_accept')) {
+      if (prev) prev.remove();
+      return;
+    }
+    const stateKey = `${turn.spinId}:${turn.status}`;
+    if (prev && prev.getAttribute('data-state-key') === stateKey) return;
+
+    let overlay = prev;
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'th-asker-spin-overlay';
+      overlay.className = 'reg-spin-popup';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      document.body.appendChild(overlay);
+    }
+    overlay.setAttribute('data-state-key', stateKey);
+
+    if (turn.status === 'spinning') {
+      overlay.innerHTML = `
+        <canvas id="th-asker-confetti" class="spin-popup-confetti" aria-hidden="true"></canvas>
+        <div class="reg-spin-dialog">
+          <div class="reg-spin-head">
+            <div class="spin-winner-kicker" style="color:#fde047; margin-bottom:2px;">Selecting Opponent</div>
+            <h3 class="reg-spin-team-name">Team ${escapeHtml(myCode)} &bull; Question #${Number(turn.questionNumber) || 1}</h3>
+          </div>
+          <div id="th-asker-spin-status" class="reg-spin-status">Spinning opponent code letter...</div>
+          <div class="reg-spin-wheel-wrap">
+            <div id="th-asker-spin-ptr" class="spin-pointer" aria-hidden="true">
+              <svg viewBox="0 0 54 62" width="46" height="52">
+                <defs>
+                  <linearGradient id="thAskerGold" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#fef9c3"/><stop offset="45%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#92400e"/>
+                  </linearGradient>
+                  <linearGradient id="thAskerRuby" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#fb7185"/><stop offset="55%" stop-color="#e11d48"/><stop offset="100%" stop-color="#881337"/>
+                  </linearGradient>
+                </defs>
+                <path d="M27 59 L6 16 Q27 -1 48 16 Z" fill="url(#thAskerGold)" stroke="#fffbeb" stroke-width="2.6" stroke-linejoin="round"/>
+                <path d="M27 50 L12 19 Q27 7 42 19 Z" fill="url(#thAskerRuby)"/>
+                <circle cx="27" cy="18" r="8" fill="#1e1b4b" stroke="#fde047" stroke-width="2.5"/>
+                <circle cx="27" cy="18" r="3.4" fill="#fef08a"/>
+              </svg>
+            </div>
+            <div class="reg-spin-frame">
+              <canvas id="th-asker-wheel-canvas" class="spin-wheel-canvas"></canvas>
+            </div>
+          </div>
+        </div>
+      `;
+      runSyncedThanafusWheel(
+        overlay.querySelector('#th-asker-wheel-canvas'),
+        overlay.querySelector('#th-asker-spin-ptr'),
+        overlay.querySelector('#th-asker-spin-status'),
+        turn,
+        () => {
+          const st = overlay.querySelector('#th-asker-spin-status');
+          if (st) st.textContent = `Opponent Selected: ${turn.opponentCode}!`;
+          launchSpinConfetti(overlay.querySelector('#th-asker-confetti'));
+          setTimeout(() => {
+            fb.markThanafusSpinFinished(turn.spinId).catch(() => {});
+          }, 1200);
+        }
+      );
+      return;
+    }
+
+    overlay.innerHTML = `
+      <div class="reg-spin-dialog">
+        <div class="reg-result-kicker">Opponent Selected</div>
+        <div class="reg-result-letter-orb">${escapeHtml(turn.opponentCode)}</div>
+        <div class="reg-result-sub">Waiting for Team <strong>${escapeHtml(turn.opponentCode)}</strong> to accept the question...</div>
+        <div style="margin-top:16px;">
+          <button type="button" id="th-asker-ok-btn" class="btn btn-outline btn-sm" style="color:#fff; border-color:rgba(255,255,255,0.4);">Dismiss</button>
+        </div>
+      </div>
+    `;
+    overlay.querySelector('#th-asker-ok-btn').addEventListener('click', () => {
+      if (overlay.isConnected) overlay.remove();
+    });
+  }
+
+  function renderOpponentThanafusPopup(turn, myCode) {
+    const prev = $('th-opponent-popup');
+    if (!turn || turn.opponentCode !== myCode || (turn.status !== 'awaiting_accept' && turn.status !== 'accepted')) {
+      if (prev) prev.remove();
+      return;
+    }
+    const stateKey = `${turn.spinId}:${turn.status}`;
+    if (prev && prev.getAttribute('data-state-key') === stateKey) return;
+
+    let popup = prev;
+    if (!popup) {
+      popup = document.createElement('div');
+      popup.id = 'th-opponent-popup';
+      popup.className = 'th-opponent-popup';
+      popup.setAttribute('role', 'dialog');
+      popup.setAttribute('aria-modal', 'true');
+      document.body.appendChild(popup);
+    }
+    popup.setAttribute('data-state-key', stateKey);
+
+    if (turn.status === 'awaiting_accept') {
+      // ONLY Accept button — no close/cancel/dismiss button!
+      popup.innerHTML = `
+        <div class="th-opp-dialog">
+          <div class="th-opp-kicker">Thanafus Challenge</div>
+          <div class="th-opp-match-row">
+            <span class="th-code-pill is-asker">${escapeHtml(turn.askerCode)}</span>
+            <span class="th-opp-arrow">&rarr;</span>
+            <span class="th-code-pill is-opponent">${escapeHtml(myCode)}</span>
+          </div>
+          <h2 class="th-opp-title">Question for Team ${escapeHtml(myCode)}!</h2>
+          <p class="th-opp-sub">Team <strong>${escapeHtml(turn.askerCode)}</strong> has selected your team. Tap <strong>Accept</strong> to reveal your question and start the timer.</p>
+          <button type="button" id="th-opp-accept-btn" class="btn th-accept-btn">Accept</button>
+        </div>
+      `;
+      popup.querySelector('#th-opp-accept-btn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Opening...';
+        try {
+          await fb.acceptThanafusQuestion(turn.spinId);
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = 'Accept';
+          toast(err.message, 'error');
+        }
+      });
+      return;
+    }
+
+    const qDir = detectThanafusDir(turn.questionText, turn.questionDir);
+    const qLangCls = detectThanafusLangClass(turn.questionText);
+    popup.innerHTML = `
+      <div class="th-opp-dialog is-question">
+        <div class="th-opp-q-top">
+          <span id="th-opp-live-badge" class="th-live-pill is-live">Active Question</span>
+          <div class="th-opp-timer-wrap">
+            ${TH_ICON_CLOCK}
+            <span id="th-opp-timer-val" class="th-opp-timer-val">${formatCountdownMmSs(turn.timerSeconds)}</span>
+          </div>
+        </div>
+        <div class="th-opp-from">From Team <strong>${escapeHtml(turn.askerCode)}</strong> &bull; Question #${Number(turn.questionNumber) || 1}</div>
+        <div class="th-opp-question-box ${qLangCls}" dir="${qDir}">${escapeHtml(turn.questionText)}</div>
+        <p class="th-opp-foot">This window will close when Admin finishes this turn.</p>
+      </div>
+    `;
+    startThanafusCountdown(
+      popup.querySelector('#th-opp-timer-val'),
+      popup.querySelector('#th-opp-live-badge'),
+      turn
+    );
+  }
+
+  async function renderAdminThanafusPage() {
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading Thanafus stage controller...</div>`;
+    try {
+      const [users, regDataInitial, thInitial] = await Promise.all([
+        fb.getAllUsers(),
+        fb.getRegistrationData(),
+        fb.getThanafusData()
+      ]);
+
+      let regData = regDataInitial;
+      let thData = thInitial;
+      let selectedCode = fb.REG_CODE_LETTERS[0];
+      let showQManager = false;
+      let qManagerCode = fb.REG_CODE_LETTERS[0];
+
+      const render = () => {
+        if (state.activePage !== 'thanafus') return;
+        const codeTeamMap = buildThanafusCodeTeamMap(users, regData);
+        const turn = thData.activeTurn;
+        const stInfo = getThanafusTurnStatusLabel(turn);
+        const receivedSet = new Set(thData.receivedOpponents || []);
+        const remainingCount = fb.REG_CODE_LETTERS.filter(c => !receivedSet.has(c)).length;
+
+        const qListForMgr = thData.questionsByCode[qManagerCode] || [];
+        const usedForMgr = new Set(thData.usedQuestionIds[qManagerCode] || []);
+
+        main.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Thanafus — Live Stage Control</h2>
+                <p class="modal-sub">Select a team's code letter, click <strong>Ask</strong> to enable their spin icons, and watch live opponent selection &amp; timer on screen.</p>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span class="badge ${stInfo.cls}">${escapeHtml(stInfo.text)}</span>
+                ${turn && turn.status !== 'waiting_spin' ? `
+                  <button type="button" id="th-reopen-stage-btn" class="btn btn-primary btn-sm spin-icon-btn">
+                    ${FR_ICON_PRESENT}<span>Open Live Screen</span>
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="th-admin-grid">
+              <div class="th-ask-panel">
+                <label for="th-asker-select" class="th-ask-label">Select Asking Code Letter</label>
+                <select id="th-asker-select" class="inline-input th-asker-select">
+                  ${fb.REG_CODE_LETTERS.map(letter => {
+                    const t = codeTeamMap[letter];
+                    const qTotal = (thData.questionsByCode[letter] || []).length;
+                    const qUsed = (thData.usedQuestionIds[letter] || []).length;
+                    const qRem = Math.max(0, qTotal - qUsed);
+                    const label = `${letter} — ${t.assigned ? `${t.name} (${t.registerId || 'No ID'})` : 'Not assigned'} [${qRem}/${qTotal} left]`;
+                    return `<option value="${letter}" ${selectedCode === letter ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+                  }).join('')}
+                </select>
+                <div class="th-ask-actions">
+                  <button type="button" id="th-ask-btn" class="btn btn-primary th-ask-btn">
+                    ${TH_ICON_SEND}<span>Ask</span>
+                  </button>
+                  ${turn ? `
+                    <button type="button" id="th-cancel-turn-btn" class="btn btn-danger btn-sm">
+                      Close Active Turn
+                    </button>
+                  ` : ''}
+                </div>
+                <div class="th-ask-hint">
+                  When you click <strong>Ask</strong>, only the selected code letter's spin buttons become clickable.
+                </div>
+              </div>
+
+              <div class="th-timer-settings-panel">
+                <label for="th-timer-input" class="th-ask-label">Question Timer (Seconds)</label>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <input type="number" id="th-timer-input" class="inline-input" min="5" max="600" value="${thData.timerSeconds}" style="width:110px;" />
+                  <button type="button" id="th-save-timer-btn" class="btn btn-success btn-sm">Save Timer</button>
+                </div>
+                <div class="th-cycle-summary">
+                  <strong>Opponent Spinner Cycle:</strong>
+                  <span class="badge badge-indigo">${remainingCount} / 6 remaining</span>
+                  <div class="muted-text" style="font-size:0.78rem; margin-top:4px;">
+                    A code letter is hidden from the spinner after receiving a question. Once all 6 receive a question, all 6 automatically return to the spinner.
+                  </div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+                  <button type="button" id="th-reset-cycle-btn" class="btn btn-outline btn-sm spin-icon-btn">${TH_ICON_RESET}<span>Reset Opponent Cycle</span></button>
+                  <button type="button" id="th-reset-used-btn" class="btn btn-outline btn-sm spin-icon-btn">${TH_ICON_RESET}<span>Reset Asked Questions</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Code Letters Status (A–F)</h2>
+                <p class="modal-sub">Live overview of prepared questions and opponent cycle status.</p>
+              </div>
+            </div>
+            <div class="th-code-cards-grid">
+              ${fb.REG_CODE_LETTERS.map(letter => {
+                const t = codeTeamMap[letter];
+                const qTotal = (thData.questionsByCode[letter] || []).length;
+                const qUsed = (thData.usedQuestionIds[letter] || []).length;
+                const alreadyReceived = receivedSet.has(letter);
+                const isAsking = turn && turn.askerCode === letter;
+                const isOpp = turn && turn.opponentCode === letter;
+                return `
+                  <div class="th-code-card ${isAsking ? 'is-asking' : ''} ${isOpp ? 'is-opp' : ''}">
+                    <div class="th-code-card-top">
+                      <span class="th-code-pill ${isOpp ? 'is-opponent' : 'is-asker'}">${letter}</span>
+                      <span class="badge ${alreadyReceived ? 'badge-amber' : 'badge-green'}">
+                        ${alreadyReceived ? 'Asked ✓' : 'In Spinner'}
+                      </span>
+                    </div>
+                    <div class="th-code-card-name">${escapeHtml(t.name)}</div>
+                    <div class="th-code-card-meta">
+                      ${t.assigned ? `ID: <strong>${escapeHtml(t.registerId || 'Unassigned')}</strong>` : 'Not assigned in Registration'}
+                    </div>
+                    <div class="th-code-card-qstat">
+                      Questions: <strong>${qUsed} / ${qTotal}</strong> asked
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Prepared Questions Manager</h2>
+                <p class="modal-sub">Preview, add, or remove each code letter's prepared questions.</p>
+              </div>
+              <button type="button" id="th-toggle-qmgr-btn" class="btn btn-outline btn-sm">
+                ${showQManager ? 'Hide Questions' : 'View / Edit Questions'}
+              </button>
+            </div>
+            ${showQManager ? `
+              <div class="th-qmgr-tabs">
+                ${fb.REG_CODE_LETTERS.map(l => `
+                  <button type="button" class="btn btn-sm ${qManagerCode === l ? 'btn-primary' : 'btn-outline'}" data-th-qtab="${l}">
+                    ${l} (${(thData.questionsByCode[l] || []).length})
+                  </button>
+                `).join('')}
+              </div>
+              <div class="th-qmgr-list">
+                ${qListForMgr.length === 0 ? `<div class="instructions-box">No questions uploaded for Code Letter <strong>${qManagerCode}</strong> yet.</div>` : qListForMgr.map((q, idx) => {
+                  const qDir = detectThanafusDir(q.text, q.dir);
+                  const qLang = detectThanafusLangClass(q.text);
+                  const locked = usedForMgr.has(q.id);
+                  return `
+                    <div class="th-qmgr-item ${locked ? 'is-locked' : ''}">
+                      <span class="badge ${locked ? 'badge-amber' : 'badge-indigo'}">Q${idx + 1}${locked ? ' • Asked' : ''}</span>
+                      <div class="th-qmgr-text ${qLang}" dir="${qDir}">${escapeHtml(q.text)}</div>
+                      <button type="button" class="btn btn-danger btn-sm" data-th-qdel="${escapeHtml(q.id)}">Remove</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+              <form id="th-add-q-form" class="th-add-q-form">
+                <textarea id="th-add-q-text" class="inline-input" rows="2" placeholder="Add a question for Team ${qManagerCode}..." required></textarea>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px;">
+                  <select id="th-add-q-dir" class="inline-input" style="width:150px;">
+                    <option value="auto">Auto Align</option>
+                    <option value="rtl">Right to Left (Arabic)</option>
+                    <option value="ltr">Left to Right</option>
+                  </select>
+                  <button type="submit" class="btn btn-primary btn-sm">Add Question to ${qManagerCode}</button>
+                </div>
+              </form>
+            ` : ''}
+          </div>
+        `;
+
+        // Event bindings
+        const sel = $('th-asker-select');
+        if (sel) {
+          sel.addEventListener('change', () => { selectedCode = sel.value; });
+        }
+
+        const askBtn = $('th-ask-btn');
+        if (askBtn) {
+          askBtn.addEventListener('click', async () => {
+            const code = $('th-asker-select')?.value || selectedCode;
+            const team = codeTeamMap[code];
+            const qList = thData.questionsByCode[code] || [];
+            const usedSet = new Set(thData.usedQuestionIds[code] || []);
+            if (qList.length === 0) {
+              toast(`Code letter ${code} has no questions yet!`, 'warning');
+              return;
+            }
+            if (qList.every(q => usedSet.has(q.id))) {
+              toast(`All questions for ${code} have already been asked!`, 'warning');
+              return;
+            }
+            askBtn.disabled = true;
+            askBtn.textContent = 'Starting...';
+            try {
+              await fb.startThanafusAskTurn({
+                codeLetter: code,
+                userId: team?.userId || '',
+                name: team?.name || `Team ${code}`,
+                registerId: team?.registerId || '',
+                college: team?.college || '',
+                timerSeconds: thData.timerSeconds
+              });
+              toast(`Turn started for Team ${code}! Their spin buttons are now active.`, 'success');
+            } catch (err) {
+              toast(err.message, 'error');
+              askBtn.disabled = false;
+              askBtn.innerHTML = `${TH_ICON_SEND}<span>Ask</span>`;
+            }
+          });
+        }
+
+        const cancelBtn = $('th-cancel-turn-btn');
+        if (cancelBtn) {
+          cancelBtn.addEventListener('click', async () => {
+            try {
+              await fb.closeThanafusTurn();
+              toast('Active turn closed.', 'info');
+            } catch (err) {
+              toast(err.message, 'error');
+            }
+          });
+        }
+
+        const reopenBtn = $('th-reopen-stage-btn');
+        if (reopenBtn) {
+          reopenBtn.addEventListener('click', () => {
+            renderAdminThanafusStageOverlay(thData.activeTurn, codeTeamMap, { forceShow: true });
+          });
+        }
+
+        const saveTimerBtn = $('th-save-timer-btn');
+        if (saveTimerBtn) {
+          saveTimerBtn.addEventListener('click', async () => {
+            const val = $('th-timer-input')?.value;
+            try {
+              const saved = await fb.saveThanafusTimer(val);
+              toast(`Timer updated to ${saved}s!`, 'success');
+            } catch (err) {
+              toast(err.message, 'error');
+            }
+          });
+        }
+
+        const resetCycleBtn = $('th-reset-cycle-btn');
+        if (resetCycleBtn) {
+          resetCycleBtn.addEventListener('click', () => {
+            openThanafusConfirmModal({
+              title: 'Reset Opponent Cycle?',
+              message: 'All 6 code letters (A–F) will be restored to the opponent spinner again.',
+              confirmLabel: 'Reset Cycle',
+              onConfirm: async () => {
+                await fb.resetThanafusOpponentCycle();
+                toast('Opponent spinner cycle reset!', 'success');
+              }
+            });
+          });
+        }
+
+        const resetUsedBtn = $('th-reset-used-btn');
+        if (resetUsedBtn) {
+          resetUsedBtn.addEventListener('click', () => {
+            openThanafusConfirmModal({
+              title: 'Reset All Asked Questions?',
+              message: 'All previously locked questions for teams A–F will become unlocked and spin-ready again.',
+              confirmLabel: 'Unlock All',
+              onConfirm: async () => {
+                await fb.resetThanafusUsedQuestions();
+                toast('All questions unlocked!', 'success');
+              }
+            });
+          });
+        }
+
+        const toggleQBtn = $('th-toggle-qmgr-btn');
+        if (toggleQBtn) {
+          toggleQBtn.addEventListener('click', () => {
+            showQManager = !showQManager;
+            render();
+          });
+        }
+
+        main.querySelectorAll('[data-th-qtab]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            qManagerCode = btn.getAttribute('data-th-qtab');
+            render();
+          });
+        });
+
+        main.querySelectorAll('[data-th-qdel]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const qid = btn.getAttribute('data-th-qdel');
+            const next = (thData.questionsByCode[qManagerCode] || []).filter(q => q.id !== qid);
+            try {
+              await fb.saveThanafusQuestionsForCode(qManagerCode, next);
+              toast('Question removed.', 'info');
+            } catch (err) {
+              toast(err.message, 'error');
+            }
+          });
+        });
+
+        const addForm = $('th-add-q-form');
+        if (addForm) {
+          addForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const txt = $('th-add-q-text')?.value.trim();
+            const dir = $('th-add-q-dir')?.value || 'auto';
+            if (!txt) return;
+            const list = [...(thData.questionsByCode[qManagerCode] || [])];
+            list.push({ id: `th_${qManagerCode}_${Date.now()}`, text: txt, dir });
+            try {
+              await fb.saveThanafusQuestionsForCode(qManagerCode, list);
+              toast(`Added question to Team ${qManagerCode}.`, 'success');
+            } catch (err) {
+              toast(err.message, 'error');
+            }
+          });
+        }
+
+        // Sync live fullscreen stage overlay
+        renderAdminThanafusStageOverlay(thData.activeTurn, codeTeamMap);
+      };
+
+      render();
+
+      thanafusUnsub = fb.subscribeThanafusData((live) => {
+        if (state.activePage !== 'thanafus') return;
+        thData = live;
+        render();
+      });
+      regUnsub = fb.subscribeRegistrationData((liveReg) => {
+        if (state.activePage !== 'thanafus') return;
+        regData = liveReg;
+        render();
+      });
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  async function renderUserThanafusPage() {
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading Thanafus...</div>`;
+    try {
+      const [users, regDataInitial, thInitial] = await Promise.all([
+        fb.getAllUsers(),
+        fb.getRegistrationData(),
+        fb.getThanafusData()
+      ]);
+
+      let regData = regDataInitial;
+      let thData = thInitial;
+
+      const render = () => {
+        if (state.activePage !== 'thanafus') return;
+        const myEntry = regData.entries?.[state.user.id];
+        const myCode = String(myEntry?.codeLetter || '').trim().toUpperCase();
+        const codeTeamMap = buildThanafusCodeTeamMap(users, regData);
+
+        if (!myCode || !fb.REG_CODE_LETTERS.includes(myCode)) {
+          main.innerHTML = `
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Thanafus</h2>
+                <span class="badge badge-amber">Waiting for Code Letter</span>
+              </div>
+              <div class="instructions-box">
+                Your team does not have a final-round <strong>Code Letter</strong> assigned yet. Please complete attendance and code letter spin in <strong>Registration</strong> with the Admin first.
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        const turn = thData.activeTurn;
+        const isMyTurnToSpin = Boolean(turn && turn.status === 'waiting_spin' && turn.askerCode === myCode);
+        const myQuestions = thData.questionsByCode[myCode] || [];
+        const usedSet = new Set(thData.usedQuestionIds[myCode] || []);
+        const receivedSet = new Set(thData.receivedOpponents || []);
+        const remainingPool = fb.REG_CODE_LETTERS.filter(c => c !== myCode && !receivedSet.has(c));
+        const displayPool = remainingPool.length > 0 ? remainingPool : fb.REG_CODE_LETTERS.filter(c => c !== myCode);
+
+        const teamLabel = state.user.teammate?.name
+          ? `${state.user.name} & ${state.user.teammate.name}`
+          : state.user.name;
+
+        let turnBannerText = 'Waiting for Admin to select a team and click Ask...';
+        let turnBannerCls = 'badge-indigo';
+        if (isMyTurnToSpin) {
+          turnBannerText = 'Your Turn! Pick a question and click Spin!';
+          turnBannerCls = 'badge-green';
+        } else if (turn && turn.status === 'waiting_spin') {
+          turnBannerText = `Team ${turn.askerCode}'s turn to spin`;
+          turnBannerCls = 'badge-amber';
+        } else if (turn && turn.status === 'spinning') {
+          turnBannerText = `Team ${turn.askerCode} is spinning opponent...`;
+          turnBannerCls = 'badge-amber';
+        } else if (turn && turn.status === 'awaiting_accept') {
+          turnBannerText = turn.opponentCode === myCode
+            ? 'You were selected! Tap Accept!'
+            : `Waiting for Team ${turn.opponentCode} to accept...`;
+          turnBannerCls = 'badge-amber';
+        } else if (turn && turn.status === 'accepted') {
+          turnBannerText = `LIVE: Team ${turn.askerCode} → Team ${turn.opponentCode}`;
+          turnBannerCls = 'badge-green';
+        }
+
+        main.innerHTML = `
+          <div class="card th-user-hero-card">
+            <div class="th-user-hero-top">
+              <div class="th-user-id-group">
+                <div class="th-user-code-orb">${escapeHtml(myCode)}</div>
+                <div>
+                  <div class="muted-text" style="font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.08em;">Your Team Code Letter</div>
+                  <h2 style="margin:2px 0 0; font-size:1.15rem; color:var(--indigo-950);">${escapeHtml(teamLabel)}</h2>
+                  <div class="muted-text" style="font-size:0.82rem;">ID: <strong>${escapeHtml(state.user.registerId || 'Unassigned')}</strong></div>
+                </div>
+              </div>
+              <span class="badge ${turnBannerCls} th-turn-badge ${isMyTurnToSpin ? 'is-pulse' : ''}">${escapeHtml(turnBannerText)}</span>
+            </div>
+
+            <div class="th-pool-bar">
+              <span class="th-pool-label">Available Opponents in Spinner:</span>
+              <div class="th-pool-chips">
+                ${displayPool.map(c => `<span class="th-pool-chip">${c}</span>`).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Your Prepared Questions</h2>
+                <p class="modal-sub">Only your team can see this list. When Admin activates your turn, click <strong>Spin</strong> beside a question to select your opponent.</p>
+              </div>
+              <span class="badge badge-indigo">${usedSet.size} / ${myQuestions.length} Asked</span>
+            </div>
+
+            ${myQuestions.length === 0 ? `
+              <div class="instructions-box">
+                No questions have been added for Team <strong>${escapeHtml(myCode)}</strong> yet. They will appear here automatically once Admin uploads them.
+              </div>
+            ` : `
+              <div class="th-user-q-list">
+                ${myQuestions.map((q, idx) => {
+                  const isUsed = usedSet.has(q.id);
+                  const canSpin = isMyTurnToSpin && !isUsed;
+                  const qDir = detectThanafusDir(q.text, q.dir);
+                  const qLangCls = detectThanafusLangClass(q.text);
+                  return `
+                    <div class="th-user-q-card ${isUsed ? 'is-used' : ''} ${canSpin ? 'is-ready' : ''}">
+                      <div class="th-user-q-body">
+                        <div class="th-user-q-num">Q${idx + 1}</div>
+                        <div class="th-user-q-text ${qLangCls}" dir="${qDir}">${escapeHtml(q.text)}</div>
+                      </div>
+                      <div class="th-user-q-action">
+                        ${isUsed ? `
+                          <button type="button" class="btn btn-sm th-q-locked-btn" disabled>
+                            ${TH_ICON_LOCK}<span>Asked</span>
+                          </button>
+                        ` : `
+                          <button type="button" class="btn btn-sm ${canSpin ? 'th-q-spin-btn is-active' : 'th-q-spin-btn'}"
+                            data-th-spin-qid="${escapeHtml(q.id)}"
+                            data-th-spin-qnum="${idx + 1}"
+                            ${canSpin ? '' : 'disabled'}
+                            title="${canSpin ? 'Spin to select opponent' : 'Wait for Admin to click Ask for your team'}">
+                            ${TH_ICON_SPIN}<span>Spin</span>
+                          </button>
+                        `}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        `;
+
+        main.querySelectorAll('[data-th-spin-qid]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            if (!isMyTurnToSpin) return;
+            const qid = btn.getAttribute('data-th-spin-qid');
+            const qnum = Number(btn.getAttribute('data-th-spin-qnum')) || 1;
+            const qObj = myQuestions.find(x => x.id === qid);
+            if (!qObj) return;
+            main.querySelectorAll('[data-th-spin-qid]').forEach(b => { b.disabled = true; });
+            btn.textContent = 'Spinning...';
+            try {
+              await fb.triggerThanafusSpin({
+                askerCode: myCode,
+                questionId: qObj.id,
+                questionText: qObj.text,
+                questionDir: qObj.dir || 'auto',
+                questionNumber: qnum,
+                codeTeamMap
+              });
+            } catch (err) {
+              toast(err.message, 'error');
+              render();
+            }
+          });
+        });
+
+        // Live popups for Asker & Opponent
+        renderAskerThanafusSpinOverlay(thData.activeTurn, myCode);
+        renderOpponentThanafusPopup(thData.activeTurn, myCode);
+      };
+
+      render();
+
+      thanafusUnsub = fb.subscribeThanafusData((live) => {
+        if (state.activePage !== 'thanafus') return;
+        thData = live;
+        render();
+      });
+      regUnsub = fb.subscribeRegistrationData((liveReg) => {
+        if (state.activePage !== 'thanafus') return;
+        regData = liveReg;
+        render();
+      });
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
   // ==================== ADMIN: FINAL ROUND RESULT (ADMIN ONLY) ====================
   const FR_ICON_PRESENT = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`;
   const FR_ICON_PRINT = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`;
@@ -5905,7 +7007,7 @@ import * as fb from './firebase-service.js';
                   ${isTotal ? `
                     <div class="fr-poster-breakdown">
                       <span>Qir'ath: <strong>${formatScoreNum(r.qirath)}</strong></span>
-                      <span>Munafasa: <strong>${formatScoreNum(r.munafasa)}</strong></span>
+                      <span>Thanafus: <strong>${formatScoreNum(r.munafasa)}</strong></span>
                       <span>Quiz: <strong>${formatScoreNum(r.quiz)}</strong></span>
                       <span>Special: <strong>${formatScoreNum(r.special)}</strong></span>
                     </div>
@@ -5976,7 +7078,7 @@ import * as fb from './firebase-service.js';
             <div class="card-header">
               <div>
                 <h2 class="card-title">Final Round Result</h2>
-                <p class="modal-sub">Admin Only — Add marks for Qir'ath, Munafasa, Quiz, and Special Session.</p>
+                <p class="modal-sub">Admin Only — Add marks for Qir'ath, Thanafus, Quiz, and Special Session.</p>
               </div>
               <span class="badge badge-indigo">Admin Only</span>
             </div>
@@ -6115,7 +7217,7 @@ import * as fb from './firebase-service.js';
           <div class="card-header">
             <div>
               <h2 class="card-title">Total Marks (Auto-Calculated)</h2>
-              <p class="modal-sub">Automatically sums Qir'ath + Munafasa + Quiz + Special Session for every selected team, ranked highest first.</p>
+              <p class="modal-sub">Automatically sums Qir'ath + Thanafus + Quiz + Special Session for every selected team, ranked highest first.</p>
             </div>
             <button type="button" id="fr-present-total-btn" class="btn btn-primary spin-icon-btn">
               ${FR_ICON_PRESENT}<span>Present Total Result</span>
@@ -6129,7 +7231,7 @@ import * as fb from './firebase-service.js';
                   <th>Team Name</th>
                   <th>ID / Code</th>
                   <th>Qir'ath</th>
-                  <th>Munafasa</th>
+                  <th>Thanafus</th>
                   <th>Quiz</th>
                   <th>Special Session</th>
                   <th>Total Marks</th>
