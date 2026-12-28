@@ -2495,7 +2495,11 @@ export async function triggerThanafusSpin({
   const sliceDeg = 360 / n;
   const sliceCenter = (winnerIdx + 0.5) * sliceDeg;
   const desiredMod = ((360 - sliceCenter) % 360 + 360) % 360;
-  const targetDeg = 8 * 360 + desiredMod;
+  // 2s total when only 1 code letter remains; 5s total otherwise
+  const isSingle = n === 1;
+  const spinFastMs = isSingle ? 1200 : 3000;
+  const spinSlowMs = isSingle ? 800 : 2000;
+  const targetDeg = (isSingle ? 3 : 7) * 360 + desiredMod;
 
   // Record chosen opponent for this asker; auto-reset once all 5 other teams have been asked
   const nextAskedSet = new Set(baseAsked);
@@ -2535,8 +2539,8 @@ export async function triggerThanafusSpin({
     wheelLetters,
     targetDeg,
     spinStartMs,
-    spinFastMs: 3600,
-    spinSlowMs: 2400,
+    spinFastMs,
+    spinSlowMs,
     timerSeconds: current.timerSeconds,
     acceptedAt: 0
   };

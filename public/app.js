@@ -894,6 +894,7 @@ import * as fb from './firebase-service.js';
   let thanafusTimerInterval = null;
   let thanafusAutoCloseTimer = null;
   let thDismissedOppSpinId = '';
+  let thDismissedAskerSpinId = '';
   let qirathTimerRaf = null;
   let thanafusScoresUnsub = null;
   let quizStageScoresUnsub = null;
@@ -5226,25 +5227,44 @@ import * as fb from './firebase-service.js';
 
     const cx = cssSize / 2;
     const cy = cssSize / 2;
-    const outerRim = cssSize / 2 - 4;
-    const rimThickness = Math.max(14, cssSize * 0.05);
+    const outerRim = cssSize / 2 - 6;
+    const rimThickness = Math.max(16, cssSize * 0.056);
     const wheelR = outerRim - rimThickness;
 
+    // Outer ambient stage glow
+    const halo = ctx.createRadialGradient(cx, cy, outerRim * 0.72, cx, cy, outerRim + 6);
+    halo.addColorStop(0, winnerLetter ? 'rgba(250, 204, 21, 0.55)' : 'rgba(245, 158, 11, 0.35)');
+    halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerRim + 5, 0, Math.PI * 2);
+    ctx.fillStyle = halo;
+    ctx.fill();
+
+    // Brushed antique-gold beveled outer rim
     const rimGrad = ctx.createLinearGradient(0, 0, cssSize, cssSize);
-    rimGrad.addColorStop(0, '#92400e');
-    rimGrad.addColorStop(0.25, '#fef08a');
-    rimGrad.addColorStop(0.5, '#f59e0b');
-    rimGrad.addColorStop(0.75, '#fef9c3');
-    rimGrad.addColorStop(1, '#78350f');
+    rimGrad.addColorStop(0, '#78350f');
+    rimGrad.addColorStop(0.18, '#fef08a');
+    rimGrad.addColorStop(0.42, '#d97706');
+    rimGrad.addColorStop(0.62, '#fffbeb');
+    rimGrad.addColorStop(0.84, '#b45309');
+    rimGrad.addColorStop(1, '#451a03');
     ctx.beginPath();
     ctx.arc(cx, cy, outerRim, 0, Math.PI * 2);
     ctx.fillStyle = rimGrad;
     ctx.fill();
 
+    // Recessed dark bezel ring
     ctx.beginPath();
-    ctx.arc(cx, cy, wheelR + 3, 0, Math.PI * 2);
-    ctx.fillStyle = '#0f172a';
+    ctx.arc(cx, cy, wheelR + 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#070b1a';
     ctx.fill();
+
+    // Thin inner champagne-gold pinstripe
+    ctx.beginPath();
+    ctx.arc(cx, cy, wheelR + 1.5, 0, Math.PI * 2);
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
     const n = letters.length;
     const sliceRad = (Math.PI * 2) / n;
@@ -5304,34 +5324,67 @@ import * as fb from './firebase-service.js';
 
     ctx.restore();
 
-    // Rim bulbs
-    const bulbCount = 24;
-    const chasePhase = Math.floor(Date.now() / (winnerLetter ? 250 : 90)) % 2;
+    // Subtle stage glossy sheen overlay on top half
+    const gloss = ctx.createLinearGradient(cx, cy - wheelR, cx, cy + wheelR * 0.25);
+    gloss.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+    gloss.addColorStop(0.48, 'rgba(255, 255, 255, 0.04)');
+    gloss.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.beginPath();
+    ctx.arc(cx, cy, wheelR, 0, Math.PI * 2);
+    ctx.fillStyle = gloss;
+    ctx.fill();
+
+    // 32 Luminous Chasing Marquee Stage Bulbs
+    const bulbCount = 32;
+    const chasePhase = Math.floor(Date.now() / (winnerLetter ? 200 : 85)) % 2;
     for (let p = 0; p < bulbCount; p++) {
       const a = -Math.PI / 2 + (p * Math.PI * 2) / bulbCount;
-      const bx = cx + Math.cos(a) * (outerRim - rimThickness / 2);
-      const by = cy + Math.sin(a) * (outerRim - rimThickness / 2);
+      const bx = cx + Math.cos(a) * (outerRim - rimThickness * 0.48);
+      const by = cy + Math.sin(a) * (outerRim - rimThickness * 0.48);
       const lit = winnerLetter ? true : (p % 2 === chasePhase);
+      const bR = Math.max(2.6, rimThickness * 0.24);
+      if (lit) {
+        const bGlow = ctx.createRadialGradient(bx, by, 0, bx, by, bR * 2.2);
+        bGlow.addColorStop(0, 'rgba(255, 251, 235, 0.95)');
+        bGlow.addColorStop(0.5, 'rgba(253, 224, 71, 0.45)');
+        bGlow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        ctx.beginPath();
+        ctx.arc(bx, by, bR * 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = bGlow;
+        ctx.fill();
+      }
       ctx.beginPath();
-      ctx.arc(bx, by, Math.max(2.6, rimThickness * 0.25), 0, Math.PI * 2);
-      ctx.fillStyle = lit ? '#fffbeb' : '#92400e';
+      ctx.arc(bx, by, bR, 0, Math.PI * 2);
+      ctx.fillStyle = lit ? '#fffdf2' : '#78350f';
       ctx.fill();
     }
 
-    // Small blank center round hub
-    const hubR = Math.max(14, cssSize * 0.068);
+    // Small blank double-beveled center round hub (no text)
+    const hubR = Math.max(15, cssSize * 0.072);
+    ctx.beginPath();
+    ctx.arc(cx, cy, hubR + 2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fill();
+
+    const hubGrad = ctx.createLinearGradient(cx - hubR, cy - hubR, cx + hubR, cy + hubR);
+    hubGrad.addColorStop(0, '#fffbeb');
+    hubGrad.addColorStop(0.45, '#f59e0b');
+    hubGrad.addColorStop(1, '#78350f');
     ctx.beginPath();
     ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
-    ctx.fillStyle = '#f59e0b';
+    ctx.fillStyle = hubGrad;
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#ffffff';
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(cx, cy, hubR * 0.66, 0, Math.PI * 2);
-    ctx.fillStyle = '#1e1b4b';
+    ctx.arc(cx, cy, hubR * 0.62, 0, Math.PI * 2);
+    ctx.fillStyle = '#0f172a';
     ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = '#fde047';
+    ctx.stroke();
 
     ctx.restore();
   }
@@ -5418,10 +5471,11 @@ import * as fb from './firebase-service.js';
     const sliceDeg = 360 / n;
     const sliceCenter = (winnerIdx + 0.5) * sliceDeg;
     const desiredMod = ((360 - sliceCenter) % 360 + 360) % 360;
-    const targetDeg = 8 * 360 + desiredMod;
+    const isSingleReg = n === 1;
+    const targetDeg = (isSingleReg ? 3 : 7) * 360 + desiredMod;
 
-    const fastMs = 3000;
-    const slowMs = 2000;
+    const fastMs = isSingleReg ? 1200 : 3000;
+    const slowMs = isSingleReg ? 800 : 2000;
     const totalMs = fastMs + slowMs;
     const startedAt = Date.now();
     let lastSliceIdx = -1;
@@ -6048,10 +6102,11 @@ import * as fb from './firebase-service.js';
       : fb.REG_CODE_LETTERS.filter(c => c !== turn.askerCode);
     const n = letters.length;
     const sliceDeg = 360 / n;
-    const fastMs = Number(turn.spinFastMs) || 3600;
-    const slowMs = Number(turn.spinSlowMs) || 2400;
+    const isSingleSpin = letters.length === 1;
+    const fastMs = Number(turn.spinFastMs) || (isSingleSpin ? 1200 : 3000);
+    const slowMs = Number(turn.spinSlowMs) || (isSingleSpin ? 800 : 2000);
     const totalMs = fastMs + slowMs;
-    const targetDeg = Number(turn.targetDeg) || (8 * 360);
+    const targetDeg = Number(turn.targetDeg) || ((isSingleSpin ? 3 : 7) * 360);
     const startedAt = Number(turn.spinStartMs) || Date.now();
     let lastSliceIdx = -1;
 
@@ -6279,6 +6334,14 @@ import * as fb from './firebase-service.js';
     const prev = $('th-asker-spin-overlay');
     if (!turn || turn.askerCode !== myCode || (turn.status !== 'spinning' && turn.status !== 'awaiting_accept')) {
       if (prev) prev.remove();
+      if (thanafusAutoCloseTimer) {
+        clearTimeout(thanafusAutoCloseTimer);
+        thanafusAutoCloseTimer = null;
+      }
+      return;
+    }
+    if (turn.status === 'awaiting_accept' && turn.spinId && thDismissedAskerSpinId === turn.spinId) {
+      if (prev) prev.remove();
       return;
     }
     const stateKey = `${turn.spinId}:${turn.status}`;
@@ -6298,15 +6361,14 @@ import * as fb from './firebase-service.js';
     if (turn.status === 'spinning') {
       overlay.innerHTML = `
         <canvas id="th-asker-confetti" class="spin-popup-confetti" aria-hidden="true"></canvas>
-        <div class="reg-spin-dialog">
+        <div class="reg-spin-dialog th-broadcast-spin-card">
           <div class="reg-spin-head">
-            <div class="spin-winner-kicker" style="color:#fde047; margin-bottom:2px;">Selecting Opponent</div>
+            <div class="th-stage-show-kicker">Al-Bayan Stage Draw</div>
             <h3 class="reg-spin-team-name">Team ${escapeHtml(myCode)} &bull; Question #${Number(turn.questionNumber) || 1}</h3>
           </div>
-          <div id="th-asker-spin-status" class="reg-spin-status">Spinning opponent code letter...</div>
           <div class="reg-spin-wheel-wrap">
             <div id="th-asker-spin-ptr" class="spin-pointer" aria-hidden="true">
-              <svg viewBox="0 0 54 62" width="46" height="52">
+              <svg viewBox="0 0 54 62" width="48" height="54">
                 <defs>
                   <linearGradient id="thAskerGold" x1="0" y1="0" x2="1" y2="1">
                     <stop offset="0%" stop-color="#fef9c3"/><stop offset="45%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#92400e"/>
@@ -6325,6 +6387,7 @@ import * as fb from './firebase-service.js';
               <canvas id="th-asker-wheel-canvas" class="spin-wheel-canvas"></canvas>
             </div>
           </div>
+          <div id="th-asker-spin-status" class="reg-spin-status">Spinning opponent code letter...</div>
         </div>
       `;
       runSyncedThanafusWheel(
@@ -6336,27 +6399,39 @@ import * as fb from './firebase-service.js';
           const st = overlay.querySelector('#th-asker-spin-status');
           if (st) st.textContent = `Opponent Selected: ${turn.opponentCode}!`;
           launchSpinConfetti(overlay.querySelector('#th-asker-confetti'));
-          setTimeout(() => {
+          if (thanafusAutoCloseTimer) clearTimeout(thanafusAutoCloseTimer);
+          thanafusAutoCloseTimer = setTimeout(() => {
             fb.markThanafusSpinFinished(turn.spinId).catch(() => {});
-          }, 1200);
+          }, 900);
         }
       );
       return;
     }
 
+    // Auto-close reveal after 2.2s and return directly to the asking user's questions (NO Dismiss button!)
     overlay.innerHTML = `
-      <div class="reg-spin-dialog">
-        <div class="reg-result-kicker">Opponent Selected</div>
-        <div class="reg-result-letter-orb">${escapeHtml(turn.opponentCode)}</div>
-        <div class="reg-result-sub">Waiting for Team <strong>${escapeHtml(turn.opponentCode)}</strong> to accept the question...</div>
-        <div style="margin-top:16px;">
-          <button type="button" id="th-asker-ok-btn" class="btn btn-outline btn-sm" style="color:#fff; border-color:rgba(255,255,255,0.4);">Dismiss</button>
+      <canvas id="th-asker-confetti" class="spin-popup-confetti" aria-hidden="true"></canvas>
+      <div class="reg-spin-dialog th-broadcast-reveal-card">
+        <div class="th-stage-show-kicker">Opponent Selected</div>
+        <div class="reg-result-letter-orb th-reveal-orb-glow">${escapeHtml(turn.opponentCode)}</div>
+        <div class="reg-result-sub">Sending Question #${Number(turn.questionNumber) || 1} to Team <strong>${escapeHtml(turn.opponentCode)}</strong>...</div>
+        <div class="spin-popup-timer-track" style="position:relative; margin-top:16px; border-radius:999px;">
+          <div class="spin-popup-timer-fill" style="animation-duration:2.2s;"></div>
         </div>
       </div>
     `;
-    overlay.querySelector('#th-asker-ok-btn').addEventListener('click', () => {
-      if (overlay.isConnected) overlay.remove();
-    });
+    launchSpinConfetti(overlay.querySelector('#th-asker-confetti'));
+    if (thanafusAutoCloseTimer) clearTimeout(thanafusAutoCloseTimer);
+    thanafusAutoCloseTimer = setTimeout(() => {
+      if (turn.spinId) thDismissedAskerSpinId = turn.spinId;
+      if (overlay.isConnected) {
+        overlay.classList.add('is-closing');
+        setTimeout(() => {
+          if (overlay.isConnected) overlay.remove();
+        }, 260);
+      }
+      thanafusAutoCloseTimer = null;
+    }, 2200);
   }
 
   function renderOpponentThanafusPopup(turn, myCode) {
