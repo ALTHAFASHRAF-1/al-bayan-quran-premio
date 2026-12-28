@@ -2077,6 +2077,18 @@ function normalizeThanafusDoc(raw) {
     const used = data.usedQuestionIds?.[letter];
     usedByCode[letter] = Array.isArray(used) ? [...new Set(used.map(String))] : [];
   }
+  const qByUser = {};
+  if (data.questionsByUser && typeof data.questionsByUser === 'object') {
+    for (const [uid, arr] of Object.entries(data.questionsByUser)) {
+      qByUser[uid] = Array.isArray(arr) ? arr.filter((q) => q && q.id && q.text) : [];
+    }
+  }
+  const usedByUser = {};
+  if (data.usedQuestionIdsByUser && typeof data.usedQuestionIdsByUser === 'object') {
+    for (const [uid, arr] of Object.entries(data.usedQuestionIdsByUser)) {
+      usedByUser[uid] = Array.isArray(arr) ? [...new Set(arr.map(String))] : [];
+    }
+  }
   const timerRaw = Number(data.timerSeconds);
   const timerSeconds = Number.isFinite(timerRaw) && timerRaw >= 5 && timerRaw <= 600 ? Math.round(timerRaw) : 30;
   const received = Array.isArray(data.receivedOpponents)
@@ -2087,10 +2099,33 @@ function normalizeThanafusDoc(raw) {
     timerSeconds,
     questionsByCode: qByCode,
     usedQuestionIds: usedByCode,
+    questionsByUser: qByUser,
+    usedQuestionIdsByUser: usedByUser,
     receivedOpponents: received,
     activeTurn: data.activeTurn && typeof data.activeTurn === 'object' ? data.activeTurn : null,
     updatedAt: data.updatedAt || ''
   };
+}
+
+export function getThanafusQuestionsForTeam(thData, codeLetter, userId) {
+  if (userId && Array.isArray(thData?.questionsByUser?.[userId]) && thData.questionsByUser[userId].length > 0) {
+    return thData.questionsByUser[userId];
+  }
+  if (codeLetter && Array.isArray(thData?.questionsByCode?.[codeLetter])) {
+    return thData.questionsByCode[codeLetter];
+  }
+  return [];
+}
+
+export function getThanafusUsedIdsForTeam(thData, codeLetter, userId) {
+  const out = new Set();
+  if (userId && Array.isArray(thData?.usedQuestionIdsByUser?.[userId])) {
+    thData.usedQuestionIdsByUser[userId].forEach((id) => out.add(String(id)));
+  }
+  if (codeLetter && Array.isArray(thData?.usedQuestionIds?.[codeLetter])) {
+    thData.usedQuestionIds[codeLetter].forEach((id) => out.add(String(id)));
+  }
+  return out;
 }
 
 export async function getThanafusData() {
@@ -2170,9 +2205,11 @@ export async function startThanafusAskTurn(askerInfo) {
 
 export async function triggerThanafusSpin({
   askerCode,
+  askerUserId,
   questionId,
   questionText,
   questionDir,
+  questionSection,
   questionNumber,
   codeTeamMap
 }) {
@@ -2185,8 +2222,9 @@ export async function triggerThanafusSpin({
   if (!turn || turn.status !== 'waiting_spin' || turn.askerCode !== askerCode) {
     throw new Error('It is not your turn to spin right now.');
   }
-  const alreadyUsed = current.usedQuestionIds[askerCode] || [];
-  if (alreadyUsed.includes(questionId)) {
+  const uidKey = askerUserId || turn.askerUserId || '';
+  const alreadyUsedSet = getThanafusUsedIdsForTeam(current, askerCode, uidKey);
+  if (alreadyUsedSet.has(questionId)) {
     throw new Error('This question has already been asked and is locked.');
   }
 
@@ -2223,9 +2261,13 @@ export async function triggerThanafusSpin({
   nextReceivedSet.add(opponentCode);
   const nextReceived = nextReceivedSet.size >= allCodes.length ? [] : Array.from(nextReceivedSet);
 
-  // Lock this question for the asker
-  const nextUsed = { ...current.usedQuestionIds };
-  nextUsed[askerCode] = [...new Set([...alreadyUsed, questionId])];
+  // Lock this question for both userId (primary) and codeLetter
+  const nextUsedByCode = { ...current.usedQuestionIds };
+  nextUsedByCode[askerCode] = [...new Set([...(current.usedQuestionIds[askerCode] || []), questionId])];
+  const nextUsedByUser = { ...current.usedQuestionIdsByUser };
+  if (uidKey) {
+    nextUsedByUser[uidKey] = [...new Set([...(current.usedQuestionIdsByUser[uidKey] || []), questionId])];
+  }
 
   const oppTeam = codeTeamMap?.[opponentCode] || {};
   const spinStartMs = Date.now();
@@ -2243,6 +2285,7 @@ export async function triggerThanafusSpin({
     questionId,
     questionText,
     questionDir: questionDir || 'auto',
+    questionSection: questionSection || '',
     questionNumber: Number(questionNumber) || 1,
     wheelLetters,
     targetDeg,
@@ -2256,14 +2299,20 @@ export async function triggerThanafusSpin({
   await setDoc(
     ref,
     {
-      usedQuestionIds: nextUsed,
+      usedQuestionIds: nextUsedByCode,
+      usedQuestionIdsByUser: nextUsedByUser,
       receivedOpponents: nextReceived,
       activeTurn: nextTurn,
       updatedAt: new Date().toISOString()
     },
     { merge: true }
   );
-  return { activeTurn: nextTurn, receivedOpponents: nextReceived, usedQuestionIds: nextUsed };
+  return {
+    activeTurn: nextTurn,
+    receivedOpponents: nextReceived,
+    usedQuestionIds: nextUsedByCode,
+    usedQuestionIdsByUser: nextUsedByUser
+  };
 }
 
 export async function markThanafusSpinFinished(spinId) {
@@ -2334,9 +2383,32 @@ export async function resetThanafusUsedQuestions() {
   for (const letter of REG_CODE_LETTERS) empty[letter] = [];
   await setDoc(
     doc(db, 'settings', 'thanafus'),
-    { usedQuestionIds: empty, updatedAt: new Date().toISOString() },
+    { usedQuestionIds: empty, usedQuestionIdsByUser: {}, updatedAt: new Date().toISOString() },
     { merge: true }
   );
+}
+
+export async function saveThanafusQuestionsForUser(userId, questions) {
+  if (!userId) throw new Error('Invalid user ID.');
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'thanafus');
+  const snap = await getDoc(ref);
+  const current = normalizeThanafusDoc(snap.exists() ? snap.data() : null);
+  const cleanList = (Array.isArray(questions) ? questions : [])
+    .map((q, i) => ({
+      id: String(q.id || `th_${userId}_${Date.now()}_${i}`),
+      text: String(q.text || '').trim(),
+      section: String(q.section || '').trim(),
+      dir: q.dir === 'rtl' || q.dir === 'ltr' ? q.dir : 'auto'
+    }))
+    .filter((q) => q.text);
+  const nextByUser = { ...current.questionsByUser, [userId]: cleanList };
+  await setDoc(
+    ref,
+    { questionsByUser: nextByUser, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+  return cleanList;
 }
 
 export async function saveThanafusQuestionsForCode(codeLetter, questions) {

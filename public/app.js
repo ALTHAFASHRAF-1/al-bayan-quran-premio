@@ -6225,7 +6225,10 @@ import * as fb from './firebase-service.js';
 
         <div class="th-stage-question-card">
           <div class="th-stage-q-head">
-            <span class="badge badge-indigo">Question #${Number(turn.questionNumber) || 1}</span>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <span class="badge badge-indigo">Question #${Number(turn.questionNumber) || 1}</span>
+              ${turn.questionSection ? `<span class="badge ${turn.questionSection === 'Descriptive' ? 'badge-amber' : 'badge-green'}">${escapeHtml(turn.questionSection)}</span>` : ''}
+            </div>
             <span class="badge badge-amber">From Team ${escapeHtml(turn.askerCode)} &rarr; Team ${escapeHtml(turn.opponentCode)}</span>
           </div>
           <div class="th-stage-q-text ${qLangCls}" dir="${qDir}">${escapeHtml(turn.questionText)}</div>
@@ -6389,7 +6392,10 @@ import * as fb from './firebase-service.js';
             <span id="th-opp-timer-val" class="th-opp-timer-val">${formatCountdownMmSs(turn.timerSeconds)}</span>
           </div>
         </div>
-        <div class="th-opp-from">From Team <strong>${escapeHtml(turn.askerCode)}</strong> &bull; Question #${Number(turn.questionNumber) || 1}</div>
+        <div class="th-opp-from">
+          From Team <strong>${escapeHtml(turn.askerCode)}</strong> &bull; Question #${Number(turn.questionNumber) || 1}
+          ${turn.questionSection ? `<span class="badge ${turn.questionSection === 'Descriptive' ? 'badge-amber' : 'badge-green'}" style="margin-left:6px; font-size:0.68rem;">${escapeHtml(turn.questionSection)}</span>` : ''}
+        </div>
         <div class="th-opp-question-box ${qLangCls}" dir="${qDir}">${escapeHtml(turn.questionText)}</div>
         <div style="display:flex; justify-content:center; margin-top:16px;">
           <button type="button" id="th-opp-close-btn" class="btn btn-danger btn-sm" style="min-width:130px;">&times; Close</button>
@@ -6425,7 +6431,8 @@ import * as fb from './firebase-service.js';
       let thData = thInitial;
       let selectedCode = fb.REG_CODE_LETTERS[0];
       let showQManager = false;
-      let qManagerCode = fb.REG_CODE_LETTERS[0];
+      const mgrUserIds = Object.keys(thInitial.questionsByUser || {});
+      let qManagerTarget = mgrUserIds[0] || fb.REG_CODE_LETTERS[0];
 
       const render = () => {
         if (state.activePage !== 'thanafus') return;
@@ -6435,8 +6442,22 @@ import * as fb from './firebase-service.js';
         const receivedSet = new Set(thData.receivedOpponents || []);
         const remainingCount = fb.REG_CODE_LETTERS.filter(c => !receivedSet.has(c)).length;
 
-        const qListForMgr = thData.questionsByCode[qManagerCode] || [];
-        const usedForMgr = new Set(thData.usedQuestionIds[qManagerCode] || []);
+        const userById = new Map(users.map(u => [u.id, u]));
+        const qMgrUsers = Object.keys(thData.questionsByUser || {})
+          .map(uid => userById.get(uid))
+          .filter(Boolean)
+          .sort((a, b) => String(a.registerId || a.name).localeCompare(String(b.registerId || b.name)));
+        const useUserTabs = qMgrUsers.length > 0;
+        if (useUserTabs && !qMgrUsers.some(u => u.id === qManagerTarget)) {
+          qManagerTarget = qMgrUsers[0].id;
+        }
+        const activeMgrUser = useUserTabs ? userById.get(qManagerTarget) : null;
+        const qListForMgr = useUserTabs
+          ? (thData.questionsByUser[qManagerTarget] || [])
+          : (thData.questionsByCode[qManagerTarget] || []);
+        const usedForMgr = useUserTabs
+          ? fb.getThanafusUsedIdsForTeam(thData, '', qManagerTarget)
+          : new Set(thData.usedQuestionIds[qManagerTarget] || []);
 
         main.innerHTML = `
           <div class="card">
@@ -6461,8 +6482,10 @@ import * as fb from './firebase-service.js';
                 <select id="th-asker-select" class="inline-input th-asker-select">
                   ${fb.REG_CODE_LETTERS.map(letter => {
                     const t = codeTeamMap[letter];
-                    const qTotal = (thData.questionsByCode[letter] || []).length;
-                    const qUsed = (thData.usedQuestionIds[letter] || []).length;
+                    const qList = fb.getThanafusQuestionsForTeam(thData, letter, t.userId);
+                    const qUsedSet = fb.getThanafusUsedIdsForTeam(thData, letter, t.userId);
+                    const qTotal = qList.length;
+                    const qUsed = qUsedSet.size;
                     const qRem = Math.max(0, qTotal - qUsed);
                     const label = `${letter} — ${t.assigned ? `${t.name} (${t.registerId || 'No ID'})` : 'Not assigned'} [${qRem}/${qTotal} left]`;
                     return `<option value="${letter}" ${selectedCode === letter ? 'selected' : ''}>${escapeHtml(label)}</option>`;
@@ -6514,8 +6537,10 @@ import * as fb from './firebase-service.js';
             <div class="th-code-cards-grid">
               ${fb.REG_CODE_LETTERS.map(letter => {
                 const t = codeTeamMap[letter];
-                const qTotal = (thData.questionsByCode[letter] || []).length;
-                const qUsed = (thData.usedQuestionIds[letter] || []).length;
+                const qList = fb.getThanafusQuestionsForTeam(thData, letter, t.userId);
+                const qUsedSet = fb.getThanafusUsedIdsForTeam(thData, letter, t.userId);
+                const qTotal = qList.length;
+                const qUsed = qUsedSet.size;
                 const alreadyReceived = receivedSet.has(letter);
                 const isAsking = turn && turn.askerCode === letter;
                 const isOpp = turn && turn.opponentCode === letter;
@@ -6552,20 +6577,30 @@ import * as fb from './firebase-service.js';
             </div>
             ${showQManager ? `
               <div class="th-qmgr-tabs">
-                ${fb.REG_CODE_LETTERS.map(l => `
-                  <button type="button" class="btn btn-sm ${qManagerCode === l ? 'btn-primary' : 'btn-outline'}" data-th-qtab="${l}">
+                ${useUserTabs ? qMgrUsers.map(u => {
+                  const codeForU = String(regData.entries?.[u.id]?.codeLetter || '').toUpperCase();
+                  return `
+                    <button type="button" class="btn btn-sm ${qManagerTarget === u.id ? 'btn-primary' : 'btn-outline'}" data-th-qtab="${escapeHtml(u.id)}">
+                      ${escapeHtml(u.registerId || u.name)}${codeForU ? ` (${codeForU})` : ''} • ${(thData.questionsByUser[u.id] || []).length}
+                    </button>
+                  `;
+                }).join('') : fb.REG_CODE_LETTERS.map(l => `
+                  <button type="button" class="btn btn-sm ${qManagerTarget === l ? 'btn-primary' : 'btn-outline'}" data-th-qtab="${l}">
                     ${l} (${(thData.questionsByCode[l] || []).length})
                   </button>
                 `).join('')}
               </div>
               <div class="th-qmgr-list">
-                ${qListForMgr.length === 0 ? `<div class="instructions-box">No questions uploaded for Code Letter <strong>${qManagerCode}</strong> yet.</div>` : qListForMgr.map((q, idx) => {
+                ${qListForMgr.length === 0 ? `<div class="instructions-box">No questions uploaded yet.</div>` : qListForMgr.map((q, idx) => {
                   const qDir = detectThanafusDir(q.text, q.dir);
                   const qLang = detectThanafusLangClass(q.text);
                   const locked = usedForMgr.has(q.id);
                   return `
                     <div class="th-qmgr-item ${locked ? 'is-locked' : ''}">
-                      <span class="badge ${locked ? 'badge-amber' : 'badge-indigo'}">Q${idx + 1}${locked ? ' • Asked' : ''}</span>
+                      <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">
+                        <span class="badge ${locked ? 'badge-amber' : 'badge-indigo'}">Q${idx + 1}${locked ? ' • Asked' : ''}</span>
+                        ${q.section ? `<span class="badge ${q.section === 'Descriptive' ? 'badge-amber' : 'badge-green'}">${escapeHtml(q.section)}</span>` : ''}
+                      </div>
                       <div class="th-qmgr-text ${qLang}" dir="${qDir}">${escapeHtml(q.text)}</div>
                       <button type="button" class="btn btn-danger btn-sm" data-th-qdel="${escapeHtml(q.id)}">Remove</button>
                     </div>
@@ -6573,14 +6608,18 @@ import * as fb from './firebase-service.js';
                 }).join('')}
               </div>
               <form id="th-add-q-form" class="th-add-q-form">
-                <textarea id="th-add-q-text" class="inline-input" rows="2" placeholder="Add a question for Team ${qManagerCode}..." required></textarea>
+                <textarea id="th-add-q-text" class="inline-input" rows="2" placeholder="Add a question for ${escapeHtml(activeMgrUser ? (activeMgrUser.registerId || activeMgrUser.name) : `Team ${qManagerTarget}`)}..." required></textarea>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px;">
-                  <select id="th-add-q-dir" class="inline-input" style="width:150px;">
+                  <select id="th-add-q-sec" class="inline-input" style="width:140px;">
+                    <option value="One-word">One-word</option>
+                    <option value="Descriptive">Descriptive</option>
+                  </select>
+                  <select id="th-add-q-dir" class="inline-input" style="width:155px;">
                     <option value="auto">Auto Align</option>
                     <option value="rtl">Right to Left (Arabic)</option>
                     <option value="ltr">Left to Right</option>
                   </select>
-                  <button type="submit" class="btn btn-primary btn-sm">Add Question to ${qManagerCode}</button>
+                  <button type="submit" class="btn btn-primary btn-sm">Add Question</button>
                 </div>
               </form>
             ` : ''}
@@ -6598,8 +6637,8 @@ import * as fb from './firebase-service.js';
           askBtn.addEventListener('click', async () => {
             const code = $('th-asker-select')?.value || selectedCode;
             const team = codeTeamMap[code];
-            const qList = thData.questionsByCode[code] || [];
-            const usedSet = new Set(thData.usedQuestionIds[code] || []);
+            const qList = fb.getThanafusQuestionsForTeam(thData, code, team?.userId);
+            const usedSet = fb.getThanafusUsedIdsForTeam(thData, code, team?.userId);
             if (qList.length === 0) {
               toast(`Code letter ${code} has no questions yet!`, 'warning');
               return;
@@ -6700,7 +6739,7 @@ import * as fb from './firebase-service.js';
 
         main.querySelectorAll('[data-th-qtab]').forEach(btn => {
           btn.addEventListener('click', () => {
-            qManagerCode = btn.getAttribute('data-th-qtab');
+            qManagerTarget = btn.getAttribute('data-th-qtab');
             render();
           });
         });
@@ -6708,9 +6747,14 @@ import * as fb from './firebase-service.js';
         main.querySelectorAll('[data-th-qdel]').forEach(btn => {
           btn.addEventListener('click', async () => {
             const qid = btn.getAttribute('data-th-qdel');
-            const next = (thData.questionsByCode[qManagerCode] || []).filter(q => q.id !== qid);
             try {
-              await fb.saveThanafusQuestionsForCode(qManagerCode, next);
+              if (useUserTabs) {
+                const next = (thData.questionsByUser[qManagerTarget] || []).filter(q => q.id !== qid);
+                await fb.saveThanafusQuestionsForUser(qManagerTarget, next);
+              } else {
+                const next = (thData.questionsByCode[qManagerTarget] || []).filter(q => q.id !== qid);
+                await fb.saveThanafusQuestionsForCode(qManagerTarget, next);
+              }
               toast('Question removed.', 'info');
             } catch (err) {
               toast(err.message, 'error');
@@ -6724,12 +6768,19 @@ import * as fb from './firebase-service.js';
             e.preventDefault();
             const txt = $('th-add-q-text')?.value.trim();
             const dir = $('th-add-q-dir')?.value || 'auto';
+            const section = $('th-add-q-sec')?.value || 'One-word';
             if (!txt) return;
-            const list = [...(thData.questionsByCode[qManagerCode] || [])];
-            list.push({ id: `th_${qManagerCode}_${Date.now()}`, text: txt, dir });
             try {
-              await fb.saveThanafusQuestionsForCode(qManagerCode, list);
-              toast(`Added question to Team ${qManagerCode}.`, 'success');
+              if (useUserTabs) {
+                const list = [...(thData.questionsByUser[qManagerTarget] || [])];
+                list.push({ id: `th_u_${qManagerTarget}_${Date.now()}`, text: txt, section, dir });
+                await fb.saveThanafusQuestionsForUser(qManagerTarget, list);
+              } else {
+                const list = [...(thData.questionsByCode[qManagerTarget] || [])];
+                list.push({ id: `th_${qManagerTarget}_${Date.now()}`, text: txt, section, dir });
+                await fb.saveThanafusQuestionsForCode(qManagerTarget, list);
+              }
+              toast('Question added.', 'success');
             } catch (err) {
               toast(err.message, 'error');
             }
@@ -6793,8 +6844,8 @@ import * as fb from './firebase-service.js';
 
         const turn = thData.activeTurn;
         const isMyTurnToSpin = Boolean(turn && turn.status === 'waiting_spin' && turn.askerCode === myCode);
-        const myQuestions = thData.questionsByCode[myCode] || [];
-        const usedSet = new Set(thData.usedQuestionIds[myCode] || []);
+        const myQuestions = fb.getThanafusQuestionsForTeam(thData, myCode, state.user.id);
+        const usedSet = fb.getThanafusUsedIdsForTeam(thData, myCode, state.user.id);
         const receivedSet = new Set(thData.receivedOpponents || []);
         const remainingPool = fb.REG_CODE_LETTERS.filter(c => c !== myCode && !receivedSet.has(c));
         const displayPool = remainingPool.length > 0 ? remainingPool : fb.REG_CODE_LETTERS.filter(c => c !== myCode);
@@ -6869,7 +6920,10 @@ import * as fb from './firebase-service.js';
                   return `
                     <div class="th-user-q-card ${isUsed ? 'is-used' : ''} ${canSpin ? 'is-ready' : ''}">
                       <div class="th-user-q-body">
-                        <div class="th-user-q-num">Q${idx + 1}</div>
+                        <div class="th-user-q-num-col">
+                          <div class="th-user-q-num">Q${idx + 1}</div>
+                          ${q.section ? `<span class="th-user-q-sec ${q.section === 'Descriptive' ? 'is-desc' : ''}">${escapeHtml(q.section)}</span>` : ''}
+                        </div>
                         <div class="th-user-q-text ${qLangCls}" dir="${qDir}">${escapeHtml(q.text)}</div>
                       </div>
                       <div class="th-user-q-action">
@@ -6907,9 +6961,11 @@ import * as fb from './firebase-service.js';
             try {
               await fb.triggerThanafusSpin({
                 askerCode: myCode,
+                askerUserId: state.user.id,
                 questionId: qObj.id,
                 questionText: qObj.text,
                 questionDir: qObj.dir || 'auto',
+                questionSection: qObj.section || '',
                 questionNumber: qnum,
                 codeTeamMap
               });
