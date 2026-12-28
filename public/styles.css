@@ -5496,3 +5496,367 @@ img {
     width: min(72vw, 255px);
   }
 }
+
+/* ==================== ADMIN FINAL RESULT & POSTER PRESENTATION ==================== */
+.fr-point-input {
+  width: 96px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.96rem;
+  font-variant-numeric: tabular-nums;
+  padding: 7px 10px;
+}
+
+.fr-mini-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  margin-left: 6px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #312e81, #4f46e5);
+  color: #fef08a;
+  border: 1.5px solid #f59e0b;
+  font-family: 'Unbounded', 'Righteous', 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 900;
+  vertical-align: middle;
+}
+
+.fr-total-card {
+  border: 2px solid #f59e0b;
+  background: linear-gradient(180deg, #fffdf4 0%, #ffffff 100%);
+}
+
+.fr-total-val {
+  font-size: 1.12rem;
+  color: var(--indigo-950);
+  font-variant-numeric: tabular-nums;
+}
+
+.fr-rank-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--indigo-100);
+  color: var(--indigo-900);
+  font-weight: 800;
+  font-size: 0.85rem;
+}
+
+.fr-rank-chip.fr-rank-gold {
+  background: linear-gradient(135deg, #fef08a, #f59e0b);
+  color: #78350f;
+}
+
+.fr-rank-chip.fr-rank-silver {
+  background: linear-gradient(135deg, #f1f5f9, #cbd5e1);
+  color: #1e293b;
+}
+
+.fr-rank-chip.fr-rank-bronze {
+  background: linear-gradient(135deg, #fed7aa, #ea580c);
+  color: #ffffff;
+}
+
+/* Fullscreen Royal Result Poster Overlay */
+.fr-poster-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: radial-gradient(circle at 50% 0%, #312e81 0%, #1e1b4b 42%, #0f172a 100%);
+  padding: max(18px, env(safe-area-inset-top)) clamp(12px, 3vw, 28px) max(28px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.fr-poster-toolbar {
+  width: min(100%, 860px);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fr-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.fr-poster-sheet {
+  width: min(100%, 860px);
+  background: linear-gradient(180deg, #ffffff 0%, #fffdf5 100%);
+  border-radius: 22px;
+  overflow: hidden;
+  border: 3px solid #f59e0b;
+  box-shadow:
+    0 0 0 6px rgba(250, 204, 21, 0.16),
+    0 30px 70px rgba(0, 0, 0, 0.55);
+}
+
+.fr-poster-banner-wrap {
+  width: 100%;
+  background: #0f172a;
+  line-height: 0;
+  border-bottom: 3px solid #f59e0b;
+}
+
+.fr-poster-banner-img {
+  width: 100%;
+  height: auto;
+  max-height: 220px;
+  object-fit: cover;
+  display: block;
+}
+
+.fr-poster-header {
+  text-align: center;
+  padding: clamp(16px, 3vw, 26px) clamp(14px, 3vw, 26px) 14px;
+  background: linear-gradient(135deg, #1e1b4b, #312e81);
+  color: #ffffff;
+  border-bottom: 2px solid #f59e0b;
+}
+
+.fr-poster-eyebrow {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: #fde047;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.4);
+  padding: 4px 12px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+
+.fr-poster-title {
+  margin: 0;
+  font-family: 'Playfair Display', 'Plus Jakarta Sans', serif;
+  font-size: clamp(1.3rem, 3.4vw, 2.05rem);
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.01em;
+}
+
+.fr-poster-list {
+  padding: clamp(14px, 3vw, 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fr-poster-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: clamp(10px, 2vw, 16px);
+  padding: clamp(10px, 2vw, 14px) clamp(12px, 2.5vw, 18px);
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+}
+
+.fr-poster-row.is-gold {
+  background: linear-gradient(135deg, #fffbeb, #fef3c7);
+  border-color: #f59e0b;
+  box-shadow: 0 8px 22px rgba(245, 158, 11, 0.2);
+}
+
+.fr-poster-row.is-silver {
+  background: linear-gradient(135deg, #f8fafc, #e2e8f0);
+  border-color: #94a3b8;
+}
+
+.fr-poster-row.is-bronze {
+  background: linear-gradient(135deg, #fff7ed, #ffedd5);
+  border-color: #f97316;
+}
+
+.fr-poster-rank {
+  width: clamp(36px, 6vw, 46px);
+  height: clamp(36px, 6vw, 46px);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Unbounded', 'Plus Jakarta Sans', sans-serif;
+  font-size: clamp(0.95rem, 2.2vw, 1.2rem);
+  font-weight: 900;
+  background: #eef2ff;
+  color: #312e81;
+  border: 2px solid #c7d2fe;
+  flex-shrink: 0;
+}
+
+.fr-poster-rank.is-gold {
+  background: linear-gradient(135deg, #fef08a, #f59e0b);
+  color: #78350f;
+  border-color: #d97706;
+}
+
+.fr-poster-rank.is-silver {
+  background: linear-gradient(135deg, #f8fafc, #cbd5e1);
+  color: #1e293b;
+  border-color: #64748b;
+}
+
+.fr-poster-rank.is-bronze {
+  background: linear-gradient(135deg, #fdba74, #ea580c);
+  color: #ffffff;
+  border-color: #c2410c;
+}
+
+.fr-poster-team {
+  min-width: 0;
+}
+
+.fr-poster-team-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fr-poster-name {
+  font-size: clamp(0.94rem, 2.2vw, 1.18rem);
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.fr-poster-amp {
+  color: #4f46e5;
+}
+
+.fr-poster-code-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #312e81, #4f46e5);
+  color: #fef08a;
+  border: 1.5px solid #f59e0b;
+  font-family: 'Unbounded', 'Righteous', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+
+.fr-poster-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: clamp(0.74rem, 1.6vw, 0.84rem);
+  color: #475569;
+  margin-top: 2px;
+}
+
+.fr-poster-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 6px;
+  font-size: clamp(0.7rem, 1.5vw, 0.8rem);
+  color: #334155;
+}
+
+.fr-poster-breakdown span {
+  background: rgba(238, 242, 255, 0.85);
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid #c7d2fe;
+}
+
+.fr-poster-score-box {
+  min-width: clamp(66px, 12vw, 94px);
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #1e1b4b, #312e81);
+  color: #fef08a;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.fr-poster-score-box.is-gold {
+  background: linear-gradient(145deg, #b45309, #f59e0b);
+  color: #ffffff;
+}
+
+.fr-poster-score-num {
+  font-family: 'Unbounded', 'Plus Jakarta Sans', sans-serif;
+  font-size: clamp(1.15rem, 3vw, 1.58rem);
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.fr-poster-score-lbl {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  margin-top: 2px;
+  opacity: 0.9;
+}
+
+.fr-poster-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px clamp(14px, 3vw, 24px);
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+@media (max-width: 520px) {
+  .fr-point-input {
+    width: 78px;
+    font-size: 0.88rem;
+  }
+  .fr-poster-row {
+    gap: 8px;
+    padding: 9px 10px;
+  }
+}
+
+@media print {
+  body > *:not(#final-result-poster-overlay) {
+    display: none !important;
+  }
+  #final-result-poster-overlay {
+    position: static !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  .fr-poster-toolbar {
+    display: none !important;
+  }
+  .fr-poster-sheet {
+    width: 100% !important;
+    box-shadow: none !important;
+    border-width: 2px !important;
+  }
+}

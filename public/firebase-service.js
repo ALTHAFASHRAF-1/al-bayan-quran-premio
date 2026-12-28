@@ -1956,7 +1956,76 @@ export async function restoreRemovedRegistrationUsers() {
   );
 }
 
-// ==================== NEXT-ROUND RESULTS (ADMIN & USER) ====================
+// ==================== FINAL ROUND PROGRAM RESULTS (ADMIN ONLY) ====================
+
+export const FINAL_PROGRAMS = [
+  { key: 'qirath', label: "Qir'ath" },
+  { key: 'munafasa', label: 'Munafasa' },
+  { key: 'quiz', label: 'Quiz' },
+  { key: 'special', label: 'Special Session' }
+];
+
+export async function getAdminFinalResultsData() {
+  const { db } = ensureFirebaseReady();
+  const [users, elimSnap, regData, finalSnap] = await Promise.all([
+    getAllUsers(),
+    getDoc(doc(db, 'settings', 'results')),
+    getRegistrationData(),
+    getDoc(doc(db, 'settings', 'final_results'))
+  ]);
+
+  const elimData = elimSnap.exists() ? elimSnap.data() : {};
+  const statuses = elimData.statuses || {};
+  const entries = regData.entries || {};
+
+  const selectedUsers = users
+    .filter((u) => statuses[u.id] === 'selected')
+    .map((u) => ({
+      ...u,
+      codeLetter: String(entries[u.id]?.codeLetter || '').trim().toUpperCase()
+    }))
+    .sort((a, b) => {
+      // Sort nicely by Code Letter first if assigned, else Register ID / Name
+      if (a.codeLetter && b.codeLetter) return a.codeLetter.localeCompare(b.codeLetter);
+      if (a.codeLetter) return -1;
+      if (b.codeLetter) return 1;
+      return String(a.registerId || a.name || '').localeCompare(String(b.registerId || b.name || ''));
+    });
+
+  const finalData = finalSnap.exists() ? finalSnap.data() : {};
+  const rawPrograms = finalData.programs && typeof finalData.programs === 'object' ? finalData.programs : {};
+  const programs = {};
+  for (const p of FINAL_PROGRAMS) {
+    programs[p.key] = rawPrograms[p.key] && typeof rawPrograms[p.key] === 'object' ? { ...rawPrograms[p.key] } : {};
+  }
+
+  return {
+    selectedUsers,
+    programs,
+    updatedAt: finalData.updatedAt || ''
+  };
+}
+
+export async function saveFinalProgramPoints(programKey, pointsMap) {
+  const valid = FINAL_PROGRAMS.some((p) => p.key === programKey);
+  if (!valid) throw new Error('Invalid program.');
+  const { db } = ensureFirebaseReady();
+  const docRef = doc(db, 'settings', 'final_results');
+  const snap = await getDoc(docRef);
+  const existing = snap.exists() ? snap.data() : {};
+  const programs = { ...(existing.programs || {}) };
+  const cleanMap = {};
+  for (const [uid, val] of Object.entries(pointsMap || {})) {
+    const num = Number(val);
+    cleanMap[uid] = Number.isFinite(num) && num >= 0 ? num : 0;
+  }
+  programs[programKey] = cleanMap;
+  const updatedAt = new Date().toISOString();
+  await setDoc(docRef, { programs, updatedAt }, { merge: true });
+  return { programs, updatedAt };
+}
+
+// ==================== NEXT-ROUND RESULTS (ELIMINATION) ====================
 
 export async function getAdminResultsData() {
   const { db } = ensureFirebaseReady();

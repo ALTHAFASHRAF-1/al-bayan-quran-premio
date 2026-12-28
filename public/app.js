@@ -177,8 +177,8 @@ import * as fb from './firebase-service.js';
 
   function getAllowedPages(role) {
     return role === 'admin'
-      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'result']
-      : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'result'];
+      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'elimination', 'result']
+      : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'elimination'];
   }
 
   function getInitialPageForRole(role, savedPage) {
@@ -841,6 +841,7 @@ import * as fb from './firebase-service.js';
     if (page === 'quiz') return 'Quiz';
     if (page === 'spin') return 'Spin';
     if (page === 'registration') return 'Registration';
+    if (page === 'elimination') return 'Elimination';
     if (page === 'result') return 'Result';
     return 'Home';
   }
@@ -932,6 +933,8 @@ import * as fb from './firebase-service.js';
     if (cpop) cpop.remove();
     const rpop = $('reg-reset-modal');
     if (rpop) rpop.remove();
+    const fpop = $('final-result-poster-overlay');
+    if (fpop) fpop.remove();
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -1148,6 +1151,7 @@ import * as fb from './firebase-service.js';
     if (id === 'quiz') return `<svg ${base}><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>`;
     if (id === 'spin') return `<svg ${base}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M12 3v6.8M12 14.2V21M3 12h6.8M14.2 12H21M5.6 5.6l4.8 4.8M13.6 13.6l4.8 4.8M18.4 5.6l-4.8 4.8M10.4 13.6l-4.8 4.8"/></svg>`;
     if (id === 'registration') return `<svg ${base}><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9z"/><path d="m9 13 2 2 4-4"/></svg>`;
+    if (id === 'elimination') return `<svg ${base}><path d="M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4z"/><path d="m9 12 2 2 4-4"/></svg>`;
     if (id === 'result') return `<svg ${base}><path d="M8 21h8M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/></svg>`;
     return `<svg ${base}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>`;
   }
@@ -1162,6 +1166,7 @@ import * as fb from './firebase-service.js';
           { id: 'quiz', label: 'Quiz' },
           { id: 'spin', label: 'Spin' },
           { id: 'registration', label: 'Registration' },
+          { id: 'elimination', label: 'Elimination' },
           { id: 'result', label: 'Result' }
         ]
       : [
@@ -1171,7 +1176,7 @@ import * as fb from './firebase-service.js';
           { id: 'quiz', label: 'Quiz' },
           { id: 'spin', label: 'Spin' },
           { id: 'registration', label: 'Registration' },
-          { id: 'result', label: 'Result' }
+          { id: 'elimination', label: 'Elimination' }
         ];
 
     const list = $('nav-menu-list');
@@ -1256,9 +1261,11 @@ import * as fb from './firebase-service.js';
     } else if (target === 'registration') {
       if (state.role === 'admin') renderAdminRegistrationPage();
       else renderUserRegistrationPage();
-    } else if (target === 'result') {
+    } else if (target === 'elimination') {
       if (state.role === 'admin') renderAdminResultPage();
       else renderUserResultPage();
+    } else if (target === 'result' && state.role === 'admin') {
+      renderAdminFinalResultPage();
     }
   }
 
@@ -1322,7 +1329,8 @@ import * as fb from './firebase-service.js';
                 <button type="button" class="btn btn-outline" data-jump="quiz">Quiz &amp; Scores</button>
                 <button type="button" class="btn btn-outline" data-jump="spin">Spin Wheel</button>
                 <button type="button" class="btn btn-outline" data-jump="registration">Registration</button>
-                <button type="button" class="btn btn-outline" data-jump="result">Publish Results</button>
+                <button type="button" class="btn btn-outline" data-jump="elimination">Elimination</button>
+                <button type="button" class="btn btn-outline" data-jump="result">Result</button>
               </div>
             </div>
             <div class="card">
@@ -1371,7 +1379,7 @@ import * as fb from './firebase-service.js';
                 <button type="button" class="btn btn-outline" data-jump="quiz">Quiz</button>
                 <button type="button" class="btn btn-outline" data-jump="spin">Live Spin</button>
                 <button type="button" class="btn btn-outline" data-jump="registration">Registration</button>
-                <button type="button" class="btn btn-outline" data-jump="result">View Result</button>
+                <button type="button" class="btn btn-outline" data-jump="elimination">Elimination</button>
               </div>
             </div>
             <div class="card">
@@ -5817,7 +5825,380 @@ import * as fb from './firebase-service.js';
     }
   }
 
-  // ==================== ADMIN: RESULT PAGE ====================
+  // ==================== ADMIN: FINAL ROUND RESULT (ADMIN ONLY) ====================
+  const FR_ICON_PRESENT = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`;
+  const FR_ICON_PRINT = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`;
+  const FR_ICON_SAVE = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>`;
+
+  function formatScoreNum(n) {
+    const num = Number(n) || 0;
+    return Number.isInteger(num) ? String(num) : num.toFixed(1).replace(/\.0$/, '');
+  }
+
+  function openResultPosterOverlay({ mode, programLabel, selectedUsers, programs }) {
+    const prev = $('final-result-poster-overlay');
+    if (prev) prev.remove();
+
+    const isTotal = mode === 'total';
+    const rows = selectedUsers.map(u => {
+      const qirath = Number(programs.qirath?.[u.id]) || 0;
+      const munafasa = Number(programs.munafasa?.[u.id]) || 0;
+      const quiz = Number(programs.quiz?.[u.id]) || 0;
+      const special = Number(programs.special?.[u.id]) || 0;
+      const total = qirath + munafasa + quiz + special;
+      const score = isTotal ? total : (Number(programs[mode]?.[u.id]) || 0);
+      return { user: u, qirath, munafasa, quiz, special, total, score };
+    }).sort((a, b) => b.score - a.score);
+
+    const posterTitle = isTotal ? 'Grand Total — Final Results' : `${programLabel} — Points Table`;
+
+    const overlay = document.createElement('div');
+    overlay.id = 'final-result-poster-overlay';
+    overlay.className = 'fr-poster-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+
+    overlay.innerHTML = `
+      <div class="fr-poster-toolbar">
+        <button type="button" id="fr-poster-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">
+          ${SPIN_ICON_EXPAND}
+        </button>
+        <button type="button" id="fr-poster-print-btn" class="btn btn-outline btn-sm fr-toolbar-btn">
+          ${FR_ICON_PRINT}<span>Print / PDF</span>
+        </button>
+        <button type="button" id="fr-poster-close-btn" class="btn btn-danger btn-sm fr-toolbar-btn">
+          &times; Close
+        </button>
+      </div>
+
+      <article class="fr-poster-sheet">
+        <div class="fr-poster-banner-wrap">
+          <img src="/assets/banner.jpg" alt="Al-Bayan Qur'an Premio" class="fr-poster-banner-img" draggable="false" />
+        </div>
+
+        <div class="fr-poster-header">
+          <span class="fr-poster-eyebrow">Official Final Round Scoreboard</span>
+          <h1 class="fr-poster-title">${escapeHtml(posterTitle)}</h1>
+        </div>
+
+        <div class="fr-poster-list">
+          ${rows.map((r, idx) => {
+            const rank = idx + 1;
+            const rankCls = rank === 1 ? 'is-gold' : (rank === 2 ? 'is-silver' : (rank === 3 ? 'is-bronze' : ''));
+            const u = r.user;
+            const teammate = u.teammate?.name || '';
+            const college = u.college || u.teammate?.college || '';
+            return `
+              <div class="fr-poster-row ${rankCls}">
+                <div class="fr-poster-rank ${rankCls}">${rank}</div>
+                <div class="fr-poster-team">
+                  <div class="fr-poster-team-top">
+                    <span class="fr-poster-name">${escapeHtml(u.name)}${teammate ? ` <span class="fr-poster-amp">&amp;</span> ${escapeHtml(teammate)}` : ''}</span>
+                    ${u.codeLetter ? `<span class="fr-poster-code-badge">${escapeHtml(u.codeLetter)}</span>` : ''}
+                  </div>
+                  <div class="fr-poster-meta">
+                    <span>ID: <strong>${escapeHtml(u.registerId || 'Unassigned')}</strong></span>
+                    ${college ? `<span>&bull; ${escapeHtml(college)}</span>` : ''}
+                  </div>
+                  ${isTotal ? `
+                    <div class="fr-poster-breakdown">
+                      <span>Qir'ath: <strong>${formatScoreNum(r.qirath)}</strong></span>
+                      <span>Munafasa: <strong>${formatScoreNum(r.munafasa)}</strong></span>
+                      <span>Quiz: <strong>${formatScoreNum(r.quiz)}</strong></span>
+                      <span>Special: <strong>${formatScoreNum(r.special)}</strong></span>
+                    </div>
+                  ` : ''}
+                </div>
+                <div class="fr-poster-score-box ${rankCls}">
+                  <div class="fr-poster-score-num">${formatScoreNum(r.score)}</div>
+                  <div class="fr-poster-score-lbl">${isTotal ? 'TOTAL' : 'PTS'}</div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="fr-poster-footer">
+          <span>Al-Bayan Qur'an Premio &bull; Final Round</span>
+          <span>${escapeHtml(formatDateTime(new Date().toISOString()))}</span>
+        </div>
+      </article>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const closePoster = () => {
+      if (document.fullscreenElement === overlay) {
+        document.exitFullscreen().catch(() => {});
+      }
+      if (overlay.isConnected) overlay.remove();
+      document.removeEventListener('keydown', onEsc);
+    };
+
+    const onEsc = (e) => {
+      if (e.key === 'Escape') closePoster();
+    };
+    document.addEventListener('keydown', onEsc);
+
+    overlay.querySelector('#fr-poster-close-btn').addEventListener('click', closePoster);
+    overlay.querySelector('#fr-poster-print-btn').addEventListener('click', () => window.print());
+    overlay.querySelector('#fr-poster-fs-btn').addEventListener('click', () => {
+      const btn = overlay.querySelector('#fr-poster-fs-btn');
+      if (!document.fullscreenElement) {
+        overlay.requestFullscreen?.().catch(() => {});
+        btn.innerHTML = SPIN_ICON_COMPRESS;
+        btn.title = 'Exit Fullscreen';
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+        btn.innerHTML = SPIN_ICON_EXPAND;
+        btn.title = 'Fullscreen';
+      }
+    });
+  }
+
+  async function renderAdminFinalResultPage() {
+    if (state.role !== 'admin') {
+      navigateTo('home');
+      return;
+    }
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading final round result panel...</div>`;
+    try {
+      const data = await fb.getAdminFinalResultsData();
+      const selectedUsers = data.selectedUsers || [];
+      const programs = data.programs;
+
+      if (selectedUsers.length === 0) {
+        main.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Final Round Result</h2>
+                <p class="modal-sub">Admin Only — Add marks for Qir'ath, Munafasa, Quiz, and Special Session.</p>
+              </div>
+              <span class="badge badge-indigo">Admin Only</span>
+            </div>
+            <div class="instructions-box">
+              No teams are currently marked as <strong>Selected to Next Round</strong> in the <strong>Elimination</strong> menu.
+              Go to <strong>Elimination</strong>, select the qualified teams, and publish them first.
+            </div>
+            <div style="margin-top:16px;">
+              <button type="button" id="fr-go-elim-btn" class="btn btn-primary">Open Elimination Menu</button>
+            </div>
+          </div>
+        `;
+        $('fr-go-elim-btn').addEventListener('click', () => navigateTo('elimination'));
+        return;
+      }
+
+      const renderTotalTableRows = () => {
+        const ranked = selectedUsers.map(u => {
+          const q = Number(programs.qirath?.[u.id]) || 0;
+          const m = Number(programs.munafasa?.[u.id]) || 0;
+          const qz = Number(programs.quiz?.[u.id]) || 0;
+          const sp = Number(programs.special?.[u.id]) || 0;
+          return { user: u, q, m, qz, sp, total: q + m + qz + sp };
+        }).sort((a, b) => b.total - a.total);
+
+        return ranked.map((r, idx) => {
+          const u = r.user;
+          const rank = idx + 1;
+          const rankBadgeCls = rank === 1 ? 'fr-rank-gold' : (rank === 2 ? 'fr-rank-silver' : (rank === 3 ? 'fr-rank-bronze' : ''));
+          const teamLabel = u.teammate?.name ? `${u.name} & ${u.teammate.name}` : u.name;
+          return `
+            <tr>
+              <td><span class="fr-rank-chip ${rankBadgeCls}">${rank}</span></td>
+              <td>
+                <strong>${escapeHtml(teamLabel)}</strong>
+                ${u.college ? `<div class="muted-text" style="font-size:0.78rem;">${escapeHtml(u.college)}</div>` : ''}
+              </td>
+              <td>
+                <strong>${escapeHtml(u.registerId || 'Unassigned')}</strong>
+                ${u.codeLetter ? `<span class="fr-mini-code">${escapeHtml(u.codeLetter)}</span>` : ''}
+              </td>
+              <td>${formatScoreNum(r.q)}</td>
+              <td>${formatScoreNum(r.m)}</td>
+              <td>${formatScoreNum(r.qz)}</td>
+              <td>${formatScoreNum(r.sp)}</td>
+              <td><strong class="fr-total-val">${formatScoreNum(r.total)}</strong></td>
+            </tr>
+          `;
+        }).join('');
+      };
+
+      const programCardsHtml = fb.FINAL_PROGRAMS.map((prog, pIdx) => `
+        <section class="card fr-program-card" data-fr-program-card="${prog.key}">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span class="badge badge-indigo">Program ${pIdx + 1}</span>
+                <span>${escapeHtml(prog.label)}</span>
+              </h2>
+              <p class="modal-sub">Enter ${escapeHtml(prog.label)} points for each selected finalist team.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <button type="button" class="btn btn-success btn-sm spin-icon-btn" data-fr-save="${prog.key}">
+                ${FR_ICON_SAVE}<span>Save ${escapeHtml(prog.label)}</span>
+              </button>
+              <button type="button" class="btn btn-primary btn-sm spin-icon-btn" data-fr-present="${prog.key}" data-fr-label="${escapeHtml(prog.label)}">
+                ${FR_ICON_PRESENT}<span>Present</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Team Name</th>
+                  <th>Register ID</th>
+                  <th>Code</th>
+                  <th>Points</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${selectedUsers.map((u, idx) => {
+                  const val = programs[prog.key]?.[u.id] ?? '';
+                  const teamLabel = u.teammate?.name ? `${u.name} & ${u.teammate.name}` : u.name;
+                  return `
+                    <tr>
+                      <td>${idx + 1}</td>
+                      <td>
+                        <strong>${escapeHtml(teamLabel)}</strong>
+                        ${u.college ? `<div class="muted-text" style="font-size:0.78rem;">${escapeHtml(u.college)}</div>` : ''}
+                      </td>
+                      <td><strong>${escapeHtml(u.registerId || 'Unassigned')}</strong></td>
+                      <td>${u.codeLetter ? `<span class="fr-mini-code">${escapeHtml(u.codeLetter)}</span>` : '<span class="muted-text">—</span>'}</td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.5"
+                          class="inline-input fr-point-input"
+                          data-fr-prog="${prog.key}"
+                          data-fr-uid="${escapeHtml(u.id)}"
+                          value="${val === '' ? '' : escapeHtml(String(val))}"
+                          placeholder="0"
+                        />
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `).join('');
+
+      main.innerHTML = `
+        <div class="card">
+          <div class="card-header" style="margin-bottom:0;">
+            <div>
+              <h2 class="card-title">Final Round Result</h2>
+              <p class="modal-sub">Admin Only &bull; Showing <strong>${selectedUsers.length}</strong> qualified team(s) selected from <strong>Elimination</strong>. Totals calculate automatically below.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <span class="badge badge-indigo">Admin Only</span>
+              <button type="button" id="fr-top-present-total-btn" class="btn btn-primary btn-sm spin-icon-btn">
+                ${FR_ICON_PRESENT}<span>Present Total Poster</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        ${programCardsHtml}
+
+        <section class="card fr-total-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Total Marks (Auto-Calculated)</h2>
+              <p class="modal-sub">Automatically sums Qir'ath + Munafasa + Quiz + Special Session for every selected team, ranked highest first.</p>
+            </div>
+            <button type="button" id="fr-present-total-btn" class="btn btn-primary spin-icon-btn">
+              ${FR_ICON_PRESENT}<span>Present Total Result</span>
+            </button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Team Name</th>
+                  <th>ID / Code</th>
+                  <th>Qir'ath</th>
+                  <th>Munafasa</th>
+                  <th>Quiz</th>
+                  <th>Special Session</th>
+                  <th>Total Marks</th>
+                </tr>
+              </thead>
+              <tbody id="fr-total-tbody">${renderTotalTableRows()}</tbody>
+            </table>
+          </div>
+        </section>
+      `;
+
+      const refreshTotals = () => {
+        const tbody = $('fr-total-tbody');
+        if (tbody) tbody.innerHTML = renderTotalTableRows();
+      };
+
+      main.querySelectorAll('.fr-point-input').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const pKey = inp.getAttribute('data-fr-prog');
+          const uid = inp.getAttribute('data-fr-uid');
+          const num = inp.value === '' ? 0 : Math.max(0, Number(inp.value) || 0);
+          programs[pKey][uid] = num;
+          refreshTotals();
+        });
+      });
+
+      main.querySelectorAll('[data-fr-save]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const pKey = btn.getAttribute('data-fr-save');
+          const progLabel = fb.FINAL_PROGRAMS.find(p => p.key === pKey)?.label || pKey;
+          const map = {};
+          main.querySelectorAll(`.fr-point-input[data-fr-prog="${pKey}"]`).forEach(inp => {
+            const uid = inp.getAttribute('data-fr-uid');
+            map[uid] = inp.value === '' ? 0 : Math.max(0, Number(inp.value) || 0);
+          });
+          const prevHtml = btn.innerHTML;
+          btn.disabled = true;
+          btn.textContent = 'Saving...';
+          try {
+            await fb.saveFinalProgramPoints(pKey, map);
+            programs[pKey] = { ...map };
+            refreshTotals();
+            toast(`${progLabel} marks saved!`, 'success');
+          } catch (err) {
+            toast(err.message, 'error');
+          } finally {
+            btn.disabled = false;
+            btn.innerHTML = prevHtml;
+          }
+        });
+      });
+
+      main.querySelectorAll('[data-fr-present]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pKey = btn.getAttribute('data-fr-present');
+          const label = btn.getAttribute('data-fr-label') || pKey;
+          openResultPosterOverlay({ mode: pKey, programLabel: label, selectedUsers, programs });
+        });
+      });
+
+      const openTotalPoster = () => {
+        openResultPosterOverlay({ mode: 'total', programLabel: 'Total Marks', selectedUsers, programs });
+      };
+      $('fr-present-total-btn').addEventListener('click', openTotalPoster);
+      $('fr-top-present-total-btn').addEventListener('click', openTotalPoster);
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  // ==================== ADMIN: ELIMINATION PAGE ====================
   async function renderAdminResultPage() {
     const main = $('main-content');
     main.innerHTML = `<div class="card">Loading participant results...</div>`;
@@ -5830,7 +6211,7 @@ import * as fb from './firebase-service.js';
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Selection Round Results</h2>
+              <h2 class="card-title">Elimination Round Results</h2>
               <p class="modal-sub">Select each team's next-round status and click Publish below. You can edit and republish anytime.</p>
             </div>
             <span id="admin-res-pub-badge" class="badge ${data.published ? 'badge-green' : 'badge-amber'}">
@@ -5931,7 +6312,7 @@ import * as fb from './firebase-service.js';
         main.innerHTML = `
           <div class="card">
             <div class="card-header">
-              <h2 class="card-title">Selection Result</h2>
+              <h2 class="card-title">Elimination Result</h2>
               <span class="badge badge-amber">Pending</span>
             </div>
             <div class="instructions-box">
@@ -5946,7 +6327,7 @@ import * as fb from './firebase-service.js';
       main.innerHTML = `
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">Official Selection Result</h2>
+            <h2 class="card-title">Official Elimination Result</h2>
             <span class="badge badge-indigo">Published ${escapeHtml(formatDateTime(data.updatedAt))}</span>
           </div>
 
