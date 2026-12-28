@@ -177,8 +177,8 @@ import * as fb from './firebase-service.js';
 
   function getAllowedPages(role) {
     return role === 'admin'
-      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'result']
-      : ['home', 'video', 'files', 'quiz', 'spin', 'result'];
+      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'result']
+      : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'result'];
   }
 
   function getInitialPageForRole(role, savedPage) {
@@ -840,6 +840,7 @@ import * as fb from './firebase-service.js';
     if (page === 'files') return 'Files';
     if (page === 'quiz') return 'Quiz';
     if (page === 'spin') return 'Spin';
+    if (page === 'registration') return 'Registration';
     if (page === 'result') return 'Result';
     return 'Home';
   }
@@ -880,6 +881,9 @@ import * as fb from './firebase-service.js';
   let spinConfettiRaf = null;
   let spinPointerTickTimeout = null;
   let spinWinnerPopupTimer = null;
+  let regUnsub = null;
+  let codeSpinAnimRaf = null;
+  let codeSpinTimer = null;
 
   function cleanupAdminLiveSubscriptions() {
     if (adminUsersUnsub) {
@@ -910,8 +914,24 @@ import * as fb from './firebase-service.js';
       clearTimeout(spinWinnerPopupTimer);
       spinWinnerPopupTimer = null;
     }
+    if (regUnsub) {
+      regUnsub();
+      regUnsub = null;
+    }
+    if (codeSpinAnimRaf) {
+      cancelAnimationFrame(codeSpinAnimRaf);
+      codeSpinAnimRaf = null;
+    }
+    if (codeSpinTimer) {
+      clearTimeout(codeSpinTimer);
+      codeSpinTimer = null;
+    }
     const pop = $('spin-winner-popup');
     if (pop) pop.remove();
+    const cpop = $('reg-code-spin-popup');
+    if (cpop) cpop.remove();
+    const rpop = $('reg-reset-modal');
+    if (rpop) rpop.remove();
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -1127,6 +1147,7 @@ import * as fb from './firebase-service.js';
     if (id === 'files') return `<svg ${base}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>`;
     if (id === 'quiz') return `<svg ${base}><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>`;
     if (id === 'spin') return `<svg ${base}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M12 3v6.8M12 14.2V21M3 12h6.8M14.2 12H21M5.6 5.6l4.8 4.8M13.6 13.6l4.8 4.8M18.4 5.6l-4.8 4.8M10.4 13.6l-4.8 4.8"/></svg>`;
+    if (id === 'registration') return `<svg ${base}><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9z"/><path d="m9 13 2 2 4-4"/></svg>`;
     if (id === 'result') return `<svg ${base}><path d="M8 21h8M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/></svg>`;
     return `<svg ${base}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>`;
   }
@@ -1140,6 +1161,7 @@ import * as fb from './firebase-service.js';
           { id: 'files', label: 'Files' },
           { id: 'quiz', label: 'Quiz' },
           { id: 'spin', label: 'Spin' },
+          { id: 'registration', label: 'Registration' },
           { id: 'result', label: 'Result' }
         ]
       : [
@@ -1148,6 +1170,7 @@ import * as fb from './firebase-service.js';
           { id: 'files', label: 'Files' },
           { id: 'quiz', label: 'Quiz' },
           { id: 'spin', label: 'Spin' },
+          { id: 'registration', label: 'Registration' },
           { id: 'result', label: 'Result' }
         ];
 
@@ -1230,6 +1253,9 @@ import * as fb from './firebase-service.js';
     } else if (target === 'spin') {
       if (state.role === 'admin') renderAdminSpinPage();
       else renderUserSpinPage();
+    } else if (target === 'registration') {
+      if (state.role === 'admin') renderAdminRegistrationPage();
+      else renderUserRegistrationPage();
     } else if (target === 'result') {
       if (state.role === 'admin') renderAdminResultPage();
       else renderUserResultPage();
@@ -1295,6 +1321,7 @@ import * as fb from './firebase-service.js';
                 <button type="button" class="btn btn-outline" data-jump="files">Review Files</button>
                 <button type="button" class="btn btn-outline" data-jump="quiz">Quiz &amp; Scores</button>
                 <button type="button" class="btn btn-outline" data-jump="spin">Spin Wheel</button>
+                <button type="button" class="btn btn-outline" data-jump="registration">Registration</button>
                 <button type="button" class="btn btn-outline" data-jump="result">Publish Results</button>
               </div>
             </div>
@@ -1343,6 +1370,7 @@ import * as fb from './firebase-service.js';
                 <button type="button" class="btn btn-outline" data-jump="files">Files</button>
                 <button type="button" class="btn btn-outline" data-jump="quiz">Quiz</button>
                 <button type="button" class="btn btn-outline" data-jump="spin">Live Spin</button>
+                <button type="button" class="btn btn-outline" data-jump="registration">Registration</button>
                 <button type="button" class="btn btn-outline" data-jump="result">View Result</button>
               </div>
             </div>
@@ -5088,6 +5116,702 @@ import * as fb from './firebase-service.js';
     }, (err) => {
       toast(err.message, 'error');
     });
+  }
+
+  // ==================== FINAL ROUND REGISTRATION (ADMIN & USER) ====================
+  const REG_ICON_CHECK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m8 12.2 2.8 2.8L16.5 9"/></svg>`;
+  const REG_ICON_CLOCK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v5l3.5 2"/></svg>`;
+  const REG_ICON_RESET = `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`;
+
+  const CODE_LETTER_GRADIENTS = {
+    A: ['#4f46e5', '#1e1b4b'],
+    B: ['#f59e0b', '#92400e'],
+    C: ['#14b8a6', '#115e59'],
+    D: ['#9333ea', '#3b0764'],
+    E: ['#f43f5e', '#881337'],
+    F: ['#0ea5e9', '#0c4a6e']
+  };
+
+  function drawCodeLetterWheelCanvas(canvas, letters, rotationDeg = 0, winnerLetter = '') {
+    if (!canvas) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cssSize = Math.max(240, Math.round(canvas.parentElement?.clientWidth || canvas.clientWidth || 320));
+    const targetW = Math.round(cssSize * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetW) {
+      canvas.width = targetW;
+      canvas.height = targetW;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssSize, cssSize);
+
+    const cx = cssSize / 2;
+    const cy = cssSize / 2;
+    const outerRim = cssSize / 2 - 4;
+    const rimThickness = Math.max(14, cssSize * 0.05);
+    const wheelR = outerRim - rimThickness;
+
+    const rimGrad = ctx.createLinearGradient(0, 0, cssSize, cssSize);
+    rimGrad.addColorStop(0, '#92400e');
+    rimGrad.addColorStop(0.25, '#fef08a');
+    rimGrad.addColorStop(0.5, '#f59e0b');
+    rimGrad.addColorStop(0.75, '#fef9c3');
+    rimGrad.addColorStop(1, '#78350f');
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerRim, 0, Math.PI * 2);
+    ctx.fillStyle = rimGrad;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, wheelR + 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.fill();
+
+    const n = letters.length;
+    const sliceRad = (Math.PI * 2) / n;
+    const rotRad = (rotationDeg * Math.PI) / 180;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotRad);
+
+    for (let i = 0; i < n; i++) {
+      const letter = letters[i];
+      const startAngle = -Math.PI / 2 + i * sliceRad;
+      const endAngle = startAngle + sliceRad;
+      const midAngle = startAngle + sliceRad / 2;
+      const isWinner = winnerLetter && letter === winnerLetter;
+      const pair = CODE_LETTER_GRADIENTS[letter] || SPIN_RICH_GRADIENTS[i % SPIN_RICH_GRADIENTS.length];
+
+      const gx = Math.cos(midAngle) * wheelR * 0.45;
+      const gy = Math.sin(midAngle) * wheelR * 0.45;
+      const sliceGrad = ctx.createRadialGradient(0, 0, wheelR * 0.08, gx, gy, wheelR * 0.95);
+      if (isWinner) {
+        sliceGrad.addColorStop(0, '#fef9c3');
+        sliceGrad.addColorStop(0.55, '#facc15');
+        sliceGrad.addColorStop(1, '#b45309');
+      } else {
+        sliceGrad.addColorStop(0, pair[0]);
+        sliceGrad.addColorStop(1, pair[1]);
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, wheelR, startAngle, endAngle);
+      ctx.closePath();
+      ctx.fillStyle = sliceGrad;
+      ctx.fill();
+      ctx.lineWidth = isWinner ? 3 : 1.6;
+      ctx.strokeStyle = isWinner ? '#fffbeb' : 'rgba(255,255,255,0.82)';
+      ctx.stroke();
+
+      // Big centered crisp letter inside each slice
+      const rText = n === 1 ? 0 : wheelR * 0.6;
+      const tx = Math.cos(midAngle) * rText;
+      const ty = Math.sin(midAngle) * rText;
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.rotate(midAngle + Math.PI / 2);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = isWinner ? '#1e1b4b' : '#ffffff';
+      ctx.shadowColor = isWinner ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 4;
+      const fontSz = Math.round(cssSize * (n <= 2 ? 0.19 : (n <= 4 ? 0.145 : 0.12)));
+      ctx.font = `900 ${fontSz}px "Playfair Display", "Plus Jakarta Sans", serif`;
+      ctx.fillText(letter, 0, 2);
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // Rim bulbs
+    const bulbCount = 24;
+    const chasePhase = Math.floor(Date.now() / (winnerLetter ? 250 : 90)) % 2;
+    for (let p = 0; p < bulbCount; p++) {
+      const a = -Math.PI / 2 + (p * Math.PI * 2) / bulbCount;
+      const bx = cx + Math.cos(a) * (outerRim - rimThickness / 2);
+      const by = cy + Math.sin(a) * (outerRim - rimThickness / 2);
+      const lit = winnerLetter ? true : (p % 2 === chasePhase);
+      ctx.beginPath();
+      ctx.arc(bx, by, Math.max(2.6, rimThickness * 0.25), 0, Math.PI * 2);
+      ctx.fillStyle = lit ? '#fffbeb' : '#92400e';
+      ctx.fill();
+    }
+
+    // Small blank center round hub
+    const hubR = Math.max(14, cssSize * 0.068);
+    ctx.beginPath();
+    ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, hubR * 0.66, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function openCodeLetterSpinPopup(user, availableLetters, onAssigned) {
+    if (!availableLetters || availableLetters.length === 0) {
+      toast('All code letters (A–F) are already assigned! Reset an assigned letter to free it.', 'warning');
+      return;
+    }
+    if (codeSpinAnimRaf) {
+      cancelAnimationFrame(codeSpinAnimRaf);
+      codeSpinAnimRaf = null;
+    }
+    if (codeSpinTimer) {
+      clearTimeout(codeSpinTimer);
+      codeSpinTimer = null;
+    }
+    const existing = $('reg-code-spin-popup');
+    if (existing) existing.remove();
+
+    const teamLabel = user.teammate?.name ? `${user.name} & ${user.teammate.name}` : user.name;
+    const popup = document.createElement('div');
+    popup.id = 'reg-code-spin-popup';
+    popup.className = 'reg-spin-popup';
+    popup.setAttribute('role', 'dialog');
+    popup.setAttribute('aria-modal', 'true');
+    popup.innerHTML = `
+      <canvas id="reg-spin-confetti" class="spin-popup-confetti" aria-hidden="true"></canvas>
+      <div class="reg-spin-dialog">
+        <div class="reg-spin-head">
+          <div class="spin-winner-kicker" style="color:#fde047; margin-bottom:2px;">Code Letter Spin</div>
+          <h3 class="reg-spin-team-name">${escapeHtml(teamLabel)}</h3>
+          <div class="reg-spin-regid">Register ID: <strong>${escapeHtml(user.registerId || 'Unassigned')}</strong></div>
+        </div>
+
+        <div id="reg-spin-wheel-wrap" class="reg-spin-wheel-wrap">
+          <div id="reg-spin-pointer" class="spin-pointer" aria-hidden="true">
+            <svg viewBox="0 0 54 62" width="46" height="52">
+              <defs>
+                <linearGradient id="regPtrGold" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#fef9c3"/><stop offset="45%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#92400e"/>
+                </linearGradient>
+                <linearGradient id="regPtrRuby" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#fb7185"/><stop offset="55%" stop-color="#e11d48"/><stop offset="100%" stop-color="#881337"/>
+                </linearGradient>
+              </defs>
+              <path d="M27 59 L6 16 Q27 -1 48 16 Z" fill="url(#regPtrGold)" stroke="#fffbeb" stroke-width="2.6" stroke-linejoin="round"/>
+              <path d="M27 50 L12 19 Q27 7 42 19 Z" fill="url(#regPtrRuby)"/>
+              <circle cx="27" cy="18" r="8" fill="#1e1b4b" stroke="#fde047" stroke-width="2.5"/>
+              <circle cx="27" cy="18" r="3.4" fill="#fef08a"/>
+            </svg>
+          </div>
+          <div class="reg-spin-frame">
+            <canvas id="reg-code-wheel-canvas" class="spin-wheel-canvas"></canvas>
+          </div>
+        </div>
+
+        <div id="reg-spin-status" class="reg-spin-status">Spinning available letters (${escapeHtml(availableLetters.join(', '))})...</div>
+
+        <div id="reg-spin-result-box" class="reg-spin-result-box hidden"></div>
+      </div>
+    `;
+
+    document.body.appendChild(popup);
+    const canvas = popup.querySelector('#reg-code-wheel-canvas');
+    const statusEl = popup.querySelector('#reg-spin-status');
+    const resultBox = popup.querySelector('#reg-spin-result-box');
+    const wheelWrap = popup.querySelector('#reg-spin-wheel-wrap');
+    const ptrEl = popup.querySelector('#reg-spin-pointer');
+
+    const n = availableLetters.length;
+    let winnerIdx = 0;
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      const arr = new Uint32Array(1);
+      crypto.getRandomValues(arr);
+      winnerIdx = arr[0] % n;
+    } else {
+      winnerIdx = Math.floor(Math.random() * n);
+    }
+    const chosenLetter = availableLetters[winnerIdx];
+    const sliceDeg = 360 / n;
+    const sliceCenter = (winnerIdx + 0.5) * sliceDeg;
+    const desiredMod = ((360 - sliceCenter) % 360 + 360) % 360;
+    const targetDeg = 8 * 360 + desiredMod;
+
+    const fastMs = 3000;
+    const slowMs = 2000;
+    const totalMs = fastMs + slowMs;
+    const startedAt = Date.now();
+    let lastSliceIdx = -1;
+
+    const savePromise = fb.assignUserCodeLetter(user.id, chosenLetter);
+
+    const frame = () => {
+      if (!popup.isConnected) {
+        codeSpinAnimRaf = null;
+        return;
+      }
+      const elapsed = Math.max(0, Date.now() - startedAt);
+      if (elapsed >= totalMs) {
+        drawCodeLetterWheelCanvas(canvas, availableLetters, targetDeg, chosenLetter);
+        codeSpinAnimRaf = null;
+
+        savePromise
+          .then(() => {
+            if (typeof onAssigned === 'function') onAssigned(chosenLetter);
+            statusEl.classList.add('hidden');
+            wheelWrap.classList.add('is-faded');
+            resultBox.innerHTML = `
+              <div class="reg-result-kicker">Selected Code Letter</div>
+              <div class="reg-result-letter-orb">${escapeHtml(chosenLetter)}</div>
+              <div class="reg-result-sub">${escapeHtml(teamLabel)} &bull; ${escapeHtml(user.registerId || 'Unassigned')}</div>
+              <div class="spin-popup-timer-track" style="position:relative; margin-top:14px; border-radius:999px;">
+                <div class="spin-popup-timer-fill" style="animation-duration:2.6s;"></div>
+              </div>
+            `;
+            resultBox.classList.remove('hidden');
+            launchSpinConfetti(popup.querySelector('#reg-spin-confetti'));
+            toast(`Code letter ${chosenLetter} assigned to ${user.name}!`, 'success');
+
+            // Auto-hide animation and return directly to the Registration form
+            codeSpinTimer = setTimeout(() => {
+              if (!popup.isConnected) return;
+              popup.classList.add('is-closing');
+              setTimeout(() => {
+                if (popup.isConnected) popup.remove();
+              }, 280);
+            }, 2600);
+          })
+          .catch((err) => {
+            toast(err.message, 'error');
+            popup.remove();
+          });
+        return;
+      }
+
+      const progress = evalSpinProgress(elapsed, fastMs, slowMs);
+      const curDeg = targetDeg * progress;
+      drawCodeLetterWheelCanvas(canvas, availableLetters, curDeg, '');
+
+      const ptrAngle = ((360 - (curDeg % 360)) % 360 + 360) % 360;
+      const idxUnder = Math.floor(ptrAngle / sliceDeg) % n;
+      if (idxUnder !== lastSliceIdx) {
+        lastSliceIdx = idxUnder;
+        if (ptrEl) {
+          ptrEl.classList.remove('is-ticking');
+          void ptrEl.offsetWidth;
+          ptrEl.classList.add('is-ticking');
+        }
+      }
+
+      if (statusEl) {
+        statusEl.textContent = elapsed < fastMs
+          ? `Spinning fast... (${((totalMs - elapsed) / 1000).toFixed(1)}s)`
+          : `Slowing down... (${((totalMs - elapsed) / 1000).toFixed(1)}s)`;
+      }
+      codeSpinAnimRaf = requestAnimationFrame(frame);
+    };
+
+    codeSpinAnimRaf = requestAnimationFrame(frame);
+  }
+
+  function openCodeLetterResetModal(user, currentLetter, onConfirm) {
+    const prev = $('reg-reset-modal');
+    if (prev) prev.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'reg-reset-modal';
+    modal.className = 'modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    const teamLabel = user.teammate?.name ? `${user.name} & ${user.teammate.name}` : user.name;
+    modal.innerHTML = `
+      <div class="modal-backdrop" data-reg-reset-cancel></div>
+      <div class="modal-dialog reg-reset-dialog">
+        <div class="reg-reset-icon-wrap">${REG_ICON_RESET}</div>
+        <h2 style="margin:0 0 6px; color:var(--indigo-950); font-size:1.22rem;">Are you ready for reset?</h2>
+        <p class="modal-sub" style="margin:0 0 18px;">
+          Reset code letter <strong>${escapeHtml(currentLetter)}</strong> for <strong>${escapeHtml(teamLabel)}</strong> (${escapeHtml(user.registerId || 'Unassigned')})?
+          <br/>The spin button will appear again for this user and letter <strong>${escapeHtml(currentLetter)}</strong> will return to the wheel.
+        </p>
+        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost" data-reg-reset-cancel>Cancel</button>
+          <button type="button" id="reg-reset-confirm-btn" class="btn btn-danger">Confirm Reset</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const close = () => {
+      if (modal.isConnected) modal.remove();
+    };
+    modal.querySelectorAll('[data-reg-reset-cancel]').forEach(el => el.addEventListener('click', close));
+    modal.querySelector('#reg-reset-confirm-btn').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Resetting...';
+      try {
+        await onConfirm();
+        close();
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'Confirm Reset';
+        toast(err.message, 'error');
+      }
+    });
+  }
+
+  async function renderAdminRegistrationPage() {
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading final round registration...</div>`;
+    try {
+      const [users, regDataInitial] = await Promise.all([
+        fb.getAllUsers(),
+        fb.getRegistrationData()
+      ]);
+
+      let regData = regDataInitial;
+      let searchQuery = '';
+      let statusFilter = 'all';
+
+      const getActiveUsers = () => {
+        const removedSet = new Set(regData.removedUserIds || []);
+        return users.filter(u => !removedSet.has(u.id));
+      };
+
+      const getAssignedLetterMap = () => {
+        const map = new Map(); // letter -> user
+        const activeIds = new Set(getActiveUsers().map(u => u.id));
+        for (const [uid, entry] of Object.entries(regData.entries || {})) {
+          if (!activeIds.has(uid)) continue;
+          const letter = String(entry?.codeLetter || '').trim().toUpperCase();
+          if (letter) {
+            const u = users.find(x => x.id === uid);
+            if (u) map.set(letter, u);
+          }
+        }
+        return map;
+      };
+
+      const getAvailableLetters = () => {
+        const assigned = getAssignedLetterMap();
+        return fb.REG_CODE_LETTERS.filter(l => !assigned.has(l));
+      };
+
+      const drawTable = () => {
+        const activeUsers = getActiveUsers();
+        const assignedMap = getAssignedLetterMap();
+        const entries = regData.entries || {};
+
+        const presentCount = activeUsers.filter(u => Boolean(entries[u.id]?.present)).length;
+        const absentCount = activeUsers.length - presentCount;
+        const removedCount = (regData.removedUserIds || []).filter(id => users.some(u => u.id === id)).length;
+
+        const sumTotal = $('reg-total-count');
+        const sumPresent = $('reg-present-count');
+        const sumAbsent = $('reg-absent-count');
+        const lettersBar = $('reg-letters-bar');
+        const restoreBtn = $('reg-restore-btn');
+        if (sumTotal) sumTotal.textContent = String(activeUsers.length);
+        if (sumPresent) sumPresent.textContent = String(presentCount);
+        if (sumAbsent) sumAbsent.textContent = String(absentCount);
+        if (restoreBtn) {
+          restoreBtn.classList.toggle('hidden', removedCount === 0);
+          restoreBtn.textContent = `Restore Removed (${removedCount})`;
+        }
+        if (lettersBar) {
+          lettersBar.innerHTML = fb.REG_CODE_LETTERS.map(l => {
+            const owner = assignedMap.get(l);
+            return `
+              <span class="reg-letter-pool-chip ${owner ? 'is-used' : 'is-free'}" title="${owner ? `Assigned to ${escapeHtml(owner.name)} (${escapeHtml(owner.registerId || 'Unassigned')})` : `Letter ${l} is available`}">
+                <strong>${l}</strong>
+                <span>${owner ? escapeHtml(owner.registerId || owner.name) : 'Open'}</span>
+              </span>
+            `;
+          }).join('');
+        }
+
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = activeUsers.filter(u => {
+          const isPresent = Boolean(entries[u.id]?.present);
+          if (statusFilter === 'present' && !isPresent) return false;
+          if (statusFilter === 'absent' && isPresent) return false;
+          return (
+            !q ||
+            (u.registerId || '').toLowerCase().includes(q) ||
+            (u.name || '').toLowerCase().includes(q) ||
+            (u.teammate?.name || '').toLowerCase().includes(q) ||
+            (u.college || '').toLowerCase().includes(q) ||
+            (entries[u.id]?.codeLetter || '').toLowerCase().includes(q)
+          );
+        });
+
+        const tbody = $('reg-admin-tbody');
+        if (!tbody) return;
+        if (filtered.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="7" class="muted-text" style="text-align:center;">No participants found in registration form.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = filtered.map(u => {
+          const entry = entries[u.id] || {};
+          const isPresent = Boolean(entry.present);
+          const codeLetter = String(entry.codeLetter || '').trim().toUpperCase();
+          const college = u.college || u.teammate?.college || '—';
+
+          return `
+            <tr data-reg-row="${escapeHtml(u.id)}">
+              <td><strong>${escapeHtml(u.registerId || 'Unassigned')}</strong></td>
+              <td><strong>${escapeHtml(u.name || '—')}</strong></td>
+              <td>${escapeHtml(u.teammate?.name || '—')}</td>
+              <td>${escapeHtml(college)}</td>
+              <td>
+                <div class="reg-att-cell">
+                  <label class="reg-tick-label ${isPresent ? 'is-present' : 'is-absent'}">
+                    <input type="checkbox" data-reg-present="${escapeHtml(u.id)}" ${isPresent ? 'checked' : ''} />
+                    <span data-reg-att-text="${escapeHtml(u.id)}">${isPresent ? 'Present' : 'Absent'}</span>
+                  </label>
+                  <button type="button" class="btn btn-success btn-sm" data-reg-save="${escapeHtml(u.id)}">Save</button>
+                </div>
+              </td>
+              <td>
+                <div class="reg-code-cell">
+                  ${codeLetter
+                    ? `<button type="button" class="reg-code-letter-badge" data-reg-reset-letter="${escapeHtml(u.id)}" data-reg-cur-letter="${escapeHtml(codeLetter)}" title="Click to reset code letter ${escapeHtml(codeLetter)}">${escapeHtml(codeLetter)}</button>`
+                    : `<button type="button" class="btn btn-primary btn-sm spin-icon-btn" data-reg-spin-btn="${escapeHtml(u.id)}">${SPIN_ICON_WHEEL}<span>Spin</span></button>`}
+                </div>
+              </td>
+              <td>
+                <button type="button" class="btn btn-danger btn-sm spin-icon-btn" data-reg-del="${escapeHtml(u.id)}" data-reg-del-name="${escapeHtml(u.name)}" title="Remove from registration form">
+                  ${SPIN_ICON_TRASH}<span>Delete</span>
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        tbody.querySelectorAll('[data-reg-present]').forEach(chk => {
+          chk.addEventListener('change', () => {
+            const uid = chk.getAttribute('data-reg-present');
+            const lbl = chk.closest('.reg-tick-label');
+            const txt = tbody.querySelector(`[data-reg-att-text="${uid}"]`);
+            if (lbl) {
+              lbl.classList.toggle('is-present', chk.checked);
+              lbl.classList.toggle('is-absent', !chk.checked);
+            }
+            if (txt) txt.textContent = chk.checked ? 'Present' : 'Absent';
+          });
+        });
+
+        tbody.querySelectorAll('[data-reg-save]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const uid = btn.getAttribute('data-reg-save');
+            const chk = tbody.querySelector(`[data-reg-present="${uid}"]`);
+            const isPresent = Boolean(chk?.checked);
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+            try {
+              await fb.saveUserRegistrationAttendance(uid, isPresent);
+              toast(isPresent ? 'Saved as Present — user status is now Completed!' : 'Saved as Absent — user status is Pending.', 'success');
+            } catch (err) {
+              toast(err.message, 'error');
+            } finally {
+              btn.disabled = false;
+              btn.textContent = 'Save';
+            }
+          });
+        });
+
+        tbody.querySelectorAll('[data-reg-spin-btn]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const uid = btn.getAttribute('data-reg-spin-btn');
+            const u = users.find(x => x.id === uid);
+            if (!u) return;
+            const avail = getAvailableLetters();
+            openCodeLetterSpinPopup(u, avail, () => {
+              // Live onSnapshot refreshes the row automatically
+            });
+          });
+        });
+
+        tbody.querySelectorAll('[data-reg-reset-letter]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const uid = btn.getAttribute('data-reg-reset-letter');
+            const curLetter = btn.getAttribute('data-reg-cur-letter');
+            const u = users.find(x => x.id === uid);
+            if (!u) return;
+            openCodeLetterResetModal(u, curLetter, async () => {
+              await fb.resetUserCodeLetter(uid);
+              toast(`Code letter ${curLetter} reset! Spin button restored for ${u.name}.`, 'info');
+            });
+          });
+        });
+
+        tbody.querySelectorAll('[data-reg-del]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const uid = btn.getAttribute('data-reg-del');
+            const nm = btn.getAttribute('data-reg-del-name') || 'this user';
+            if (!confirm(`Delete ${nm} from the Final Round Registration form? (Their main team account will stay safe, and any assigned code letter will be freed.)`)) return;
+            btn.disabled = true;
+            try {
+              await fb.removeUserFromRegistration(uid);
+              toast(`${nm} removed from the registration form.`, 'info');
+            } catch (err) {
+              btn.disabled = false;
+              toast(err.message, 'error');
+            }
+          });
+        });
+      };
+
+      main.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Final Round Registration</h2>
+              <p class="modal-sub">Mark offline attendance (Present / Absent) and spin unique code letters (A–F). Click any assigned code letter to reset it.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <span class="badge badge-indigo"><span id="reg-total-count">0</span> Teams</span>
+              <span class="badge badge-green"><span id="reg-present-count">0</span> Present</span>
+              <span class="badge badge-red"><span id="reg-absent-count">0</span> Absent</span>
+            </div>
+          </div>
+
+          <div class="reg-letters-pool-wrap">
+            <span class="reg-pool-title">Code Letters (A–F)</span>
+            <div id="reg-letters-bar" class="reg-letters-bar"></div>
+          </div>
+
+          <div class="toolbar" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+            <input type="text" id="reg-search-input" class="search-input" style="flex:1 1 220px;" placeholder="Search User ID, name, teammate, college, or code letter..." />
+            <div class="presence-filter-group">
+              <button type="button" class="presence-filter-btn active" data-reg-filter="all">All</button>
+              <button type="button" class="presence-filter-btn" data-reg-filter="present">Present</button>
+              <button type="button" class="presence-filter-btn" data-reg-filter="absent">Absent</button>
+            </div>
+            <button type="button" id="reg-restore-btn" class="btn btn-outline btn-sm hidden">Restore Removed</button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table reg-data-table">
+              <thead>
+                <tr>
+                  <th>User ID</th>
+                  <th>Name</th>
+                  <th>Teammate Name</th>
+                  <th>College</th>
+                  <th>Attendance</th>
+                  <th>Code Letter</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="reg-admin-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      $('reg-search-input').addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        drawTable();
+      });
+
+      main.querySelectorAll('[data-reg-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          statusFilter = btn.getAttribute('data-reg-filter') || 'all';
+          main.querySelectorAll('[data-reg-filter]').forEach(b => b.classList.toggle('active', b === btn));
+          drawTable();
+        });
+      });
+
+      $('reg-restore-btn').addEventListener('click', async () => {
+        if (!confirm('Restore all previously removed users back into the Final Round Registration form?')) return;
+        try {
+          await fb.restoreRemovedRegistrationUsers();
+          toast('Removed users restored to registration form.', 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      drawTable();
+
+      regUnsub = fb.subscribeRegistrationData((liveData) => {
+        if (state.activePage !== 'registration') return;
+        regData = liveData;
+        drawTable();
+      });
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  async function renderUserRegistrationPage() {
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading your registration status...</div>`;
+
+    const drawUserReg = (user, regData) => {
+      const entry = regData?.entries?.[user.id] || {};
+      const isCompleted = Boolean(entry.present);
+      const codeLetter = String(entry.codeLetter || '').trim().toUpperCase();
+      const teamLabel = user.teammate?.name ? `${user.name} & ${user.teammate.name}` : user.name;
+      const college = user.college || user.teammate?.college || '';
+
+      main.innerHTML = `
+        <div class="card reg-user-card">
+          <div class="reg-user-team-head">
+            <h2 class="card-title" style="margin:0;">Final Round Registration</h2>
+            <p class="modal-sub" style="margin:6px 0 0;">
+              <strong>${escapeHtml(teamLabel)}</strong> &bull; ID: <strong>${escapeHtml(user.registerId || 'Unassigned')}</strong>${college ? ` &bull; ${escapeHtml(college)}` : ''}
+            </p>
+          </div>
+
+          <div class="reg-user-status-section">
+            <h3 class="reg-user-section-heading">Registration Status</h3>
+            <div class="reg-user-status-pill ${isCompleted ? 'is-completed' : 'is-pending'}">
+              ${isCompleted ? REG_ICON_CHECK : REG_ICON_CLOCK}
+              <span>${isCompleted ? 'Completed' : 'Pending'}</span>
+            </div>
+            <p class="muted-text" style="margin:10px 0 0;">
+              ${isCompleted
+                ? 'Your offline attendance has been verified and saved by Admin.'
+                : 'Waiting for Admin to mark your attendance as Present at the venue.'}
+            </p>
+          </div>
+
+          <div class="reg-user-divider"></div>
+
+          <div class="reg-user-code-section">
+            <h3 class="reg-user-section-heading">Code Letter</h3>
+            ${codeLetter
+              ? `<div class="reg-user-code-orb" aria-label="Code letter ${escapeHtml(codeLetter)}">${escapeHtml(codeLetter)}</div>
+                 <p class="muted-text" style="margin:10px 0 0;">Your official final-round code letter assigned by Admin.</p>`
+              : `<div class="reg-user-code-empty">&mdash;</div>
+                 <p class="muted-text" style="margin:10px 0 0;">Not assigned yet. Admin will spin your code letter here during registration.</p>`}
+          </div>
+        </div>
+      `;
+    };
+
+    try {
+      const [freshUser, initialReg] = await Promise.all([
+        fb.fetchUserProfile(state.user.id),
+        fb.getRegistrationData()
+      ]);
+      const activeUser = freshUser || state.user;
+      drawUserReg(activeUser, initialReg);
+
+      regUnsub = fb.subscribeRegistrationData((liveData) => {
+        if (state.activePage !== 'registration') return;
+        drawUserReg(activeUser, liveData);
+      });
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
+    }
   }
 
   // ==================== ADMIN: RESULT PAGE ====================

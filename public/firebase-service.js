@@ -1779,6 +1779,183 @@ export async function clearSpinWheel() {
   await deleteDoc(doc(db, 'settings', 'spin'));
 }
 
+// ==================== FINAL ROUND REGISTRATION & CODE LETTER SPIN ====================
+
+export const REG_CODE_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+export async function getRegistrationData() {
+  const { db } = ensureFirebaseReady();
+  const snap = await getDoc(doc(db, 'settings', 'registration'));
+  if (!snap.exists()) {
+    return {
+      codeLetters: REG_CODE_LETTERS,
+      entries: {},
+      removedUserIds: [],
+      updatedAt: ''
+    };
+  }
+  const data = snap.data();
+  return {
+    codeLetters: Array.isArray(data.codeLetters) && data.codeLetters.length > 0
+      ? data.codeLetters
+      : REG_CODE_LETTERS,
+    entries: data.entries && typeof data.entries === 'object' ? data.entries : {},
+    removedUserIds: Array.isArray(data.removedUserIds) ? data.removedUserIds : [],
+    updatedAt: data.updatedAt || ''
+  };
+}
+
+export function subscribeRegistrationData(onChange, onError) {
+  const { db } = ensureFirebaseReady();
+  return onSnapshot(
+    doc(db, 'settings', 'registration'),
+    (snap) => {
+      const data = snap.exists() ? snap.data() : {};
+      onChange({
+        codeLetters: Array.isArray(data.codeLetters) && data.codeLetters.length > 0
+          ? data.codeLetters
+          : REG_CODE_LETTERS,
+        entries: data.entries && typeof data.entries === 'object' ? data.entries : {},
+        removedUserIds: Array.isArray(data.removedUserIds) ? data.removedUserIds : [],
+        updatedAt: data.updatedAt || ''
+      });
+    },
+    (err) => {
+      if (typeof onError === 'function') onError(err);
+    }
+  );
+}
+
+export async function saveUserRegistrationAttendance(userId, present) {
+  const { db } = ensureFirebaseReady();
+  const regRef = doc(db, 'settings', 'registration');
+  const snap = await getDoc(regRef);
+  const existing = snap.exists() ? snap.data() : {};
+  const entries = { ...(existing.entries || {}) };
+  const prev = entries[userId] || {};
+  entries[userId] = {
+    userId,
+    present: Boolean(present),
+    codeLetter: prev.codeLetter || '',
+    updatedAt: new Date().toISOString()
+  };
+  await setDoc(
+    regRef,
+    { codeLetters: REG_CODE_LETTERS, entries, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+  return entries[userId];
+}
+
+export async function saveAllRegistrationAttendance(attendanceMap) {
+  const { db } = ensureFirebaseReady();
+  const regRef = doc(db, 'settings', 'registration');
+  const snap = await getDoc(regRef);
+  const existing = snap.exists() ? snap.data() : {};
+  const entries = { ...(existing.entries || {}) };
+  const now = new Date().toISOString();
+  for (const [uid, isPresent] of Object.entries(attendanceMap || {})) {
+    const prev = entries[uid] || {};
+    entries[uid] = {
+      userId: uid,
+      present: Boolean(isPresent),
+      codeLetter: prev.codeLetter || '',
+      updatedAt: now
+    };
+  }
+  await setDoc(
+    regRef,
+    { codeLetters: REG_CODE_LETTERS, entries, updatedAt: now },
+    { merge: true }
+  );
+  return entries;
+}
+
+export async function assignUserCodeLetter(userId, letter) {
+  const cleanLetter = String(letter || '').trim().toUpperCase();
+  if (!REG_CODE_LETTERS.includes(cleanLetter)) {
+    throw new Error('Invalid code letter.');
+  }
+  const { db } = ensureFirebaseReady();
+  const regRef = doc(db, 'settings', 'registration');
+  const snap = await getDoc(regRef);
+  const existing = snap.exists() ? snap.data() : {};
+  const entries = { ...(existing.entries || {}) };
+  const conflict = Object.entries(entries).find(
+    ([uid, e]) => uid !== userId && String(e?.codeLetter || '').toUpperCase() === cleanLetter
+  );
+  if (conflict) {
+    throw new Error(`Code letter ${cleanLetter} is already assigned to another team.`);
+  }
+  const prev = entries[userId] || {};
+  entries[userId] = {
+    userId,
+    present: Boolean(prev.present),
+    codeLetter: cleanLetter,
+    updatedAt: new Date().toISOString()
+  };
+  await setDoc(
+    regRef,
+    { codeLetters: REG_CODE_LETTERS, entries, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+  return entries[userId];
+}
+
+export async function resetUserCodeLetter(userId) {
+  const { db } = ensureFirebaseReady();
+  const regRef = doc(db, 'settings', 'registration');
+  const snap = await getDoc(regRef);
+  const existing = snap.exists() ? snap.data() : {};
+  const entries = { ...(existing.entries || {}) };
+  const prev = entries[userId] || {};
+  entries[userId] = {
+    userId,
+    present: Boolean(prev.present),
+    codeLetter: '',
+    updatedAt: new Date().toISOString()
+  };
+  await setDoc(
+    regRef,
+    { codeLetters: REG_CODE_LETTERS, entries, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+  return entries[userId];
+}
+
+export async function removeUserFromRegistration(userId) {
+  const { db } = ensureFirebaseReady();
+  const regRef = doc(db, 'settings', 'registration');
+  const snap = await getDoc(regRef);
+  const existing = snap.exists() ? snap.data() : {};
+  const removed = new Set(Array.isArray(existing.removedUserIds) ? existing.removedUserIds : []);
+  removed.add(userId);
+  const entries = { ...(existing.entries || {}) };
+  if (entries[userId]) {
+    delete entries[userId];
+  }
+  await setDoc(
+    regRef,
+    {
+      codeLetters: REG_CODE_LETTERS,
+      entries,
+      removedUserIds: Array.from(removed),
+      updatedAt: new Date().toISOString()
+    },
+    { merge: true }
+  );
+}
+
+export async function restoreRemovedRegistrationUsers() {
+  const { db } = ensureFirebaseReady();
+  const regRef = doc(db, 'settings', 'registration');
+  await setDoc(
+    regRef,
+    { removedUserIds: [], updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+}
+
 // ==================== NEXT-ROUND RESULTS (ADMIN & USER) ====================
 
 export async function getAdminResultsData() {
