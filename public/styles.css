@@ -4384,17 +4384,31 @@ img {
   animation: presencePulse 0.9s ease-in-out infinite;
 }
 
-.spin-anim-toggle-btn {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(250, 204, 21, 0.45);
+.spin-fs-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1.5px solid rgba(250, 204, 21, 0.5);
   color: #fef08a;
-  font-size: 0.78rem;
-  padding: 6px 12px;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 0.18s ease, transform 0.16s ease, color 0.18s ease;
 }
 
-.spin-anim-toggle-btn:hover {
-  background: rgba(250, 204, 21, 0.18);
+.spin-fs-icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.spin-fs-icon-btn:hover {
+  background: rgba(250, 204, 21, 0.22);
   color: #ffffff;
+  transform: scale(1.06);
 }
 
 .spin-phase-indicator {

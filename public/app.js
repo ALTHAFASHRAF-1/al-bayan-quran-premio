@@ -4524,8 +4524,14 @@ import * as fb from './firebase-service.js';
             <h2 id="spin-wheel-title" class="spin-wheel-title">Al-Bayan Live Spin</h2>
           </div>
           <div class="spin-stage-topbar-btns">
-            <button type="button" id="spin-toggle-anim-only-btn" class="btn btn-outline btn-sm spin-anim-toggle-btn spin-icon-btn">
-              ${spinRuntime.animationOnly ? `${SPIN_ICON_COMPRESS}<span>Exit Animation View</span>` : `${SPIN_ICON_EXPAND}<span>Animation Only View</span>`}
+            <button
+              type="button"
+              id="spin-toggle-anim-only-btn"
+              class="spin-fs-icon-btn"
+              title="${spinRuntime.animationOnly ? 'Exit Fullscreen' : 'Fullscreen'}"
+              aria-label="${spinRuntime.animationOnly ? 'Exit Fullscreen' : 'Fullscreen'}"
+            >
+              ${spinRuntime.animationOnly ? SPIN_ICON_COMPRESS : SPIN_ICON_EXPAND}
             </button>
           </div>
         </div>
@@ -4578,20 +4584,47 @@ import * as fb from './firebase-service.js';
 
   function bindSpinStageCommonEvents(isAdmin) {
     const toggleBtn = $('spin-toggle-anim-only-btn');
+    const syncFsIconBtn = () => {
+      const btn = $('spin-toggle-anim-only-btn');
+      const stage = $('spin-live-stage');
+      if (stage) stage.classList.toggle('is-animation-only', spinRuntime.animationOnly);
+      if (btn) {
+        btn.innerHTML = spinRuntime.animationOnly ? SPIN_ICON_COMPRESS : SPIN_ICON_EXPAND;
+        btn.title = spinRuntime.animationOnly ? 'Exit Fullscreen' : 'Fullscreen';
+        btn.setAttribute('aria-label', btn.title);
+      }
+      setTimeout(() => {
+        drawSpinWheelCanvas($('spin-wheel-canvas'), spinRuntime.data?.items || [], spinRuntime.currentRotationDeg, {
+          isSpinning: Boolean(spinAnimRaf),
+          winnerIndex: spinRuntime.data?.winner ? (spinRuntime.data.winnerIndex ?? -1) : -1
+        });
+      }, 60);
+    };
+
     if (toggleBtn) {
       toggleBtn.addEventListener('click', () => {
-        spinRuntime.animationOnly = !spinRuntime.animationOnly;
+        const next = !spinRuntime.animationOnly;
+        spinRuntime.animationOnly = next;
         const stage = $('spin-live-stage');
-        if (stage) stage.classList.toggle('is-animation-only', spinRuntime.animationOnly);
-        toggleBtn.innerHTML = spinRuntime.animationOnly
-          ? `${SPIN_ICON_COMPRESS}<span>Exit Animation View</span>`
-          : `${SPIN_ICON_EXPAND}<span>Animation Only View</span>`;
-        setTimeout(() => {
-          drawSpinWheelCanvas($('spin-wheel-canvas'), spinRuntime.data?.items || [], spinRuntime.currentRotationDeg, {
-            isSpinning: Boolean(spinAnimRaf),
-            winnerIndex: spinRuntime.data?.winner ? (spinRuntime.data.winnerIndex ?? -1) : -1
-          });
-        }, 60);
+        if (next) {
+          if (stage && stage.requestFullscreen) {
+            stage.requestFullscreen().catch(() => {});
+          }
+        } else if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+        syncFsIconBtn();
+      });
+    }
+
+    if (!spinRuntime.fsListenerBound) {
+      spinRuntime.fsListenerBound = true;
+      document.addEventListener('fullscreenchange', () => {
+        if (state.activePage !== 'spin') return;
+        if (!document.fullscreenElement && spinRuntime.animationOnly) {
+          spinRuntime.animationOnly = false;
+          syncFsIconBtn();
+        }
       });
     }
 
