@@ -177,7 +177,7 @@ import * as fb from './firebase-service.js';
 
   function getAllowedPages(role) {
     return role === 'admin'
-      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'qirath', 'elimination', 'result']
+      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'thanafus_r', 'qirath', 'elimination', 'result']
       : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'elimination'];
   }
 
@@ -842,6 +842,7 @@ import * as fb from './firebase-service.js';
     if (page === 'spin') return 'Spin';
     if (page === 'registration') return 'Registration';
     if (page === 'thanafus') return 'Thanafus';
+    if (page === 'thanafus_r') return 'Thanafus-R';
     if (page === 'qirath') return "Qir'ath";
     if (page === 'elimination') return 'Elimination';
     if (page === 'result') return 'Result';
@@ -893,6 +894,7 @@ import * as fb from './firebase-service.js';
   let thanafusAutoCloseTimer = null;
   let thDismissedOppSpinId = '';
   let qirathTimerRaf = null;
+  let thanafusScoresUnsub = null;
 
   function cleanupAdminLiveSubscriptions() {
     if (adminUsersUnsub) {
@@ -954,6 +956,10 @@ import * as fb from './firebase-service.js';
     if (qirathTimerRaf) {
       cancelAnimationFrame(qirathTimerRaf);
       qirathTimerRaf = null;
+    }
+    if (thanafusScoresUnsub) {
+      thanafusScoresUnsub();
+      thanafusScoresUnsub = null;
     }
     const pop = $('spin-winner-popup');
     if (pop) pop.remove();
@@ -1190,6 +1196,7 @@ import * as fb from './firebase-service.js';
     if (id === 'spin') return `<svg ${base}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M12 3v6.8M12 14.2V21M3 12h6.8M14.2 12H21M5.6 5.6l4.8 4.8M13.6 13.6l4.8 4.8M18.4 5.6l-4.8 4.8M10.4 13.6l-4.8 4.8"/></svg>`;
     if (id === 'registration') return `<svg ${base}><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9z"/><path d="m9 13 2 2 4-4"/></svg>`;
     if (id === 'thanafus') return `<svg ${base}><path d="m14.5 17.5-10-10V4h3.5l10 10"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/><path d="m14.5 6.5 3-3H21v3.5l-3 3"/><path d="m5 14 4 4"/><path d="m7 17-3 3"/><path d="m3 19 2 2"/></svg>`;
+    if (id === 'thanafus_r') return `<svg ${base}><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h3M14 11h2M8 15h3M14 15h2"/></svg>`;
     if (id === 'qirath') return `<svg ${base}><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v17H4.5A2.5 2.5 0 0 1 2 17.5z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v17h7.5a2.5 2.5 0 0 0 2.5-2.5z"/><path d="M6 7h3M6 11h3M15 7h3M15 11h3"/></svg>`;
     if (id === 'elimination') return `<svg ${base}><path d="M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4z"/><path d="m9 12 2 2 4-4"/></svg>`;
     if (id === 'result') return `<svg ${base}><path d="M8 21h8M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/></svg>`;
@@ -1207,6 +1214,7 @@ import * as fb from './firebase-service.js';
           { id: 'spin', label: 'Spin' },
           { id: 'registration', label: 'Registration' },
           { id: 'thanafus', label: 'Thanafus' },
+          { id: 'thanafus_r', label: 'Thanafus-R' },
           { id: 'qirath', label: "Qir'ath" },
           { id: 'elimination', label: 'Elimination' },
           { id: 'result', label: 'Result' }
@@ -1307,6 +1315,8 @@ import * as fb from './firebase-service.js';
     } else if (target === 'thanafus') {
       if (state.role === 'admin') renderAdminThanafusPage();
       else renderUserThanafusPage();
+    } else if (target === 'thanafus_r' && state.role === 'admin') {
+      renderAdminThanafusResultPage();
     } else if (target === 'qirath' && state.role === 'admin') {
       renderAdminQirathPage();
     } else if (target === 'elimination') {
@@ -7059,6 +7069,10 @@ import * as fb from './firebase-service.js';
       cancelAnimationFrame(qirathTimerRaf);
       qirathTimerRaf = null;
     }
+    if (thanafusScoresUnsub) {
+      thanafusScoresUnsub();
+      thanafusScoresUnsub = null;
+    }
 
     const usedSet = new Set(qirathData.usedNumbers || []);
     let activeNum = null;
@@ -7682,6 +7696,248 @@ import * as fb from './firebase-service.js';
     }
   }
 
+  // ==================== ADMIN: THANAFUS-R (15-QUESTION SCORING, ADMIN ONLY) ====================
+  async function renderAdminThanafusResultPage() {
+    if (state.role !== 'admin') {
+      navigateTo('home');
+      return;
+    }
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading Thanafus-R scoring sheet...</div>`;
+    try {
+      const [finalData, initialScores] = await Promise.all([
+        fb.getAdminFinalResultsData(),
+        fb.getThanafusScoresData()
+      ]);
+
+      const selectedUsers = finalData.selectedUsers || [];
+      if (selectedUsers.length === 0) {
+        main.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Thanafus-R — 15 Question Scoring</h2>
+                <p class="modal-sub">Admin Only — Marks entered here auto-sync to <strong>Result &rarr; Thanafus</strong>.</p>
+              </div>
+              <span class="badge badge-indigo">Admin Only</span>
+            </div>
+            <div class="instructions-box">
+              No finalist teams are currently marked as <strong>Selected to Next Round</strong> in the <strong>Elimination</strong> menu.
+            </div>
+            <div style="margin-top:14px;">
+              <button type="button" id="thr-go-elim-btn" class="btn btn-primary">Open Elimination Menu</button>
+            </div>
+          </div>
+        `;
+        $('thr-go-elim-btn').addEventListener('click', () => navigateTo('elimination'));
+        return;
+      }
+
+      let liveScores = { ...(initialScores.scores || {}) };
+      const dirtyUsers = new Set();
+
+      const getTeamDraftArray = (uid) => {
+        const entry = liveScores[uid];
+        const arr = Array.isArray(entry?.q) ? entry.q : [];
+        const out = [];
+        for (let i = 0; i < fb.THANAFUS_Q_COUNT; i++) {
+          out.push(Number.isFinite(Number(arr[i])) ? Number(arr[i]) : 0);
+        }
+        return out;
+      };
+
+      const calcSum = (arr) => Math.round(arr.reduce((a, v) => a + (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0), 0) * 100) / 100;
+
+      const buildTeamCardHtml = (u) => {
+        const marks = getTeamDraftArray(u.id);
+        const total = calcSum(marks);
+        const teamLabel = u.teammate?.name ? `${u.name} & ${u.teammate.name}` : u.name;
+        const isDirty = dirtyUsers.has(u.id);
+        return `
+          <section class="card thr-team-card ${isDirty ? 'is-dirty' : ''}" data-thr-card="${escapeHtml(u.id)}">
+            <div class="thr-team-head">
+              <div class="thr-team-info">
+                ${u.codeLetter ? `<span class="th-code-pill is-asker">${escapeHtml(u.codeLetter)}</span>` : `<span class="th-code-pill" style="font-size:0.78rem;">&mdash;</span>`}
+                <div>
+                  <h3 class="thr-team-name">${escapeHtml(teamLabel)}</h3>
+                  <div class="muted-text" style="font-size:0.8rem;">
+                    ID: <strong>${escapeHtml(u.registerId || 'Unassigned')}</strong>${u.college ? ` &bull; ${escapeHtml(u.college)}` : ''}
+                  </div>
+                </div>
+              </div>
+              <div class="thr-team-right">
+                <div class="thr-total-pill">
+                  <span class="thr-total-lbl">Total</span>
+                  <span class="thr-total-val" data-thr-total="${escapeHtml(u.id)}">${formatScoreNum(total)}</span>
+                </div>
+                <span class="badge badge-amber ${isDirty ? '' : 'hidden'}" data-thr-dirty-badge="${escapeHtml(u.id)}">Unsaved</span>
+                <button type="button" class="btn btn-success btn-sm spin-icon-btn" data-thr-save="${escapeHtml(u.id)}">
+                  ${FR_ICON_SAVE}<span>Save</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="thr-q-section-label">One-word Questions (Q1–Q10)</div>
+            <div class="thr-q-grid">
+              ${Array.from({ length: 10 }, (_, idx) => `
+                <label class="thr-q-cell">
+                  <span class="thr-q-tag">Q${idx + 1}</span>
+                  <input type="number" min="0" step="any" class="inline-input thr-mark-inp"
+                    data-thr-uid="${escapeHtml(u.id)}" data-thr-qi="${idx}"
+                    value="${marks[idx] === 0 ? '' : escapeHtml(String(marks[idx]))}" placeholder="0" />
+                </label>
+              `).join('')}
+            </div>
+
+            <div class="thr-q-section-label" style="margin-top:12px;">Descriptive Questions (Q11–Q15)</div>
+            <div class="thr-q-grid is-desc">
+              ${Array.from({ length: 5 }, (_, k) => {
+                const idx = 10 + k;
+                return `
+                  <label class="thr-q-cell is-desc">
+                    <span class="thr-q-tag">Q${idx + 1}</span>
+                    <input type="number" min="0" step="any" class="inline-input thr-mark-inp"
+                      data-thr-uid="${escapeHtml(u.id)}" data-thr-qi="${idx}"
+                      value="${marks[idx] === 0 ? '' : escapeHtml(String(marks[idx]))}" placeholder="0" />
+                  </label>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        `;
+      };
+
+      main.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span>Thanafus-R &mdash; 15 Question Scoring</span>
+                <span class="badge badge-indigo">Admin Only</span>
+                <span class="badge badge-green">Live Multi-Admin Sync</span>
+              </h2>
+              <p class="modal-sub">Enter marks for all 15 questions each team faces. Totals automatically sync to <strong>Result &rarr; Thanafus</strong>. Multiple admins can log in and score different teams simultaneously without overwriting each other.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="thr-save-all-btn" class="btn btn-success btn-sm spin-icon-btn">
+                ${FR_ICON_SAVE}<span>Save All Teams</span>
+              </button>
+              <button type="button" id="thr-open-result-btn" class="btn btn-primary btn-sm">Open Result</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="thr-teams-container" class="thr-teams-stack">
+          ${selectedUsers.map(buildTeamCardHtml).join('')}
+        </div>
+      `;
+
+      const readTeamInputs = (uid) => {
+        const arr = new Array(fb.THANAFUS_Q_COUNT).fill(0);
+        main.querySelectorAll(`.thr-mark-inp[data-thr-uid="${uid}"]`).forEach(inp => {
+          const qi = Number(inp.getAttribute('data-thr-qi'));
+          const val = inp.value === '' ? 0 : Math.max(0, Number(inp.value) || 0);
+          arr[qi] = Math.round(val * 100) / 100;
+        });
+        return arr;
+      };
+
+      const setCardDirtyUI = (uid, isDirty) => {
+        const card = main.querySelector(`[data-thr-card="${uid}"]`);
+        const badge = main.querySelector(`[data-thr-dirty-badge="${uid}"]`);
+        if (card) card.classList.toggle('is-dirty', isDirty);
+        if (badge) badge.classList.toggle('hidden', !isDirty);
+      };
+
+      const updateCardTotalUI = (uid, total) => {
+        const el = main.querySelector(`[data-thr-total="${uid}"]`);
+        if (el) el.textContent = formatScoreNum(total);
+      };
+
+      main.querySelectorAll('.thr-mark-inp').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const uid = inp.getAttribute('data-thr-uid');
+          const arr = readTeamInputs(uid);
+          dirtyUsers.add(uid);
+          setCardDirtyUI(uid, true);
+          updateCardTotalUI(uid, calcSum(arr));
+        });
+      });
+
+      const saveOneTeam = async (uid, btn) => {
+        const arr = readTeamInputs(uid);
+        const prevHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Saving...';
+        }
+        try {
+          const saved = await fb.saveThanafusTeamScore(uid, arr);
+          liveScores[uid] = saved;
+          dirtyUsers.delete(uid);
+          setCardDirtyUI(uid, false);
+          updateCardTotalUI(uid, saved.total);
+          return saved;
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = prevHtml;
+          }
+        }
+      };
+
+      main.querySelectorAll('[data-thr-save]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const uid = btn.getAttribute('data-thr-save');
+          const u = selectedUsers.find(x => x.id === uid);
+          try {
+            const saved = await saveOneTeam(uid, btn);
+            toast(`${u?.codeLetter ? `Team ${u.codeLetter}` : (u?.name || 'Team')} saved (Total: ${formatScoreNum(saved.total)}) — synced to Result!`, 'success');
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      });
+
+      $('thr-save-all-btn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const prevHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.textContent = 'Saving all...';
+        try {
+          await Promise.all(selectedUsers.map(u => saveOneTeam(u.id, null)));
+          toast('All teams saved and synced to Result → Thanafus!', 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = prevHtml;
+        }
+      });
+
+      $('thr-open-result-btn').addEventListener('click', () => navigateTo('result'));
+
+      // Live real-time sync across multiple Admin devices (never clobbers a team currently being edited locally)
+      thanafusScoresUnsub = fb.subscribeThanafusScoresData((live) => {
+        if (state.activePage !== 'thanafus_r') return;
+        liveScores = { ...(live.scores || {}) };
+        for (const u of selectedUsers) {
+          if (dirtyUsers.has(u.id)) continue;
+          const marks = getTeamDraftArray(u.id);
+          const total = calcSum(marks);
+          updateCardTotalUI(u.id, total);
+          main.querySelectorAll(`.thr-mark-inp[data-thr-uid="${u.id}"]`).forEach(inp => {
+            if (document.activeElement === inp) return;
+            const qi = Number(inp.getAttribute('data-thr-qi'));
+            inp.value = marks[qi] === 0 ? '' : String(marks[qi]);
+          });
+        }
+      });
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
   // ==================== ADMIN: FINAL ROUND RESULT (ADMIN ONLY) ====================
   const FR_ICON_PRESENT = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`;
   const FR_ICON_PRINT = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`;
@@ -7892,10 +8148,14 @@ import * as fb from './firebase-service.js';
               <h2 class="card-title" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span class="badge badge-indigo">Program ${pIdx + 1}</span>
                 <span>${escapeHtml(prog.label)}</span>
+                ${prog.key === 'munafasa' ? `<span class="badge badge-green">Auto-synced from Thanafus-R</span>` : ''}
               </h2>
-              <p class="modal-sub">Enter ${escapeHtml(prog.label)} points for each selected finalist team.</p>
+              <p class="modal-sub">${prog.key === 'munafasa'
+                ? 'Totals are automatically pulled from <strong>Thanafus-R</strong> (15-question scoring). You can also edit or save directly here.'
+                : `Enter ${escapeHtml(prog.label)} points for each selected finalist team.`}</p>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              ${prog.key === 'munafasa' ? `<button type="button" class="btn btn-outline btn-sm" data-fr-open-thr>Open Thanafus-R</button>` : ''}
               <button type="button" class="btn btn-success btn-sm spin-icon-btn" data-fr-save="${prog.key}">
                 ${FR_ICON_SAVE}<span>Save ${escapeHtml(prog.label)}</span>
               </button>
@@ -8052,6 +8312,9 @@ import * as fb from './firebase-service.js';
       };
       $('fr-present-total-btn').addEventListener('click', openTotalPoster);
       $('fr-top-present-total-btn').addEventListener('click', openTotalPoster);
+      main.querySelectorAll('[data-fr-open-thr]').forEach(btn => {
+        btn.addEventListener('click', () => navigateTo('thanafus_r'));
+      });
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }

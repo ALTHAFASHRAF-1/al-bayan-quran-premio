@@ -7570,3 +7570,135 @@ img {
     border-radius: 18px;
   }
 }
+
+/* ==================== THANAFUS-R (15-QUESTION SCORING, ADMIN ONLY) ==================== */
+.thr-teams-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.thr-team-card.is-dirty {
+  border: 2px solid #f59e0b;
+  box-shadow: 0 8px 22px rgba(245, 158, 11, 0.14);
+}
+
+.thr-team-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e2e8f0;
+  margin-bottom: 12px;
+}
+
+.thr-team-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.thr-team-name {
+  margin: 0;
+  font-size: 1.04rem;
+  font-weight: 800;
+  color: var(--indigo-950);
+}
+
+.thr-team-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.thr-total-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1e1b4b, #312e81);
+  color: #fef08a;
+  border: 1.5px solid #f59e0b;
+}
+
+.thr-total-lbl {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.9;
+}
+
+.thr-total-val {
+  font-family: 'Unbounded', 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.thr-q-section-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #475569;
+  margin-bottom: 6px;
+}
+
+.thr-q-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.thr-q-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 6px 8px;
+}
+
+.thr-q-cell.is-desc {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+.thr-q-tag {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #312e81;
+}
+
+.thr-q-cell.is-desc .thr-q-tag {
+  color: #92400e;
+}
+
+.thr-mark-inp {
+  width: 100%;
+  padding: 6px 7px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  text-align: center;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .thr-q-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 440px) {
+  .thr-q-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

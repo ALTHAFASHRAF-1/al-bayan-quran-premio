@@ -1967,11 +1967,12 @@ export const FINAL_PROGRAMS = [
 
 export async function getAdminFinalResultsData() {
   const { db } = ensureFirebaseReady();
-  const [users, elimSnap, regData, finalSnap] = await Promise.all([
+  const [users, elimSnap, regData, finalSnap, thScoresSnap] = await Promise.all([
     getAllUsers(),
     getDoc(doc(db, 'settings', 'results')),
     getRegistrationData(),
-    getDoc(doc(db, 'settings', 'final_results'))
+    getDoc(doc(db, 'settings', 'final_results')),
+    getDoc(doc(db, 'settings', 'thanafus_scores'))
   ]);
 
   const elimData = elimSnap.exists() ? elimSnap.data() : {};
@@ -1999,9 +2000,22 @@ export async function getAdminFinalResultsData() {
     programs[p.key] = rawPrograms[p.key] && typeof rawPrograms[p.key] === 'object' ? { ...rawPrograms[p.key] } : {};
   }
 
+  // Always reflect totals calculated in Thanafus-R inside Result -> Thanafus
+  const thScoresData = thScoresSnap.exists() ? thScoresSnap.data() : {};
+  const thScoresMap = thScoresData.scores && typeof thScoresData.scores === 'object' ? thScoresData.scores : {};
+  const thanafusSyncedIds = new Set();
+  for (const [uid, entry] of Object.entries(thScoresMap)) {
+    if (entry && typeof entry === 'object' && Array.isArray(entry.q)) {
+      const sum = entry.q.reduce((acc, v) => acc + (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0), 0);
+      programs.munafasa[uid] = Math.round(sum * 100) / 100;
+      thanafusSyncedIds.add(uid);
+    }
+  }
+
   return {
     selectedUsers,
     programs,
+    thanafusSyncedIds: Array.from(thanafusSyncedIds),
     updatedAt: finalData.updatedAt || ''
   };
 }
@@ -2011,18 +2025,98 @@ export async function saveFinalProgramPoints(programKey, pointsMap) {
   if (!valid) throw new Error('Invalid program.');
   const { db } = ensureFirebaseReady();
   const docRef = doc(db, 'settings', 'final_results');
-  const snap = await getDoc(docRef);
-  const existing = snap.exists() ? snap.data() : {};
-  const programs = { ...(existing.programs || {}) };
   const cleanMap = {};
   for (const [uid, val] of Object.entries(pointsMap || {})) {
     const num = Number(val);
     cleanMap[uid] = Number.isFinite(num) && num >= 0 ? num : 0;
   }
-  programs[programKey] = cleanMap;
   const updatedAt = new Date().toISOString();
-  await setDoc(docRef, { programs, updatedAt }, { merge: true });
-  return { programs, updatedAt };
+  // Nested merge so multiple admins saving different programs simultaneously never overwrite each other
+  await setDoc(docRef, { programs: { [programKey]: cleanMap }, updatedAt }, { merge: true });
+  return { programs: { [programKey]: cleanMap }, updatedAt };
+}
+
+// ==================== THANAFUS-R (ADMIN-ONLY 15-QUESTION SCORING) ====================
+
+export const THANAFUS_Q_COUNT = 15;
+
+function normalizeThanafusMarksArray(rawArr) {
+  const out = [];
+  for (let i = 0; i < THANAFUS_Q_COUNT; i++) {
+    const raw = Array.isArray(rawArr) ? rawArr[i] : '';
+    if (raw === '' || raw === null || raw === undefined) {
+      out.push(0);
+    } else {
+      const n = Number(raw);
+      out.push(Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0);
+    }
+  }
+  return out;
+}
+
+function normalizeThanafusScoresDoc(raw) {
+  const data = raw && typeof raw === 'object' ? raw : {};
+  const scores = {};
+  if (data.scores && typeof data.scores === 'object') {
+    for (const [uid, entry] of Object.entries(data.scores)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const q = normalizeThanafusMarksArray(entry.q);
+      const total = Math.round(q.reduce((acc, v) => acc + v, 0) * 100) / 100;
+      scores[uid] = {
+        q,
+        total,
+        updatedAt: entry.updatedAt || ''
+      };
+    }
+  }
+  return {
+    scores,
+    updatedAt: data.updatedAt || ''
+  };
+}
+
+export async function getThanafusScoresData() {
+  const { db } = ensureFirebaseReady();
+  const snap = await getDoc(doc(db, 'settings', 'thanafus_scores'));
+  return normalizeThanafusScoresDoc(snap.exists() ? snap.data() : null);
+}
+
+export function subscribeThanafusScoresData(onChange, onError) {
+  const { db } = ensureFirebaseReady();
+  return onSnapshot(
+    doc(db, 'settings', 'thanafus_scores'),
+    (snap) => {
+      onChange(normalizeThanafusScoresDoc(snap.exists() ? snap.data() : null));
+    },
+    (err) => {
+      if (typeof onError === 'function') onError(err);
+    }
+  );
+}
+
+export async function saveThanafusTeamScore(userId, marksArray) {
+  if (!userId) throw new Error('Invalid team ID.');
+  const { db } = ensureFirebaseReady();
+  const q = normalizeThanafusMarksArray(marksArray);
+  const total = Math.round(q.reduce((acc, v) => acc + v, 0) * 100) / 100;
+  const now = new Date().toISOString();
+  const entry = { q, total, updatedAt: now };
+
+  // Deep nested merge per userId so multiple admins scoring different teams concurrently stay completely safe
+  await Promise.all([
+    setDoc(
+      doc(db, 'settings', 'thanafus_scores'),
+      { scores: { [userId]: entry }, updatedAt: now },
+      { merge: true }
+    ),
+    setDoc(
+      doc(db, 'settings', 'final_results'),
+      { programs: { munafasa: { [userId]: total } }, updatedAt: now },
+      { merge: true }
+    )
+  ]);
+
+  return entry;
 }
 
 // ==================== NEXT-ROUND RESULTS (ELIMINATION) ====================
