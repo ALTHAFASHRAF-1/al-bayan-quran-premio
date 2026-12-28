@@ -8145,7 +8145,7 @@ import * as fb from './firebase-service.js';
     overlay.setAttribute('aria-modal', 'true');
 
     overlay.innerHTML = `
-      <div class="fr-poster-toolbar ${rows.length > 6 ? 'is-dense' : ''}">
+      <div class="fr-poster-toolbar">
         <button type="button" id="fr-poster-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">
           ${SPIN_ICON_EXPAND}
         </button>
@@ -8157,17 +8157,19 @@ import * as fb from './firebase-service.js';
         </button>
       </div>
 
-      <article class="fr-poster-sheet ${rows.length > 6 ? 'is-dense' : ''}">
-        <div class="fr-poster-banner-wrap">
-          <img src="/assets/banner.jpg" alt="Al-Bayan Qur'an Premio" class="fr-poster-banner-img" draggable="false" />
-        </div>
+      <article class="fr-poster-sheet ${isTotal ? 'is-total' : 'is-program'}">
+        <header class="fr-poster-hero">
+          <div class="fr-poster-banner-wrap">
+            <img src="/assets/banner.jpg" alt="Al-Bayan Qur'an Premio" class="fr-poster-banner-img" draggable="false" />
+          </div>
+          <div class="fr-poster-header">
+            <span class="fr-poster-eyebrow">Official Final Round Scoreboard &bull; ${rows.length} Teams</span>
+            <h1 class="fr-poster-title">${escapeHtml(posterTitle)}</h1>
+            <div class="fr-poster-subline">Al-Bayan Qur'an Premio &bull; Live Stage Results</div>
+          </div>
+        </header>
 
-        <div class="fr-poster-header">
-          <span class="fr-poster-eyebrow">Official Final Round Scoreboard &bull; ${rows.length} Teams</span>
-          <h1 class="fr-poster-title">${escapeHtml(posterTitle)}</h1>
-        </div>
-
-        <div class="fr-poster-list ${rows.length > 6 ? 'is-dense' : ''}">
+        <div class="fr-poster-list ${rows.length > 8 ? 'is-extra-dense' : ''}">
           ${rows.map((r, idx) => {
             const rank = idx + 1;
             const rankCls = isTotal
@@ -8206,10 +8208,10 @@ import * as fb from './firebase-service.js';
           }).join('')}
         </div>
 
-        <div class="fr-poster-footer">
-          <span>Al-Bayan Qur'an Premio &bull; Final Round</span>
+        <footer class="fr-poster-footer">
+          <span>Al-Bayan Qur'an Premio &bull; Official Final Round Poster</span>
           <span>${escapeHtml(formatDateTime(new Date().toISOString()))}</span>
-        </div>
+        </footer>
       </article>
     `;
 
