@@ -844,7 +844,7 @@ import * as fb from './firebase-service.js';
     if (page === 'thanafus') return 'Thanafus';
     if (page === 'thanafus_r') return 'Thanafus-R';
     if (page === 'r_quiz') return 'R-Quiz';
-    if (page === 'qirath') return "Qir'ath";
+    if (page === 'qirath') return "Qira'th";
     if (page === 'elimination') return 'Elimination';
     if (page === 'result') return 'Result';
     return 'Home';
@@ -1223,7 +1223,7 @@ import * as fb from './firebase-service.js';
           { id: 'thanafus', label: 'Thanafus' },
           { id: 'thanafus_r', label: 'Thanafus-R' },
           { id: 'r_quiz', label: 'R-Quiz' },
-          { id: 'qirath', label: "Qir'ath" },
+          { id: 'qirath', label: "Qira'th" },
           { id: 'elimination', label: 'Elimination' },
           { id: 'result', label: 'Result' }
         ]
@@ -7031,7 +7031,7 @@ import * as fb from './firebase-service.js';
     }
   }
 
-  // ==================== ADMIN: QIR'ATH STAGE PRESENTATION (ADMIN ONLY) ====================
+  // ==================== ADMIN: QIRA'TH STAGE PRESENTATION (ADMIN ONLY) ====================
   function qirathSlotHasContent(slot) {
     if (!slot) return false;
     return Boolean(slot.imageUrl || slot.imageUrl2 || (slot.text && slot.text.trim()) || (Array.isArray(slot.questions) && slot.questions.some(q => q && q.text && q.text.trim())));
@@ -7184,7 +7184,7 @@ import * as fb from './firebase-service.js';
         <div class="qr-ov-topbar">
           <div class="qr-ov-brand">
             <span class="qr-ov-eyebrow">Al-Bayan Qur'an Premio</span>
-            <h1 class="qr-ov-title">Qir'ath &mdash; Select a Number</h1>
+            <h1 class="qr-ov-title">Qira'th &mdash; Select a Number</h1>
           </div>
           <div class="qr-ov-controls">
             ${usedSet.size > 0 ? `<button type="button" id="qr-ov-reset-btn" class="btn btn-outline btn-sm qr-ov-ctrl-btn">Reset Marks</button>` : ''}
@@ -7258,7 +7258,7 @@ import * as fb from './firebase-service.js';
         overlay.innerHTML = `
           <div class="qr-ov-topbar">
             <div class="qr-ov-brand">
-              <span class="qr-ov-eyebrow">Qir'ath &bull; Number ${activeNum}</span>
+              <span class="qr-ov-eyebrow">Qira'th &bull; Number ${activeNum}</span>
               <h1 class="qr-ov-title">Completed</h1>
             </div>
             <div class="qr-ov-controls">
@@ -7384,7 +7384,7 @@ import * as fb from './firebase-service.js';
       return;
     }
     const main = $('main-content');
-    main.innerHTML = `<div class="card">Loading Qir'ath manager...</div>`;
+    main.innerHTML = `<div class="card">Loading Qira'th manager...</div>`;
     try {
       const data = await fb.getQirathData();
       let activeSlotNum = 1;
@@ -7411,7 +7411,7 @@ import * as fb from './firebase-service.js';
             <div class="card-header">
               <div>
                 <h2 class="card-title" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <span>Qir'ath — Stage Manager</span>
+                  <span>Qira'th — Stage Manager</span>
                   <span class="badge badge-indigo">Admin Only</span>
                 </h2>
                 <p class="modal-sub">Click any number (1–10) to upload a Qur'an image, type Qur'an text without harakath, add optional questions, and set timers. Click <strong>Present</strong> below to launch fullscreen.</p>
@@ -7692,7 +7692,7 @@ import * as fb from './firebase-service.js';
             const saved = await fb.saveQirathSlot(activeSlotNum, draft);
             data.slots = saved.slots;
             draft = cloneSlot(activeSlotNum);
-            toast(`Qir'ath #${activeSlotNum} saved!`, 'success');
+            toast(`Qira'th #${activeSlotNum} saved!`, 'success');
             render();
           } catch (err) {
             btn.disabled = false;
@@ -8190,7 +8190,7 @@ import * as fb from './firebase-service.js';
                   </div>
                   ${isTotal ? `
                     <div class="fr-poster-breakdown">
-                      <span>Qir'ath: <strong>${formatScoreNum(r.qirath)}</strong></span>
+                      <span>Qira'th: <strong>${formatScoreNum(r.qirath)}</strong></span>
                       <span>Thanafus: <strong>${formatScoreNum(r.munafasa)}</strong></span>
                       <span>Quiz: <strong>${formatScoreNum(r.quiz)}</strong></span>
                       <span>Special: <strong>${formatScoreNum(r.special)}</strong></span>
@@ -8262,7 +8262,7 @@ import * as fb from './firebase-service.js';
             <div class="card-header">
               <div>
                 <h2 class="card-title">Final Round Result</h2>
-                <p class="modal-sub">Admin Only — Add marks for Qir'ath, Thanafus, Quiz, and Special Session.</p>
+                <p class="modal-sub">Admin Only — Add marks for Qira'th, Thanafus, Quiz, and Special Session.</p>
               </div>
               <span class="badge badge-indigo">Admin Only</span>
             </div>
@@ -8409,7 +8409,7 @@ import * as fb from './firebase-service.js';
           <div class="card-header">
             <div>
               <h2 class="card-title">Total Marks (Auto-Calculated)</h2>
-              <p class="modal-sub">Automatically sums Qir'ath + Thanafus + Quiz + Special Session for every selected team, ranked highest first.</p>
+              <p class="modal-sub">Automatically sums Qira'th + Thanafus + Quiz + Special Session for every selected team, ranked highest first.</p>
             </div>
             <button type="button" id="fr-present-total-btn" class="btn btn-primary spin-icon-btn">
               ${FR_ICON_PRESENT}<span>Present Total Result</span>
@@ -8422,7 +8422,7 @@ import * as fb from './firebase-service.js';
                   <th>Rank</th>
                   <th>Team Name</th>
                   <th>ID / Code</th>
-                  <th>Qir'ath</th>
+                  <th>Qira'th</th>
                   <th>Thanafus</th>
                   <th>Quiz</th>
                   <th>Special Session</th>

@@ -1959,7 +1959,7 @@ export async function restoreRemovedRegistrationUsers() {
 // ==================== FINAL ROUND PROGRAM RESULTS (ADMIN ONLY) ====================
 
 export const FINAL_PROGRAMS = [
-  { key: 'qirath', label: "Qir'ath" },
+  { key: 'qirath', label: "Qira'th" },
   { key: 'munafasa', label: 'Thanafus' },
   { key: 'quiz', label: 'Quiz' },
   { key: 'special', label: 'Special Session' }
@@ -2668,7 +2668,7 @@ export async function saveThanafusQuestionsForCode(codeLetter, questions) {
   return cleanList;
 }
 
-// ==================== QIR'ATH (ADMIN ONLY STAGE PRESENTATION) ====================
+// ==================== QIRA'TH (ADMIN ONLY STAGE PRESENTATION) ====================
 
 export const QIRATH_SLOT_COUNT = 10;
 
