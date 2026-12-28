@@ -6502,7 +6502,7 @@ import * as fb from './firebase-service.js';
                   ` : ''}
                 </div>
                 <div class="th-ask-hint">
-                  When you click <strong>Ask</strong>, only the selected code letter's spin buttons become clickable.
+                  When you click <strong>Ask</strong>, the <strong>Spin</strong> icon appears beside each question for only the selected code letter (hidden for all other teams).
                 </div>
               </div>
 
@@ -6926,21 +6926,22 @@ import * as fb from './firebase-service.js';
                         </div>
                         <div class="th-user-q-text ${qLangCls}" dir="${qDir}">${escapeHtml(q.text)}</div>
                       </div>
-                      <div class="th-user-q-action">
-                        ${isUsed ? `
+                      ${isUsed ? `
+                        <div class="th-user-q-action">
                           <button type="button" class="btn btn-sm th-q-locked-btn" disabled>
                             ${TH_ICON_LOCK}<span>Asked</span>
                           </button>
-                        ` : `
-                          <button type="button" class="btn btn-sm ${canSpin ? 'th-q-spin-btn is-active' : 'th-q-spin-btn'}"
+                        </div>
+                      ` : (canSpin ? `
+                        <div class="th-user-q-action">
+                          <button type="button" class="btn btn-sm th-q-spin-btn is-active"
                             data-th-spin-qid="${escapeHtml(q.id)}"
                             data-th-spin-qnum="${idx + 1}"
-                            ${canSpin ? '' : 'disabled'}
-                            title="${canSpin ? 'Spin to select opponent' : 'Wait for Admin to click Ask for your team'}">
+                            title="Spin to select opponent">
                             ${TH_ICON_SPIN}<span>Spin</span>
                           </button>
-                        `}
-                      </div>
+                        </div>
+                      ` : '')}
                     </div>
                   `;
                 }).join('')}
