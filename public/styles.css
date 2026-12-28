@@ -5581,12 +5581,16 @@ img {
 
 .fr-poster-toolbar {
   flex-shrink: 0;
-  width: min(100%, 880px);
+  width: min(100%, 640px);
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.fr-poster-toolbar.is-dense {
+  width: min(100%, 780px);
 }
 
 .fr-toolbar-btn {
@@ -5599,34 +5603,36 @@ img {
 
 .fr-poster-sheet {
   flex-shrink: 0;
-  width: min(100%, 880px);
+  width: min(100%, 640px);
   background: linear-gradient(180deg, #ffffff 0%, #fffdf5 100%);
-  border-radius: 20px;
+  border-radius: 18px;
   overflow: hidden;
-  border: 3px solid #f59e0b;
+  border: 2.5px solid #f59e0b;
   box-shadow:
-    0 0 0 5px rgba(250, 204, 21, 0.16),
-    0 26px 60px rgba(0, 0, 0, 0.55);
+    0 0 0 4px rgba(250, 204, 21, 0.16),
+    0 22px 50px rgba(0, 0, 0, 0.55);
+}
+
+.fr-poster-sheet.is-dense {
+  width: min(100%, 780px);
 }
 
 .fr-poster-banner-wrap {
   width: 100%;
   background: #0f172a;
   line-height: 0;
-  border-bottom: 3px solid #f59e0b;
+  border-bottom: 2.5px solid #f59e0b;
 }
 
 .fr-poster-banner-img {
   width: 100%;
   height: auto;
-  max-height: 120px;
-  object-fit: cover;
   display: block;
 }
 
 .fr-poster-header {
   text-align: center;
-  padding: 10px 18px 11px;
+  padding: 7px 14px 8px;
   background: linear-gradient(135deg, #1e1b4b, #312e81);
   color: #ffffff;
   border-bottom: 2px solid #f59e0b;
@@ -5634,57 +5640,57 @@ img {
 
 .fr-poster-eyebrow {
   display: inline-block;
-  font-size: 0.66rem;
+  font-size: 0.58rem;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.13em;
   color: #fde047;
   background: rgba(250, 204, 21, 0.14);
   border: 1px solid rgba(250, 204, 21, 0.4);
-  padding: 3px 10px;
+  padding: 2px 8px;
   border-radius: 999px;
-  margin-bottom: 5px;
+  margin-bottom: 3px;
 }
 
 .fr-poster-title {
   margin: 0;
   font-family: 'Playfair Display', 'Plus Jakarta Sans', serif;
-  font-size: clamp(1.12rem, 2.8vw, 1.6rem);
+  font-size: clamp(0.98rem, 2.3vw, 1.3rem);
   font-weight: 800;
   color: #ffffff;
   letter-spacing: 0.01em;
 }
 
 .fr-poster-list {
-  padding: 12px 16px;
+  padding: 9px 12px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 
 .fr-poster-list.is-dense {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-  padding: 10px 14px;
+  gap: 5px;
+  padding: 8px 10px;
 }
 
 .fr-poster-row {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 10px;
-  padding: 7px 12px;
-  border-radius: 12px;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 10px;
   background: #ffffff;
   border: 1.5px solid #e2e8f0;
-  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
 }
 
 .fr-poster-row.is-gold {
   background: linear-gradient(135deg, #fffbeb, #fef3c7);
   border-color: #f59e0b;
-  box-shadow: 0 8px 22px rgba(245, 158, 11, 0.2);
+  box-shadow: 0 6px 16px rgba(245, 158, 11, 0.2);
 }
 
 .fr-poster-row.is-silver {
@@ -5698,18 +5704,18 @@ img {
 }
 
 .fr-poster-rank {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: 'Unbounded', 'Plus Jakarta Sans', sans-serif;
-  font-size: 0.92rem;
+  font-size: 0.78rem;
   font-weight: 900;
   background: #eef2ff;
   color: #312e81;
-  border: 2px solid #c7d2fe;
+  border: 1.5px solid #c7d2fe;
   flex-shrink: 0;
 }
 
@@ -5739,14 +5745,14 @@ img {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .fr-poster-name {
-  font-size: clamp(0.86rem, 1.9vw, 1.02rem);
+  font-size: clamp(0.76rem, 1.6vw, 0.88rem);
   font-weight: 800;
   color: #0f172a;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .fr-poster-amp {
@@ -5757,47 +5763,48 @@ img {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 6px;
-  border-radius: 7px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
   background: linear-gradient(145deg, #312e81, #4f46e5);
   color: #fef08a;
-  border: 1.5px solid #f59e0b;
+  border: 1px solid #f59e0b;
   font-family: 'Unbounded', 'Righteous', sans-serif;
-  font-size: 0.72rem;
+  font-size: 0.62rem;
   font-weight: 900;
 }
 
 .fr-poster-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
-  font-size: clamp(0.7rem, 1.4vw, 0.78rem);
+  gap: 3px 6px;
+  font-size: clamp(0.62rem, 1.25vw, 0.69rem);
   color: #475569;
   margin-top: 1px;
+  line-height: 1.2;
 }
 
 .fr-poster-breakdown {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px 6px;
-  margin-top: 4px;
-  font-size: 0.68rem;
+  gap: 2px 4px;
+  margin-top: 3px;
+  font-size: 0.6rem;
   color: #334155;
 }
 
 .fr-poster-breakdown span {
   background: rgba(238, 242, 255, 0.85);
-  padding: 1px 6px;
-  border-radius: 5px;
+  padding: 1px 5px;
+  border-radius: 4px;
   border: 1px solid #c7d2fe;
 }
 
 .fr-poster-score-box {
-  min-width: 68px;
-  padding: 6px 9px;
-  border-radius: 10px;
+  min-width: 56px;
+  padding: 4px 7px;
+  border-radius: 8px;
   background: linear-gradient(145deg, #1e1b4b, #312e81);
   color: #fef08a;
   text-align: center;
@@ -5811,16 +5818,16 @@ img {
 
 .fr-poster-score-num {
   font-family: 'Unbounded', 'Plus Jakarta Sans', sans-serif;
-  font-size: clamp(1rem, 2.4vw, 1.32rem);
+  font-size: clamp(0.86rem, 2vw, 1.08rem);
   font-weight: 900;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
 .fr-poster-score-lbl {
-  font-size: 0.58rem;
+  font-size: 0.5rem;
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.09em;
   margin-top: 1px;
   opacity: 0.9;
 }
@@ -5830,11 +5837,11 @@ img {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px 16px;
+  gap: 6px;
+  padding: 6px 12px;
   background: #f8fafc;
   border-top: 1px solid #e2e8f0;
-  font-size: 0.72rem;
+  font-size: 0.64rem;
   font-weight: 700;
   color: #475569;
 }
@@ -5850,16 +5857,18 @@ img {
     width: 78px;
     font-size: 0.88rem;
   }
-  .fr-poster-banner-img {
-    max-height: 92px;
-  }
   .fr-poster-row {
-    gap: 8px;
-    padding: 7px 9px;
+    gap: 6px;
+    padding: 5px 7px;
+  }
+  .fr-poster-rank {
+    width: 24px;
+    height: 24px;
+    font-size: 0.7rem;
   }
   .fr-poster-score-box {
-    min-width: 56px;
-    padding: 5px 7px;
+    min-width: 48px;
+    padding: 4px 6px;
   }
 }
 

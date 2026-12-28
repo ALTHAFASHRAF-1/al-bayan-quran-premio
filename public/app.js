@@ -5859,7 +5859,7 @@ import * as fb from './firebase-service.js';
     overlay.setAttribute('aria-modal', 'true');
 
     overlay.innerHTML = `
-      <div class="fr-poster-toolbar">
+      <div class="fr-poster-toolbar ${rows.length > 6 ? 'is-dense' : ''}">
         <button type="button" id="fr-poster-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">
           ${SPIN_ICON_EXPAND}
         </button>
@@ -5871,7 +5871,7 @@ import * as fb from './firebase-service.js';
         </button>
       </div>
 
-      <article class="fr-poster-sheet">
+      <article class="fr-poster-sheet ${rows.length > 6 ? 'is-dense' : ''}">
         <div class="fr-poster-banner-wrap">
           <img src="/assets/banner.jpg" alt="Al-Bayan Qur'an Premio" class="fr-poster-banner-img" draggable="false" />
         </div>
@@ -5884,7 +5884,9 @@ import * as fb from './firebase-service.js';
         <div class="fr-poster-list ${rows.length > 6 ? 'is-dense' : ''}">
           ${rows.map((r, idx) => {
             const rank = idx + 1;
-            const rankCls = rank === 1 ? 'is-gold' : (rank === 2 ? 'is-silver' : (rank === 3 ? 'is-bronze' : ''));
+            const rankCls = isTotal
+              ? (rank === 1 ? 'is-gold' : (rank === 2 ? 'is-silver' : (rank === 3 ? 'is-bronze' : '')))
+              : '';
             const u = r.user;
             const teammate = u.teammate?.name || '';
             const college = u.college || u.teammate?.college || '';
