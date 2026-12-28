@@ -5221,8 +5221,8 @@ import * as fb from './firebase-service.js';
       ctx.shadowColor = isWinner ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.45)';
       ctx.shadowBlur = 4;
       const fontSz = Math.round(cssSize * (n <= 2 ? 0.19 : (n <= 4 ? 0.145 : 0.12)));
-      ctx.font = `900 ${fontSz}px "Playfair Display", "Plus Jakarta Sans", serif`;
-      ctx.fillText(letter, 0, 2);
+      ctx.font = `900 ${fontSz}px "Cinzel Decorative", "Cinzel", "Playfair Display", Georgia, serif`;
+      ctx.fillText(letter, 0, 3);
       ctx.restore();
     }
 
@@ -5320,6 +5320,9 @@ import * as fb from './firebase-service.js';
     `;
 
     document.body.appendChild(popup);
+    if (document.fonts && document.fonts.load) {
+      document.fonts.load('900 48px "Cinzel Decorative"').catch(() => {});
+    }
     const canvas = popup.querySelector('#reg-code-wheel-canvas');
     const statusEl = popup.querySelector('#reg-spin-status');
     const resultBox = popup.querySelector('#reg-spin-result-box');
