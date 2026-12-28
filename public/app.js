@@ -4310,12 +4310,15 @@ import * as fb from './firebase-service.js';
       ctx.shadowBlur = isWinnerSlice ? 1.5 : 3;
 
       if (regText && n <= 20) {
-        ctx.font = `800 ${Math.max(7, Math.round(fontPx * 0.88))}px "Plus Jakarta Sans", Inter, sans-serif`;
-        ctx.fillText(regText, labelX, -fontPx * 0.5);
-        ctx.font = `600 ${Math.max(6.5, Math.round(fontPx * 0.8))}px "Plus Jakarta Sans", "Noto Sans Malayalam", "Amiri", sans-serif`;
-        ctx.fillText(teamLabel, labelX, fontPx * 0.52);
+        const idPx = Math.max(7, Math.round(fontPx * 0.88));
+        const namePx = Math.max(6, Math.round(fontPx * 0.66));
+        ctx.font = `800 ${idPx}px "Plus Jakarta Sans", Inter, sans-serif`;
+        ctx.fillText(regText, labelX, -idPx * 0.48);
+        ctx.font = `600 ${namePx}px "Plus Jakarta Sans", "Noto Sans Malayalam", "Amiri", sans-serif`;
+        ctx.fillText(teamLabel, labelX, namePx * 0.68);
       } else {
-        ctx.font = `700 ${fontPx}px "Plus Jakarta Sans", "Noto Sans Malayalam", "Amiri", sans-serif`;
+        const singlePx = regText ? Math.max(7, Math.round(fontPx * 0.88)) : Math.max(6, Math.round(fontPx * 0.68));
+        ctx.font = `700 ${singlePx}px "Plus Jakarta Sans", "Noto Sans Malayalam", "Amiri", sans-serif`;
         ctx.fillText(regText || teamLabel, labelX, 0);
       }
       ctx.restore();
@@ -4399,7 +4402,8 @@ import * as fb from './firebase-service.js';
     if (!ctx) return;
 
     const colors = ['#facc15', '#4f46e5', '#10b981', '#f43f5e', '#38bdf8', '#fde047', '#ffffff'];
-    const particles = Array.from({ length: 110 }, () => ({
+    const particleCount = w <= 640 ? 70 : 115;
+    const particles = Array.from({ length: particleCount }, () => ({
       x: w * 0.5 + (Math.random() - 0.5) * w * 0.25,
       y: h * 0.32 + (Math.random() - 0.5) * 40,
       vx: (Math.random() - 0.5) * 9,
@@ -4508,8 +4512,8 @@ import * as fb from './firebase-service.js';
     mountRoot.appendChild(popup);
     launchSpinConfetti(popup.querySelector('#spin-popup-confetti'));
 
-    // Auto-hide after 3 seconds and return cleanly to the spin wheel
-    spinWinnerPopupTimer = setTimeout(dismiss, 3000);
+    // Auto-hide after 6 seconds and return cleanly to the spin wheel
+    spinWinnerPopupTimer = setTimeout(dismiss, 6000);
   }
 
   function renderSpinWinnerCardHtml(winner, isAdmin) {

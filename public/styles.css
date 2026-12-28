@@ -4864,21 +4864,26 @@ img {
   }
 }
 
-/* ==================== FULLSCREEN 3-SECOND WINNER POPUP ==================== */
+/* ==================== FULLSCREEN 6-SECOND WINNER POPUP ==================== */
 .spin-winner-popup {
   position: fixed;
   inset: 0;
-  z-index: 950;
+  z-index: 9999;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  background: radial-gradient(circle at center, rgba(49, 46, 129, 0.88) 0%, rgba(15, 23, 42, 0.94) 100%);
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: radial-gradient(circle at center, rgba(49, 46, 129, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   cursor: pointer;
   overflow: hidden;
-  animation: spinPopupFadeIn 0.3s ease-out both;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+  animation: spinPopupFadeIn 0.32s ease-out both;
 }
 
 .spin-winner-popup.is-closing {
@@ -5057,7 +5062,7 @@ img {
   width: 100%;
   background: linear-gradient(90deg, #4f46e5, #f59e0b);
   transform-origin: left center;
-  animation: spinPopupDrain 3s linear forwards;
+  animation: spinPopupDrain 6s linear forwards;
 }
 
 @keyframes spinPopupDrain {
