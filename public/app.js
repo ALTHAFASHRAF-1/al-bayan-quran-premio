@@ -7356,6 +7356,11 @@ import * as fb from './firebase-service.js';
         </div>
 
         <div class="qr-ov-bottom-bar is-slim">
+          ${slideIdx > 0 ? `
+            <button type="button" id="qr-slide-prev-btn" class="btn qr-prev-btn">
+              <span aria-hidden="true">&larr;</span><span>Previous</span>
+            </button>
+          ` : `<span></span>`}
           <button type="button" id="qr-slide-next-btn" class="btn qr-next-btn">
             <span>Next</span><span aria-hidden="true">&rarr;</span>
           </button>
@@ -7363,6 +7368,15 @@ import * as fb from './firebase-service.js';
       `;
 
       bindTopbarButtons();
+      const prevBtn = overlay.querySelector('#qr-slide-prev-btn');
+      if (prevBtn) {
+        prevBtn.addEventListener('click', () => {
+          if (slideIdx > 0) {
+            slideIdx -= 1;
+            renderSlide();
+          }
+        });
+      }
       overlay.querySelector('#qr-slide-next-btn').addEventListener('click', () => {
         slideIdx += 1;
         renderSlide();

@@ -7725,8 +7725,31 @@ img {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 12px;
   padding-top: 12px;
+}
+
+.qr-prev-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 148px;
+  justify-content: center;
+  padding: 13px 26px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #1e1b4b;
+  background: #f1f5f9;
+  border: 2px solid #cbd5e1;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.qr-prev-btn:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+  transform: translateY(-2px);
 }
 
 .qr-next-btn {
