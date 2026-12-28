@@ -5877,11 +5877,11 @@ import * as fb from './firebase-service.js';
         </div>
 
         <div class="fr-poster-header">
-          <span class="fr-poster-eyebrow">Official Final Round Scoreboard</span>
+          <span class="fr-poster-eyebrow">Official Final Round Scoreboard &bull; ${rows.length} Teams</span>
           <h1 class="fr-poster-title">${escapeHtml(posterTitle)}</h1>
         </div>
 
-        <div class="fr-poster-list">
+        <div class="fr-poster-list ${rows.length > 6 ? 'is-dense' : ''}">
           ${rows.map((r, idx) => {
             const rank = idx + 1;
             const rankCls = rank === 1 ? 'is-gold' : (rank === 2 ? 'is-silver' : (rank === 3 ? 'is-bronze' : ''));
