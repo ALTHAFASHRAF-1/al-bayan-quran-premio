@@ -2672,7 +2672,7 @@ export async function saveThanafusQuestionsForCode(codeLetter, questions) {
 
 export const QIRATH_SLOT_COUNT = 10;
 
-function normalizeQirathTimer(val, fallback = 30) {
+function normalizeQirathTimer(val, fallback = 180) {
   const num = Math.round(Number(val));
   if (Number.isFinite(num) && num >= 5 && num <= 600) return num;
   return fallback;
@@ -2704,9 +2704,9 @@ function normalizeQirathSlot(num, raw, defaults) {
 function normalizeQirathDoc(raw) {
   const data = raw && typeof raw === 'object' ? raw : {};
   const defaults = {
-    imageTimer: normalizeQirathTimer(data.defaults?.imageTimer, 30),
-    textTimer: normalizeQirathTimer(data.defaults?.textTimer, 30),
-    questionTimer: normalizeQirathTimer(data.defaults?.questionTimer, 30)
+    imageTimer: normalizeQirathTimer(data.defaults?.imageTimer, 180),
+    textTimer: normalizeQirathTimer(data.defaults?.textTimer, 180),
+    questionTimer: normalizeQirathTimer(data.defaults?.questionTimer, 180)
   };
   const slots = {};
   for (let i = 1; i <= QIRATH_SLOT_COUNT; i++) {
@@ -2753,9 +2753,9 @@ export async function saveQirathDefaults(defaults) {
   const { db } = ensureFirebaseReady();
   const ref = doc(db, 'settings', 'qirath');
   const cleanDefaults = {
-    imageTimer: normalizeQirathTimer(defaults?.imageTimer, 30),
-    textTimer: normalizeQirathTimer(defaults?.textTimer, 30),
-    questionTimer: normalizeQirathTimer(defaults?.questionTimer, 30)
+    imageTimer: normalizeQirathTimer(defaults?.imageTimer, 180),
+    textTimer: normalizeQirathTimer(defaults?.textTimer, 180),
+    questionTimer: normalizeQirathTimer(defaults?.questionTimer, 180)
   };
   await setDoc(
     ref,

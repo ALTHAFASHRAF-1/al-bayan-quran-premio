@@ -7046,7 +7046,7 @@ import * as fb from './firebase-service.js';
         label: imgs.length === 2 ? "Qur'an Pages (2 Images)" : "Qur'an Image",
         imageUrl: slot.imageUrl || '',
         imageUrl2: slot.imageUrl2 || '',
-        timer: Number(slot.imageTimer) || 30
+        timer: Number(slot.imageTimer) || 180
       });
     }
     if (slot.text && slot.text.trim()) {
@@ -7054,7 +7054,7 @@ import * as fb from './firebase-service.js';
         type: 'text',
         label: "Qur'an Text (Without Harakath)",
         text: slot.text.trim(),
-        timer: Number(slot.textTimer) || 30
+        timer: Number(slot.textTimer) || 180
       });
     }
     const qs = Array.isArray(slot.questions) ? slot.questions.filter(q => q && q.text && q.text.trim()) : [];
@@ -7066,7 +7066,7 @@ import * as fb from './firebase-service.js';
         qTotal: qs.length,
         text: q.text.trim(),
         dir: q.dir || 'auto',
-        timer: Number(q.timer) || 30
+        timer: Number(q.timer) || 180
       });
     });
     return slides;
@@ -7123,7 +7123,7 @@ import * as fb from './firebase-service.js';
 
     const runSlideTimer = (seconds, valEl, ringEl, wrapEl) => {
       stopTimer();
-      const totalMs = Math.max(1000, (Number(seconds) || 30) * 1000);
+      const totalMs = Math.max(1000, (Number(seconds) || 180) * 1000);
       const startMs = Date.now();
       const circum = 2 * Math.PI * 28; // r = 28
       const tick = () => {
@@ -7595,7 +7595,7 @@ import * as fb from './firebase-service.js';
                           </select>
                           <label class="qr-timer-inline">
                             <span>Timer</span>
-                            <input type="number" class="inline-input qr-q-timer-inp" data-qr-qtimer="${idx}" min="5" max="600" value="${q.timer || 30}" style="width:76px; padding:5px 8px;" />
+                            <input type="number" class="inline-input qr-q-timer-inp" data-qr-qtimer="${idx}" min="5" max="600" value="${q.timer || 180}" style="width:76px; padding:5px 8px;" />
                           </label>
                           <button type="button" class="btn btn-danger btn-sm" data-qr-qdel="${idx}">Remove</button>
                         </div>
@@ -7618,9 +7618,9 @@ import * as fb from './firebase-service.js';
         // Sync inputs into draft so adding/removing questions doesn't lose edits
         const syncDraftFromDom = () => {
           const it = $('qr-img-timer');
-          if (it) draft.imageTimer = Number(it.value) || 30;
+          if (it) draft.imageTimer = Number(it.value) || 180;
           const tt = $('qr-txt-timer');
-          if (tt) draft.textTimer = Number(tt.value) || 30;
+          if (tt) draft.textTimer = Number(tt.value) || 180;
           const ta = $('qr-arabic-textarea');
           if (ta) draft.text = ta.value;
           main.querySelectorAll('[data-qr-qtext]').forEach(el => {
@@ -7633,7 +7633,7 @@ import * as fb from './firebase-service.js';
           });
           main.querySelectorAll('[data-qr-qtimer]').forEach(el => {
             const i = Number(el.getAttribute('data-qr-qtimer'));
-            if (draft.questions[i]) draft.questions[i].timer = Number(el.value) || 30;
+            if (draft.questions[i]) draft.questions[i].timer = Number(el.value) || 180;
           });
         };
 
@@ -7720,7 +7720,7 @@ import * as fb from './firebase-service.js';
             id: `qr_${activeSlotNum}_q_${Date.now()}`,
             text: '',
             dir: 'auto',
-            timer: data.defaults.questionTimer || 30
+            timer: data.defaults.questionTimer || 180
           });
           render();
         });
