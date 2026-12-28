@@ -5350,8 +5350,6 @@ import * as fb from './firebase-service.js';
     const startedAt = Date.now();
     let lastSliceIdx = -1;
 
-    const savePromise = fb.assignUserCodeLetter(user.id, chosenLetter);
-
     const frame = () => {
       if (!popup.isConnected) {
         codeSpinAnimRaf = null;
@@ -5362,36 +5360,37 @@ import * as fb from './firebase-service.js';
         drawCodeLetterWheelCanvas(canvas, availableLetters, targetDeg, chosenLetter);
         codeSpinAnimRaf = null;
 
-        savePromise
-          .then(() => {
-            if (typeof onAssigned === 'function') onAssigned(chosenLetter);
-            statusEl.classList.add('hidden');
-            wheelWrap.classList.add('is-faded');
-            resultBox.innerHTML = `
-              <div class="reg-result-kicker">Selected Code Letter</div>
-              <div class="reg-result-letter-orb">${escapeHtml(chosenLetter)}</div>
-              <div class="reg-result-sub">${escapeHtml(teamLabel)} &bull; ${escapeHtml(user.registerId || 'Unassigned')}</div>
-              <div class="spin-popup-timer-track" style="position:relative; margin-top:14px; border-radius:999px;">
-                <div class="spin-popup-timer-fill" style="animation-duration:2.6s;"></div>
-              </div>
-            `;
-            resultBox.classList.remove('hidden');
-            launchSpinConfetti(popup.querySelector('#reg-spin-confetti'));
-            toast(`Code letter ${chosenLetter} assigned to ${user.name}!`, 'success');
+        statusEl.classList.add('hidden');
+        wheelWrap.classList.add('is-faded');
+        resultBox.innerHTML = `
+          <div class="reg-result-kicker">Selected Code Letter</div>
+          <div class="reg-result-letter-orb">${escapeHtml(chosenLetter)}</div>
+          <div class="reg-result-sub">${escapeHtml(teamLabel)} &bull; ${escapeHtml(user.registerId || 'Unassigned')}</div>
+          <div class="spin-popup-timer-track" style="position:relative; margin-top:14px; border-radius:999px;">
+            <div class="spin-popup-timer-fill" style="animation-duration:2.6s;"></div>
+          </div>
+        `;
+        resultBox.classList.remove('hidden');
+        launchSpinConfetti(popup.querySelector('#reg-spin-confetti'));
 
-            // Auto-hide animation and return directly to the Registration form
-            codeSpinTimer = setTimeout(() => {
-              if (!popup.isConnected) return;
+        // Save to Firestore only AFTER the spin AND reveal animation finish,
+        // so the user does not see their code letter early on the Registration page.
+        codeSpinTimer = setTimeout(async () => {
+          try {
+            await fb.assignUserCodeLetter(user.id, chosenLetter);
+            if (typeof onAssigned === 'function') onAssigned(chosenLetter);
+            toast(`Code letter ${chosenLetter} assigned to ${user.name}!`, 'success');
+          } catch (err) {
+            toast(err.message, 'error');
+          } finally {
+            if (popup.isConnected) {
               popup.classList.add('is-closing');
               setTimeout(() => {
                 if (popup.isConnected) popup.remove();
               }, 280);
-            }, 2600);
-          })
-          .catch((err) => {
-            toast(err.message, 'error');
-            popup.remove();
-          });
+            }
+          }
+        }, 2600);
         return;
       }
 
