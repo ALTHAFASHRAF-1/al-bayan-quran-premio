@@ -2326,6 +2326,13 @@ function normalizeThanafusDoc(raw) {
   const received = Array.isArray(data.receivedOpponents)
     ? [...new Set(data.receivedOpponents.map((c) => String(c || '').trim().toUpperCase()).filter((c) => REG_CODE_LETTERS.includes(c)))]
     : [];
+  const askedByAsker = {};
+  for (const letter of REG_CODE_LETTERS) {
+    const rawList = data.askedOpponentsByAsker?.[letter];
+    askedByAsker[letter] = Array.isArray(rawList)
+      ? [...new Set(rawList.map((c) => String(c || '').trim().toUpperCase()).filter((c) => REG_CODE_LETTERS.includes(c) && c !== letter))]
+      : [];
+  }
   return {
     codeLetters: REG_CODE_LETTERS,
     timerSeconds,
@@ -2334,6 +2341,7 @@ function normalizeThanafusDoc(raw) {
     questionsByUser: qByUser,
     usedQuestionIdsByUser: usedByUser,
     receivedOpponents: received,
+    askedOpponentsByAsker: askedByAsker,
     activeTurn: data.activeTurn && typeof data.activeTurn === 'object' ? data.activeTurn : null,
     updatedAt: data.updatedAt || ''
   };
@@ -2460,16 +2468,17 @@ export async function triggerThanafusSpin({
     throw new Error('This question has already been asked and is locked.');
   }
 
-  // Compute remaining eligible opponents in the current 6-letter cycle
-  const allCodes = REG_CODE_LETTERS;
-  const remaining = allCodes.filter((c) => !current.receivedOpponents.includes(c));
-  let wheelLetters = remaining.filter((c) => c !== askerCode);
-  let baseReceived = [...current.receivedOpponents];
-
-  // Safety: if only the asker's own letter remained un-asked, start a fresh cycle excluding asker
+  // Per-asker opponent pool: each team (e.g. A) can ask ALL 5 other teams (B,C,D,E,F).
+  // Once a team asks all 5 opponents, their pool automatically resets to show all 5 again!
+  const allOtherOpponents = REG_CODE_LETTERS.filter((c) => c !== askerCode);
+  const alreadyAskedByMe = Array.isArray(current.askedOpponentsByAsker?.[askerCode])
+    ? current.askedOpponentsByAsker[askerCode].filter((c) => c !== askerCode && REG_CODE_LETTERS.includes(c))
+    : [];
+  let wheelLetters = allOtherOpponents.filter((c) => !alreadyAskedByMe.includes(c));
+  let baseAsked = [...alreadyAskedByMe];
   if (wheelLetters.length === 0) {
-    wheelLetters = allCodes.filter((c) => c !== askerCode);
-    baseReceived = [];
+    wheelLetters = [...allOtherOpponents];
+    baseAsked = [];
   }
 
   // Cryptographically fair random selection
@@ -2488,10 +2497,14 @@ export async function triggerThanafusSpin({
   const desiredMod = ((360 - sliceCenter) % 360 + 360) % 360;
   const targetDeg = 8 * 360 + desiredMod;
 
-  // Add chosen opponent to cycle; if all 6 have now received a question, reset cycle for next round
-  const nextReceivedSet = new Set(baseReceived);
-  nextReceivedSet.add(opponentCode);
-  const nextReceived = nextReceivedSet.size >= allCodes.length ? [] : Array.from(nextReceivedSet);
+  // Record chosen opponent for this asker; auto-reset once all 5 other teams have been asked
+  const nextAskedSet = new Set(baseAsked);
+  nextAskedSet.add(opponentCode);
+  const nextAskerPool = nextAskedSet.size >= allOtherOpponents.length ? [] : Array.from(nextAskedSet);
+  const nextAskedByAsker = {
+    ...(current.askedOpponentsByAsker || {}),
+    [askerCode]: nextAskerPool
+  };
 
   // Lock this question for both userId (primary) and codeLetter
   const nextUsedByCode = { ...current.usedQuestionIds };
@@ -2533,7 +2546,7 @@ export async function triggerThanafusSpin({
     {
       usedQuestionIds: nextUsedByCode,
       usedQuestionIdsByUser: nextUsedByUser,
-      receivedOpponents: nextReceived,
+      askedOpponentsByAsker: { [askerCode]: nextAskerPool },
       activeTurn: nextTurn,
       updatedAt: new Date().toISOString()
     },
@@ -2541,7 +2554,7 @@ export async function triggerThanafusSpin({
   );
   return {
     activeTurn: nextTurn,
-    receivedOpponents: nextReceived,
+    askedOpponentsByAsker: nextAskedByAsker,
     usedQuestionIds: nextUsedByCode,
     usedQuestionIdsByUser: nextUsedByUser
   };
@@ -2602,22 +2615,55 @@ export async function closeThanafusTurn() {
 
 export async function resetThanafusOpponentCycle() {
   const { db } = ensureFirebaseReady();
+  const emptyPools = {};
+  for (const letter of REG_CODE_LETTERS) emptyPools[letter] = [];
   await setDoc(
     doc(db, 'settings', 'thanafus'),
-    { receivedOpponents: [], updatedAt: new Date().toISOString() },
+    { receivedOpponents: [], askedOpponentsByAsker: emptyPools, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+}
+
+export async function resetThanafusOpponentPoolForTeam(codeLetter) {
+  const cleanCode = String(codeLetter || '').trim().toUpperCase();
+  if (!REG_CODE_LETTERS.includes(cleanCode)) throw new Error('Invalid code letter.');
+  const { db } = ensureFirebaseReady();
+  await setDoc(
+    doc(db, 'settings', 'thanafus'),
+    { askedOpponentsByAsker: { [cleanCode]: [] }, updatedAt: new Date().toISOString() },
     { merge: true }
   );
 }
 
 export async function resetThanafusUsedQuestions() {
   const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'thanafus');
   const empty = {};
   for (const letter of REG_CODE_LETTERS) empty[letter] = [];
+  const snap = await getDoc(ref);
+  const current = normalizeThanafusDoc(snap.exists() ? snap.data() : null);
+  const emptyUsers = {};
+  for (const uid of Object.keys(current.usedQuestionIdsByUser || {})) {
+    emptyUsers[uid] = [];
+  }
   await setDoc(
-    doc(db, 'settings', 'thanafus'),
-    { usedQuestionIds: empty, usedQuestionIdsByUser: {}, updatedAt: new Date().toISOString() },
+    ref,
+    { usedQuestionIds: empty, usedQuestionIdsByUser: emptyUsers, updatedAt: new Date().toISOString() },
     { merge: true }
   );
+}
+
+export async function resetThanafusUsedQuestionsForTeam(codeLetter, userId) {
+  const cleanCode = String(codeLetter || '').trim().toUpperCase();
+  const { db } = ensureFirebaseReady();
+  const patch = { updatedAt: new Date().toISOString() };
+  if (REG_CODE_LETTERS.includes(cleanCode)) {
+    patch.usedQuestionIds = { [cleanCode]: [] };
+  }
+  if (userId) {
+    patch.usedQuestionIdsByUser = { [userId]: [] };
+  }
+  await setDoc(doc(db, 'settings', 'thanafus'), patch, { merge: true });
 }
 
 export async function saveThanafusQuestionsForUser(userId, questions) {

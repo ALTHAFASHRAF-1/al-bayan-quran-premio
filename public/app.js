@@ -6545,15 +6545,14 @@ import * as fb from './firebase-service.js';
                   <button type="button" id="th-save-timer-btn" class="btn btn-success btn-sm">Save Timer</button>
                 </div>
                 <div class="th-cycle-summary">
-                  <strong>Opponent Spinner Cycle:</strong>
-                  <span class="badge badge-indigo">${remainingCount} / 6 remaining</span>
+                  <strong>Per-Team Opponent Pool (5 each):</strong>
                   <div class="muted-text" style="font-size:0.78rem; margin-top:4px;">
-                    A code letter is hidden from the spinner after receiving a question. Once all 6 receive a question, all 6 automatically return to the spinner.
+                    Every team (e.g. <strong>A</strong>) can spin all 5 other opponents (<strong>B, C, D, E, F</strong>). Once a team finishes asking all 5 opponents, all 5 automatically reappear in their spinner.
                   </div>
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-                  <button type="button" id="th-reset-cycle-btn" class="btn btn-outline btn-sm spin-icon-btn">${TH_ICON_RESET}<span>Reset Opponent Cycle</span></button>
-                  <button type="button" id="th-reset-used-btn" class="btn btn-outline btn-sm spin-icon-btn">${TH_ICON_RESET}<span>Reset Asked Questions</span></button>
+                  <button type="button" id="th-reset-cycle-btn" class="btn btn-outline btn-sm spin-icon-btn">${TH_ICON_RESET}<span>Reset All Pools</span></button>
+                  <button type="button" id="th-reset-used-btn" class="btn btn-outline btn-sm spin-icon-btn">${TH_ICON_RESET}<span>Reset All Questions</span></button>
                 </div>
               </div>
             </div>
@@ -6573,15 +6572,17 @@ import * as fb from './firebase-service.js';
                 const qUsedSet = fb.getThanafusUsedIdsForTeam(thData, letter, t.userId);
                 const qTotal = qList.length;
                 const qUsed = qUsedSet.size;
-                const alreadyReceived = receivedSet.has(letter);
+                const otherCodes = fb.REG_CODE_LETTERS.filter(c => c !== letter);
+                const askedByThis = new Set(thData.askedOpponentsByAsker?.[letter] || []);
+                const leftForThis = otherCodes.filter(c => !askedByThis.has(c));
                 const isAsking = turn && turn.askerCode === letter;
                 const isOpp = turn && turn.opponentCode === letter;
                 return `
                   <div class="th-code-card ${isAsking ? 'is-asking' : ''} ${isOpp ? 'is-opp' : ''}">
                     <div class="th-code-card-top">
                       <span class="th-code-pill ${isOpp ? 'is-opponent' : 'is-asker'}">${letter}</span>
-                      <span class="badge ${alreadyReceived ? 'badge-amber' : 'badge-green'}">
-                        ${alreadyReceived ? 'Asked ✓' : 'In Spinner'}
+                      <span class="badge ${leftForThis.length === 5 ? 'badge-green' : 'badge-indigo'}">
+                        ${leftForThis.length} / 5 Opponents
                       </span>
                     </div>
                     <div class="th-code-card-name">${escapeHtml(t.name)}</div>
@@ -6590,6 +6591,22 @@ import * as fb from './firebase-service.js';
                     </div>
                     <div class="th-code-card-qstat">
                       Questions: <strong>${qUsed} / ${qTotal}</strong> asked
+                    </div>
+                    <div class="muted-text" style="font-size:0.74rem; margin-top:4px;">
+                      Next wheel: <strong>${leftForThis.length > 0 ? leftForThis.join(', ') : otherCodes.join(', ')}</strong>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:9px;">
+                      <button type="button" class="btn btn-outline btn-sm"
+                        data-th-reset-team-q="${letter}"
+                        data-th-reset-team-uid="${escapeHtml(t.userId || '')}"
+                        ${qUsed === 0 ? 'disabled' : ''}>
+                        Reset Qs
+                      </button>
+                      <button type="button" class="btn btn-outline btn-sm"
+                        data-th-reset-team-pool="${letter}"
+                        ${askedByThis.size === 0 ? 'disabled' : ''}>
+                        Reset Pool
+                      </button>
                     </div>
                   </div>
                 `;
@@ -6761,6 +6778,39 @@ import * as fb from './firebase-service.js';
           });
         }
 
+        main.querySelectorAll('[data-th-reset-team-q]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const code = btn.getAttribute('data-th-reset-team-q');
+            const uid = btn.getAttribute('data-th-reset-team-uid') || '';
+            const team = codeTeamMap[code];
+            openThanafusConfirmModal({
+              title: `Reset Asked Questions for Team ${code}?`,
+              message: `All previously asked questions for <strong>${escapeHtml(team?.name || `Team ${code}`)}</strong> will be unlocked and spin-ready again. Other teams are not affected.`,
+              confirmLabel: `Reset Team ${code} Qs`,
+              onConfirm: async () => {
+                await fb.resetThanafusUsedQuestionsForTeam(code, uid);
+                toast(`Team ${code}'s asked questions have been reset!`, 'success');
+              }
+            });
+          });
+        });
+
+        main.querySelectorAll('[data-th-reset-team-pool]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const code = btn.getAttribute('data-th-reset-team-pool');
+            const others = fb.REG_CODE_LETTERS.filter(c => c !== code).join(', ');
+            openThanafusConfirmModal({
+              title: `Reset Opponent Pool for Team ${code}?`,
+              message: `All 5 opponent code letters (<strong>${others}</strong>) will reappear in Team <strong>${code}</strong>'s spinner.`,
+              confirmLabel: 'Reset Pool',
+              onConfirm: async () => {
+                await fb.resetThanafusOpponentPoolForTeam(code);
+                toast(`Team ${code}'s opponent pool reset!`, 'success');
+              }
+            });
+          });
+        });
+
         const toggleQBtn = $('th-toggle-qmgr-btn');
         if (toggleQBtn) {
           toggleQBtn.addEventListener('click', () => {
@@ -6878,9 +6928,10 @@ import * as fb from './firebase-service.js';
         const isMyTurnToSpin = Boolean(turn && turn.status === 'waiting_spin' && turn.askerCode === myCode);
         const myQuestions = fb.getThanafusQuestionsForTeam(thData, myCode, state.user.id);
         const usedSet = fb.getThanafusUsedIdsForTeam(thData, myCode, state.user.id);
-        const receivedSet = new Set(thData.receivedOpponents || []);
-        const remainingPool = fb.REG_CODE_LETTERS.filter(c => c !== myCode && !receivedSet.has(c));
-        const displayPool = remainingPool.length > 0 ? remainingPool : fb.REG_CODE_LETTERS.filter(c => c !== myCode);
+        const myAskedOpponents = new Set(thData.askedOpponentsByAsker?.[myCode] || []);
+        const allOthers = fb.REG_CODE_LETTERS.filter(c => c !== myCode);
+        const remainingPool = allOthers.filter(c => !myAskedOpponents.has(c));
+        const displayPool = remainingPool.length > 0 ? remainingPool : allOthers;
 
         const teamLabel = state.user.teammate?.name
           ? `${state.user.name} & ${state.user.teammate.name}`
