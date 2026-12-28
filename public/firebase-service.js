@@ -1622,6 +1622,163 @@ export async function uploadUserFile(userId, file, onProgress) {
   return fileData;
 }
 
+// ==================== LIVE SPIN WHEEL (ADMIN & USER) ====================
+
+const SPIN_PALETTE = [
+  '#312e81', '#b45309', '#0f766e', '#6d28d9',
+  '#be123c', '#1d4ed8', '#047857', '#a21caf',
+  '#c2410c', '#1e40af', '#4338ca', '#15803d'
+];
+
+export async function getSpinWheelState() {
+  const { db } = ensureFirebaseReady();
+  const snap = await getDoc(doc(db, 'settings', 'spin'));
+  return snap.exists() ? snap.data() : null;
+}
+
+export function subscribeSpinWheel(onChange, onError) {
+  const { db } = ensureFirebaseReady();
+  return onSnapshot(
+    doc(db, 'settings', 'spin'),
+    (snap) => {
+      onChange(snap.exists() ? snap.data() : null);
+    },
+    (err) => {
+      if (typeof onError === 'function') onError(err);
+    }
+  );
+}
+
+export async function createOrUpdateSpinWheel({ title = 'Al-Bayan Live Spin', selectedUsers = [] }) {
+  if (!Array.isArray(selectedUsers) || selectedUsers.length < 2) {
+    throw new Error('Please select at least 2 teams/users to create the spin wheel.');
+  }
+  const { db } = ensureFirebaseReady();
+  const items = selectedUsers.map((u, idx) => ({
+    userId: String(u.id || u.userId || ''),
+    name: String(u.name || 'Participant').trim(),
+    teammateName: String(u.teammate?.name ?? u.teammateName ?? '').trim(),
+    registerId: String(u.registerId || 'Unassigned').trim(),
+    college: String(u.college || u.teammate?.college || '').trim(),
+    color: SPIN_PALETTE[idx % SPIN_PALETTE.length]
+  }));
+
+  const payload = {
+    title: String(title || 'Al-Bayan Live Spin').trim() || 'Al-Bayan Live Spin',
+    items,
+    spinId: '',
+    status: 'idle',
+    startedAt: 0,
+    durationMs: 8000,
+    fastDurationMs: 5000,
+    slowDurationMs: 3000,
+    winnerIndex: -1,
+    winner: null,
+    startRotationDeg: 0,
+    targetRotationDeg: 0,
+    updatedAt: new Date().toISOString()
+  };
+
+  await setDoc(doc(db, 'settings', 'spin'), payload);
+  return payload;
+}
+
+export async function triggerSpinWheel(currentState) {
+  if (!currentState || !Array.isArray(currentState.items) || currentState.items.length < 2) {
+    throw new Error('Create a spin wheel with at least 2 teams first.');
+  }
+  const { db } = ensureFirebaseReady();
+  const items = currentState.items;
+  const n = items.length;
+  const sliceAngle = 360 / n;
+
+  // Pick a random winner using crypto if available
+  let winnerIndex = 0;
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    winnerIndex = arr[0] % n;
+  } else {
+    winnerIndex = Math.floor(Math.random() * n);
+  }
+
+  const prevRot = Number(currentState.targetRotationDeg) || 0;
+  const baseNorm = ((prevRot % 360) + 360) % 360;
+  // Center of winner slice in clockwise degrees from top pointer (12 o'clock)
+  const sliceCenter = (winnerIndex + 0.5) * sliceAngle;
+  // Desired modulo-360 rotation so sliceCenter sits directly under top pointer (0 deg)
+  const desiredMod = ((360 - sliceCenter) % 360 + 360) % 360;
+  let extraAlign = desiredMod - baseNorm;
+  if (extraAlign < 0) extraAlign += 360;
+
+  // High speed spin for 5s + smooth slowdown for 3s (~11 full rotations total)
+  const fullTurns = 11;
+  const targetRotationDeg = prevRot + fullTurns * 360 + extraAlign;
+
+  const winnerItem = items[winnerIndex];
+  const spinPatch = {
+    spinId: `spin_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    status: 'spinning',
+    startedAt: Date.now(),
+    durationMs: 8000,
+    fastDurationMs: 5000,
+    slowDurationMs: 3000,
+    winnerIndex,
+    winner: {
+      userId: winnerItem.userId,
+      name: winnerItem.name,
+      teammateName: winnerItem.teammateName || '',
+      registerId: winnerItem.registerId || 'Unassigned',
+      college: winnerItem.college || ''
+    },
+    startRotationDeg: prevRot,
+    targetRotationDeg,
+    updatedAt: new Date().toISOString()
+  };
+
+  await setDoc(doc(db, 'settings', 'spin'), spinPatch, { merge: true });
+  return { ...currentState, ...spinPatch };
+}
+
+export async function markSpinWheelStopped(spinId) {
+  if (!spinId) return;
+  try {
+    const { db } = ensureFirebaseReady();
+    await updateDoc(doc(db, 'settings', 'spin'), {
+      status: 'stopped',
+      stoppedAt: new Date().toISOString()
+    });
+  } catch {
+    // Non-critical status sync
+  }
+}
+
+export async function removeItemFromSpinWheel(currentState, userId) {
+  if (!currentState || !Array.isArray(currentState.items)) return null;
+  const nextItems = currentState.items
+    .filter((item) => item.userId !== userId)
+    .map((item, idx) => ({ ...item, color: SPIN_PALETTE[idx % SPIN_PALETTE.length] }));
+  const { db } = ensureFirebaseReady();
+  const patch = {
+    items: nextItems,
+    spinId: '',
+    status: 'idle',
+    startedAt: 0,
+    winnerIndex: -1,
+    winner: null,
+    startRotationDeg: 0,
+    targetRotationDeg: 0,
+    updatedAt: new Date().toISOString()
+  };
+  await setDoc(doc(db, 'settings', 'spin'), patch, { merge: true });
+  return { ...currentState, ...patch };
+}
+
+export async function clearSpinWheel() {
+  const { db } = ensureFirebaseReady();
+  await deleteDoc(doc(db, 'settings', 'spin'));
+}
+
 // ==================== NEXT-ROUND RESULTS (ADMIN & USER) ====================
 
 export async function getAdminResultsData() {

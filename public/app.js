@@ -177,8 +177,8 @@ import * as fb from './firebase-service.js';
 
   function getAllowedPages(role) {
     return role === 'admin'
-      ? ['home', 'users', 'video', 'files', 'quiz', 'result']
-      : ['home', 'video', 'files', 'quiz', 'result'];
+      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'result']
+      : ['home', 'video', 'files', 'quiz', 'spin', 'result'];
   }
 
   function getInitialPageForRole(role, savedPage) {
@@ -839,6 +839,7 @@ import * as fb from './firebase-service.js';
     if (page === 'video') return 'Video';
     if (page === 'files') return 'Files';
     if (page === 'quiz') return 'Quiz';
+    if (page === 'spin') return 'Spin';
     if (page === 'result') return 'Result';
     return 'Home';
   }
@@ -874,6 +875,11 @@ import * as fb from './firebase-service.js';
     }
   }
 
+  let spinUnsub = null;
+  let spinAnimRaf = null;
+  let spinConfettiRaf = null;
+  let spinPointerTickTimeout = null;
+
   function cleanupAdminLiveSubscriptions() {
     if (adminUsersUnsub) {
       adminUsersUnsub();
@@ -882,6 +888,22 @@ import * as fb from './firebase-service.js';
     if (adminPresenceTickHandle) {
       clearInterval(adminPresenceTickHandle);
       adminPresenceTickHandle = null;
+    }
+    if (spinUnsub) {
+      spinUnsub();
+      spinUnsub = null;
+    }
+    if (spinAnimRaf) {
+      cancelAnimationFrame(spinAnimRaf);
+      spinAnimRaf = null;
+    }
+    if (spinConfettiRaf) {
+      cancelAnimationFrame(spinConfettiRaf);
+      spinConfettiRaf = null;
+    }
+    if (spinPointerTickTimeout) {
+      clearTimeout(spinPointerTickTimeout);
+      spinPointerTickTimeout = null;
     }
   }
 
@@ -1098,6 +1120,7 @@ import * as fb from './firebase-service.js';
           { id: 'video', label: 'Video' },
           { id: 'files', label: 'Files' },
           { id: 'quiz', label: 'Quiz' },
+          { id: 'spin', label: 'Spin' },
           { id: 'result', label: 'Result' }
         ]
       : [
@@ -1105,6 +1128,7 @@ import * as fb from './firebase-service.js';
           { id: 'video', label: 'Video' },
           { id: 'files', label: 'Files' },
           { id: 'quiz', label: 'Quiz' },
+          { id: 'spin', label: 'Spin' },
           { id: 'result', label: 'Result' }
         ];
 
@@ -1180,6 +1204,9 @@ import * as fb from './firebase-service.js';
     } else if (target === 'quiz') {
       if (state.role === 'admin') renderAdminQuizPage();
       else renderUserQuizPage();
+    } else if (target === 'spin') {
+      if (state.role === 'admin') renderAdminSpinPage();
+      else renderUserSpinPage();
     } else if (target === 'result') {
       if (state.role === 'admin') renderAdminResultPage();
       else renderUserResultPage();
@@ -1244,6 +1271,7 @@ import * as fb from './firebase-service.js';
                 <button type="button" class="btn btn-outline" data-jump="video">Review Videos</button>
                 <button type="button" class="btn btn-outline" data-jump="files">Review Files</button>
                 <button type="button" class="btn btn-outline" data-jump="quiz">Quiz &amp; Scores</button>
+                <button type="button" class="btn btn-outline" data-jump="spin">Spin Wheel</button>
                 <button type="button" class="btn btn-outline" data-jump="result">Publish Results</button>
               </div>
             </div>
@@ -1291,6 +1319,7 @@ import * as fb from './firebase-service.js';
                 <button type="button" class="btn btn-primary" data-jump="video">Video Upload</button>
                 <button type="button" class="btn btn-outline" data-jump="files">Files</button>
                 <button type="button" class="btn btn-outline" data-jump="quiz">Quiz</button>
+                <button type="button" class="btn btn-outline" data-jump="spin">Live Spin</button>
                 <button type="button" class="btn btn-outline" data-jump="result">View Result</button>
               </div>
             </div>
@@ -4047,6 +4076,762 @@ import * as fb from './firebase-service.js';
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }
+  }
+
+  // ==================== LIVE SPIN WHEEL (ADMIN & USER) ====================
+  const spinRuntime = {
+    data: null,
+    selectedUserIds: new Set(),
+    activeSpinId: '',
+    currentRotationDeg: 0,
+    animationOnly: false,
+    lastTickSliceIdx: -1
+  };
+
+  // C1-continuous 2-phase easing: fast constant speed for 5s, seamless smooth slowdown for 3s (8s total)
+  function evalSpinProgress(elapsedMs, fastMs = 5000, slowMs = 3000) {
+    const tSec = Math.max(0, Math.min((fastMs + slowMs) / 1000, elapsedMs / 1000));
+    const f = fastMs / 1000;
+    const s = slowMs / 1000;
+    const totalEff = f + 0.5 * s; // 6.5s effective distance factor
+    if (tSec <= f) {
+      return tSec / totalEff;
+    }
+    const u = Math.min(1, (tSec - f) / s);
+    return (f + s * (u - 0.5 * u * u)) / totalEff;
+  }
+
+  function truncateSpinLabel(text, maxLen) {
+    const clean = String(text || '').trim();
+    if (clean.length <= maxLen) return clean;
+    return clean.slice(0, Math.max(1, maxLen - 1)) + '…';
+  }
+
+  function drawSpinWheelCanvas(canvas, items, rotationDeg = 0) {
+    if (!canvas) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cssSize = Math.max(220, Math.round(canvas.parentElement?.clientWidth || canvas.clientWidth || 340));
+    const targetW = Math.round(cssSize * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetW) {
+      canvas.width = targetW;
+      canvas.height = targetW;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssSize, cssSize);
+
+    const cx = cssSize / 2;
+    const cy = cssSize / 2;
+    const outerRim = cssSize / 2 - 4;
+    const wheelR = outerRim - Math.max(10, cssSize * 0.036);
+
+    // Outer metallic gold rim
+    const rimGrad = ctx.createLinearGradient(0, 0, cssSize, cssSize);
+    rimGrad.addColorStop(0, '#fde047');
+    rimGrad.addColorStop(0.5, '#f59e0b');
+    rimGrad.addColorStop(1, '#fef08a');
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerRim, 0, Math.PI * 2);
+    ctx.fillStyle = rimGrad;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, wheelR + 2, 0, Math.PI * 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.fill();
+
+    const list = Array.isArray(items) && items.length > 0 ? items : [];
+    const n = list.length;
+
+    if (n === 0) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, wheelR, 0, Math.PI * 2);
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fill();
+      ctx.fillStyle = '#e0e7ff';
+      ctx.font = `700 ${Math.round(cssSize * 0.048)}px "Plus Jakarta Sans", Inter, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('No teams selected', cx, cy);
+      ctx.restore();
+      return;
+    }
+
+    const sliceRad = (Math.PI * 2) / n;
+    const rotRad = (rotationDeg * Math.PI) / 180;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotRad);
+
+    for (let i = 0; i < n; i++) {
+      const item = list[i];
+      // Start slice 0 at 12 o'clock (-PI/2) going clockwise
+      const startAngle = -Math.PI / 2 + i * sliceRad;
+      const endAngle = startAngle + sliceRad;
+      const midAngle = startAngle + sliceRad / 2;
+
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, wheelR, startAngle, endAngle);
+      ctx.closePath();
+      ctx.fillStyle = item.color || (i % 2 === 0 ? '#312e81' : '#b45309');
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, cssSize * 0.0045);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.stroke();
+
+      // Label oriented radially toward the outer edge
+      ctx.save();
+      ctx.rotate(midAngle);
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      const baseFont = n > 24 ? 0.025 : (n > 14 ? 0.031 : (n > 8 ? 0.038 : 0.044));
+      const fontPx = Math.max(8, Math.round(cssSize * baseFont));
+      const regText = item.registerId && item.registerId !== 'Unassigned' ? item.registerId : '';
+      const nameMax = n > 20 ? 10 : (n > 12 ? 12 : 16);
+      const teamLabel = truncateSpinLabel(item.name, nameMax);
+      const labelX = wheelR - Math.max(10, cssSize * 0.038);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 3;
+
+      if (regText && n <= 20) {
+        ctx.font = `800 ${Math.max(8, Math.round(fontPx * 0.88))}px "Plus Jakarta Sans", Inter, sans-serif`;
+        ctx.fillText(regText, labelX, -fontPx * 0.48);
+        ctx.font = `600 ${Math.max(7.5, Math.round(fontPx * 0.8))}px "Plus Jakarta Sans", "Noto Sans Malayalam", "Amiri", sans-serif`;
+        ctx.fillText(teamLabel, labelX, fontPx * 0.5);
+      } else {
+        ctx.font = `700 ${fontPx}px "Plus Jakarta Sans", "Noto Sans Malayalam", "Amiri", sans-serif`;
+        ctx.fillText(regText || teamLabel, labelX, 0);
+      }
+
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // Rim pegs aligned to slice boundaries
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotRad);
+    const pegCount = Math.min(36, n);
+    const pegStep = (Math.PI * 2) / pegCount;
+    const pegR = Math.max(2.5, cssSize * 0.011);
+    for (let p = 0; p < pegCount; p++) {
+      const a = -Math.PI / 2 + p * pegStep;
+      const px = Math.cos(a) * (outerRim - (outerRim - wheelR) / 2);
+      const py = Math.sin(a) * (outerRim - (outerRim - wheelR) / 2);
+      ctx.beginPath();
+      ctx.arc(px, py, pegR, 0, Math.PI * 2);
+      ctx.fillStyle = p % 2 === 0 ? '#ffffff' : '#fef08a';
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Center hub emblem
+    const hubR = Math.max(22, cssSize * 0.11);
+    const hubGrad = ctx.createRadialGradient(cx - hubR * 0.25, cy - hubR * 0.25, 2, cx, cy, hubR);
+    hubGrad.addColorStop(0, '#fef08a');
+    hubGrad.addColorStop(0.55, '#eab308');
+    hubGrad.addColorStop(1, '#92400e');
+    ctx.beginPath();
+    ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
+    ctx.fillStyle = hubGrad;
+    ctx.fill();
+    ctx.lineWidth = Math.max(2.5, cssSize * 0.01);
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, hubR * 0.72, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fill();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.font = `800 ${Math.max(10, Math.round(hubR * 0.36))}px "Playfair Display", Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SPIN', cx, cy + 0.5);
+
+    ctx.restore();
+  }
+
+  function launchSpinConfetti(canvas) {
+    if (!canvas) return;
+    if (spinConfettiRaf) {
+      cancelAnimationFrame(spinConfettiRaf);
+      spinConfettiRaf = null;
+    }
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const colors = ['#facc15', '#4f46e5', '#10b981', '#f43f5e', '#38bdf8', '#fde047', '#ffffff'];
+    const particles = Array.from({ length: 110 }, () => ({
+      x: w * 0.5 + (Math.random() - 0.5) * w * 0.25,
+      y: h * 0.32 + (Math.random() - 0.5) * 40,
+      vx: (Math.random() - 0.5) * 9,
+      vy: -Math.random() * 8 - 3,
+      size: Math.random() * 7 + 4,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.25,
+      life: 1
+    }));
+
+    const start = performance.now();
+    const duration = 3400;
+
+    function tick(now) {
+      const elapsed = now - start;
+      ctx.clearRect(0, 0, w, h);
+      let alive = false;
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.22;
+        p.vx *= 0.992;
+        p.rot += p.vrot;
+        p.life = Math.max(0, 1 - elapsed / duration);
+        if (p.life > 0.02 && p.y < h + 20) {
+          alive = true;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.globalAlpha = p.life;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
+          ctx.restore();
+        }
+      }
+      if (alive && elapsed < duration) {
+        spinConfettiRaf = requestAnimationFrame(tick);
+      } else {
+        ctx.clearRect(0, 0, w, h);
+        spinConfettiRaf = null;
+      }
+    }
+    spinConfettiRaf = requestAnimationFrame(tick);
+  }
+
+  function renderSpinWinnerCardHtml(winner, isAdmin) {
+    if (!winner) return '';
+    const teammate = winner.teammateName ? winner.teammateName : '';
+    return `
+      <div class="spin-winner-card is-revealed">
+        <div class="spin-winner-crown" aria-hidden="true">&#127942;</div>
+        <div class="spin-winner-kicker">Selected Team</div>
+        <div class="spin-winner-names">
+          <div class="spin-winner-name-main">${escapeHtml(winner.name || 'Participant')}</div>
+          ${teammate ? `<div class="spin-winner-teammate">&amp; ${escapeHtml(teammate)}</div>` : ''}
+        </div>
+        <div class="spin-winner-details">
+          <div class="spin-winner-detail-pill">
+            <span class="spin-detail-label">Register ID</span>
+            <strong class="spin-detail-val">${escapeHtml(winner.registerId || 'Unassigned')}</strong>
+          </div>
+          ${winner.college ? `
+            <div class="spin-winner-detail-pill">
+              <span class="spin-detail-label">College</span>
+              <strong class="spin-detail-val">${escapeHtml(winner.college)}</strong>
+            </div>
+          ` : ''}
+        </div>
+        ${isAdmin ? `
+          <div class="spin-winner-admin-actions">
+            <button type="button" id="spin-remove-winner-btn" class="btn btn-outline btn-sm">Remove Winner from Wheel</button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function pulseSpinPointer() {
+    const ptr = $('spin-pointer');
+    if (!ptr) return;
+    ptr.classList.remove('is-ticking');
+    void ptr.offsetWidth;
+    ptr.classList.add('is-ticking');
+    clearTimeout(spinPointerTickTimeout);
+    spinPointerTickTimeout = setTimeout(() => ptr.classList.remove('is-ticking'), 110);
+  }
+
+  function renderSpinStageShellHtml({ isAdmin }) {
+    return `
+      <div id="spin-live-stage" class="spin-live-stage ${spinRuntime.animationOnly ? 'is-animation-only' : ''}">
+        <canvas id="spin-confetti-canvas" class="spin-confetti-canvas" aria-hidden="true"></canvas>
+
+        <div class="spin-stage-topbar">
+          <div class="spin-stage-title-wrap">
+            <span class="spin-live-chip" id="spin-live-status-chip">
+              <span class="spin-live-dot"></span>
+              <span id="spin-status-text">Waiting</span>
+            </span>
+            <h2 id="spin-wheel-title" class="spin-wheel-title">Al-Bayan Live Spin</h2>
+          </div>
+          <div class="spin-stage-topbar-btns">
+            <button type="button" id="spin-toggle-anim-only-btn" class="btn btn-outline btn-sm spin-anim-toggle-btn">
+              ${spinRuntime.animationOnly ? 'Exit Animation View' : 'Animation Only View'}
+            </button>
+          </div>
+        </div>
+
+        <div id="spin-phase-indicator" class="spin-phase-indicator hidden">
+          <span id="spin-phase-label">Spinning...</span>
+          <span id="spin-countdown-sec" class="spin-countdown-sec">8.0s</span>
+        </div>
+
+        <div class="spin-wheel-arena">
+          <div id="spin-pointer" class="spin-pointer" aria-hidden="true">
+            <svg viewBox="0 0 44 52" width="44" height="52">
+              <defs>
+                <linearGradient id="spinPtrGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#fde047"/>
+                  <stop offset="100%" stop-color="#dc2626"/>
+                </linearGradient>
+              </defs>
+              <path d="M22 50 L4 10 Q22 -2 40 10 Z" fill="url(#spinPtrGrad)" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+              <circle cx="22" cy="14" r="5" fill="#1e1b4b" stroke="#fef08a" stroke-width="2"/>
+            </svg>
+          </div>
+          <div class="spin-wheel-frame">
+            <canvas id="spin-wheel-canvas" class="spin-wheel-canvas"></canvas>
+          </div>
+        </div>
+
+        ${isAdmin ? `
+          <div class="spin-stage-controls">
+            <button type="button" id="spin-go-btn" class="btn spin-go-btn" disabled>
+              &#127922; SPIN WHEEL
+            </button>
+          </div>
+        ` : `
+          <p id="spin-user-hint" class="spin-user-hint">Watch live — when Admin spins, this wheel spins automatically on your screen.</p>
+        `}
+
+        <div id="spin-winner-slot" class="spin-winner-slot"></div>
+      </div>
+    `;
+  }
+
+  function bindSpinStageCommonEvents(isAdmin) {
+    const toggleBtn = $('spin-toggle-anim-only-btn');
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', () => {
+        spinRuntime.animationOnly = !spinRuntime.animationOnly;
+        const stage = $('spin-live-stage');
+        if (stage) stage.classList.toggle('is-animation-only', spinRuntime.animationOnly);
+        toggleBtn.textContent = spinRuntime.animationOnly ? 'Exit Animation View' : 'Animation Only View';
+        setTimeout(() => {
+          drawSpinWheelCanvas($('spin-wheel-canvas'), spinRuntime.data?.items || [], spinRuntime.currentRotationDeg);
+        }, 60);
+      });
+    }
+
+    if (isAdmin) {
+      const goBtn = $('spin-go-btn');
+      if (goBtn) {
+        goBtn.addEventListener('click', async () => {
+          if (!spinRuntime.data || (spinRuntime.data.items || []).length < 2) {
+            toast('Please create a spin wheel with at least 2 teams first.', 'warning');
+            return;
+          }
+          goBtn.disabled = true;
+          goBtn.textContent = 'Starting Spin...';
+          try {
+            await fb.triggerSpinWheel(spinRuntime.data);
+          } catch (err) {
+            toast(err.message, 'error');
+            goBtn.disabled = false;
+            goBtn.innerHTML = '&#127922; SPIN WHEEL';
+          }
+        });
+      }
+    }
+  }
+
+  function syncSpinStageWithData(spinData, isAdmin) {
+    spinRuntime.data = spinData;
+    const canvas = $('spin-wheel-canvas');
+    const titleEl = $('spin-wheel-title');
+    const statusTextEl = $('spin-status-text');
+    const chipEl = $('spin-live-status-chip');
+    const phaseEl = $('spin-phase-indicator');
+    const phaseLbl = $('spin-phase-label');
+    const countdownEl = $('spin-countdown-sec');
+    const winnerSlot = $('spin-winner-slot');
+    const goBtn = $('spin-go-btn');
+    const userHint = $('spin-user-hint');
+
+    if (!canvas) return;
+
+    const bindRemoveWinner = () => {
+      const rmBtn = $('spin-remove-winner-btn');
+      if (rmBtn && spinData?.winner?.userId) {
+        rmBtn.addEventListener('click', async () => {
+          const nm = spinData.winner.name || 'this winner';
+          if (!confirm(`Remove ${nm} from the spin wheel for the next round?`)) return;
+          rmBtn.disabled = true;
+          try {
+            await fb.removeItemFromSpinWheel(spinRuntime.data, spinData.winner.userId);
+            spinRuntime.selectedUserIds.delete(spinData.winner.userId);
+            toast(`${nm} removed from the wheel.`, 'info');
+            const chk = document.querySelector(`[data-spin-user-chk="${spinData.winner.userId}"]`);
+            if (chk) chk.checked = false;
+            const cnt = $('spin-selected-count');
+            if (cnt) cnt.textContent = `${spinRuntime.selectedUserIds.size} selected`;
+          } catch (err) {
+            rmBtn.disabled = false;
+            toast(err.message, 'error');
+          }
+        });
+      }
+    };
+
+    if (!spinData || !Array.isArray(spinData.items) || spinData.items.length === 0) {
+      if (spinAnimRaf) {
+        cancelAnimationFrame(spinAnimRaf);
+        spinAnimRaf = null;
+      }
+      spinRuntime.activeSpinId = '';
+      spinRuntime.currentRotationDeg = 0;
+      if (titleEl) titleEl.textContent = 'Al-Bayan Live Spin';
+      if (statusTextEl) statusTextEl.textContent = 'Waiting';
+      if (chipEl) chipEl.className = 'spin-live-chip is-idle';
+      if (phaseEl) phaseEl.classList.add('hidden');
+      if (winnerSlot) winnerSlot.innerHTML = '';
+      if (goBtn) {
+        goBtn.disabled = true;
+        goBtn.innerHTML = '&#127922; SPIN WHEEL';
+      }
+      if (userHint) {
+        userHint.textContent = 'No spin wheel has been created by Admin yet. Stay here to watch live when created!';
+      }
+      drawSpinWheelCanvas(canvas, [], 0);
+      return;
+    }
+
+    if (titleEl) titleEl.textContent = spinData.title || 'Al-Bayan Live Spin';
+    const items = spinData.items;
+    const n = items.length;
+    const fastMs = Number(spinData.fastDurationMs) || 5000;
+    const slowMs = Number(spinData.slowDurationMs) || 3000;
+    const totalMs = Number(spinData.durationMs) || (fastMs + slowMs);
+
+    if (spinData.status === 'spinning' && spinData.spinId) {
+      const elapsed = Date.now() - (Number(spinData.startedAt) || Date.now());
+      if (elapsed < totalMs) {
+        if (spinRuntime.activeSpinId === spinData.spinId && spinAnimRaf) {
+          return;
+        }
+        if (spinAnimRaf) cancelAnimationFrame(spinAnimRaf);
+        spinRuntime.activeSpinId = spinData.spinId;
+        spinRuntime.lastTickSliceIdx = -1;
+
+        if (winnerSlot) winnerSlot.innerHTML = '';
+        if (statusTextEl) statusTextEl.textContent = 'LIVE SPINNING';
+        if (chipEl) chipEl.className = 'spin-live-chip is-spinning';
+        if (phaseEl) phaseEl.classList.remove('hidden');
+        if (goBtn) {
+          goBtn.disabled = true;
+          goBtn.textContent = 'Spinning...';
+        }
+        if (userHint) {
+          userHint.textContent = 'Live spin in progress! Watch the pointer!';
+        }
+
+        const startDeg = Number(spinData.startRotationDeg) || 0;
+        const targetDeg = Number(spinData.targetRotationDeg) || startDeg + 3600;
+        const deltaDeg = targetDeg - startDeg;
+        const startedAtMs = Number(spinData.startedAt) || Date.now();
+        const sliceDeg = 360 / n;
+
+        const frame = () => {
+          const curCanvas = $('spin-wheel-canvas');
+          if (!curCanvas || state.activePage !== 'spin') {
+            spinAnimRaf = null;
+            return;
+          }
+          const nowElapsed = Math.max(0, Date.now() - startedAtMs);
+          if (nowElapsed >= totalMs) {
+            spinRuntime.currentRotationDeg = targetDeg;
+            drawSpinWheelCanvas(curCanvas, items, targetDeg);
+            spinAnimRaf = null;
+
+            if (statusTextEl) statusTextEl.textContent = 'Winner Selected';
+            if (chipEl) chipEl.className = 'spin-live-chip is-stopped';
+            if (phaseEl) phaseEl.classList.add('hidden');
+            if (winnerSlot && spinData.winner) {
+              winnerSlot.innerHTML = renderSpinWinnerCardHtml(spinData.winner, isAdmin);
+              bindRemoveWinner();
+            }
+            if (goBtn) {
+              goBtn.disabled = n < 2;
+              goBtn.innerHTML = '&#127922; SPIN AGAIN';
+            }
+            if (userHint) {
+              userHint.textContent = 'Spin complete! Stay on this page for the next live spin.';
+            }
+            launchSpinConfetti($('spin-confetti-canvas'));
+            if (isAdmin) {
+              fb.markSpinWheelStopped(spinData.spinId);
+            }
+            return;
+          }
+
+          const progress = evalSpinProgress(nowElapsed, fastMs, slowMs);
+          const curDeg = startDeg + deltaDeg * progress;
+          spinRuntime.currentRotationDeg = curDeg;
+          drawSpinWheelCanvas(curCanvas, items, curDeg);
+
+          // Tick pointer when a slice boundary passes the top selector
+          const ptrAngle = ((360 - (curDeg % 360)) % 360 + 360) % 360;
+          const idxUnder = Math.floor(ptrAngle / sliceDeg) % n;
+          if (idxUnder !== spinRuntime.lastTickSliceIdx) {
+            spinRuntime.lastTickSliceIdx = idxUnder;
+            pulseSpinPointer();
+          }
+
+          if (phaseLbl) {
+            phaseLbl.textContent = nowElapsed < fastMs ? 'Fast Spinning...' : 'Slowing Down...';
+          }
+          if (countdownEl) {
+            countdownEl.textContent = `${Math.max(0, (totalMs - nowElapsed) / 1000).toFixed(1)}s`;
+          }
+
+          spinAnimRaf = requestAnimationFrame(frame);
+        };
+
+        spinAnimRaf = requestAnimationFrame(frame);
+        return;
+      } else {
+        if (isAdmin) fb.markSpinWheelStopped(spinData.spinId);
+      }
+    }
+
+    // Idle or Stopped state
+    if (spinAnimRaf) {
+      cancelAnimationFrame(spinAnimRaf);
+      spinAnimRaf = null;
+    }
+    const finalDeg = Number(spinData.targetRotationDeg) || 0;
+    spinRuntime.currentRotationDeg = finalDeg;
+    spinRuntime.activeSpinId = spinData.spinId || '';
+    drawSpinWheelCanvas(canvas, items, finalDeg);
+    if (phaseEl) phaseEl.classList.add('hidden');
+
+    if (spinData.winner) {
+      if (statusTextEl) statusTextEl.textContent = 'Winner Selected';
+      if (chipEl) chipEl.className = 'spin-live-chip is-stopped';
+      if (winnerSlot) {
+        winnerSlot.innerHTML = renderSpinWinnerCardHtml(spinData.winner, isAdmin);
+        bindRemoveWinner();
+      }
+      if (goBtn) {
+        goBtn.disabled = n < 2;
+        goBtn.innerHTML = '&#127922; SPIN AGAIN';
+      }
+      if (userHint) {
+        userHint.textContent = 'Latest spin result shown below. Stay here to watch the next live spin!';
+      }
+    } else {
+      if (statusTextEl) statusTextEl.textContent = 'Ready';
+      if (chipEl) chipEl.className = 'spin-live-chip is-ready';
+      if (winnerSlot) winnerSlot.innerHTML = '';
+      if (goBtn) {
+        goBtn.disabled = n < 2;
+        goBtn.innerHTML = '&#127922; SPIN WHEEL';
+      }
+      if (userHint) {
+        userHint.textContent = `${n} teams loaded. Watch live — the wheel will spin automatically when Admin starts!`;
+      }
+    }
+  }
+
+  async function renderAdminSpinPage() {
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading live spin wheel...</div>`;
+    try {
+      const [users, existingSpin] = await Promise.all([
+        fb.getAllUsers(),
+        fb.getSpinWheelState()
+      ]);
+      spinRuntime.animationOnly = false;
+      spinRuntime.data = existingSpin;
+      if (existingSpin && Array.isArray(existingSpin.items) && existingSpin.items.length > 0) {
+        spinRuntime.selectedUserIds = new Set(existingSpin.items.map(i => i.userId));
+      } else {
+        spinRuntime.selectedUserIds = new Set();
+      }
+
+      const drawUserPickerList = (searchQuery = '') => {
+        const listEl = $('spin-users-picker-list');
+        if (!listEl) return;
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = users.filter(u =>
+          !q ||
+          (u.name || '').toLowerCase().includes(q) ||
+          (u.teammate?.name || '').toLowerCase().includes(q) ||
+          (u.registerId || '').toLowerCase().includes(q) ||
+          (u.college || '').toLowerCase().includes(q)
+        );
+        if (filtered.length === 0) {
+          listEl.innerHTML = `<p class="muted-text" style="margin:8px 0;">No matching users found.</p>`;
+          return;
+        }
+        listEl.innerHTML = filtered.map(u => {
+          const checked = spinRuntime.selectedUserIds.has(u.id);
+          const team = u.teammate?.name ? `${u.name} & ${u.teammate.name}` : u.name;
+          const college = u.college || u.teammate?.college || '';
+          return `
+            <label class="spin-user-pick-row ${checked ? 'is-checked' : ''}">
+              <input type="checkbox" data-spin-user-chk="${escapeHtml(u.id)}" ${checked ? 'checked' : ''} />
+              <div class="spin-pick-meta">
+                <strong>${escapeHtml(team)}</strong>
+                <div class="muted-text">
+                  ID: <strong>${escapeHtml(u.registerId || 'Unassigned')}</strong>${college ? ` &bull; ${escapeHtml(college)}` : ''}
+                </div>
+              </div>
+            </label>
+          `;
+        }).join('');
+
+        listEl.querySelectorAll('[data-spin-user-chk]').forEach(chk => {
+          chk.addEventListener('change', () => {
+            const uid = chk.getAttribute('data-spin-user-chk');
+            if (chk.checked) spinRuntime.selectedUserIds.add(uid);
+            else spinRuntime.selectedUserIds.delete(uid);
+            chk.closest('.spin-user-pick-row')?.classList.toggle('is-checked', chk.checked);
+            const cnt = $('spin-selected-count');
+            if (cnt) cnt.textContent = `${spinRuntime.selectedUserIds.size} selected`;
+          });
+        });
+      };
+
+      main.innerHTML = `
+        <div class="card spin-admin-card">
+          ${renderSpinStageShellHtml({ isAdmin: true })}
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Create / Manage Spin Wheel</h2>
+              <p class="modal-sub">Select custom teams/users and create the wheel. All users on the Spin page see your wheel and watch live spinning (5s fast + 3s slowdown).</p>
+            </div>
+            <span id="spin-selected-count" class="badge badge-indigo">${spinRuntime.selectedUserIds.size} selected</span>
+          </div>
+
+          <div class="form-group">
+            <label for="spin-title-input">Spin Wheel Title</label>
+            <input type="text" id="spin-title-input" value="${escapeHtml(existingSpin?.title || 'Al-Bayan Live Spin')}" placeholder="e.g. Final Round Draw" />
+          </div>
+
+          <div class="toolbar" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+            <input type="text" id="spin-user-search" class="search-input" style="flex:1 1 220px;" placeholder="Search name, teammate, Register ID, or college..." />
+            <button type="button" id="spin-select-all-btn" class="btn btn-outline btn-sm">Select All</button>
+            <button type="button" id="spin-deselect-all-btn" class="btn btn-ghost btn-sm">Deselect All</button>
+          </div>
+
+          <div id="spin-users-picker-list" class="spin-users-picker-list"></div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; align-items:center;">
+            <button type="button" id="spin-create-btn" class="btn btn-primary">Create / Update Spin Wheel</button>
+            <button type="button" id="spin-clear-btn" class="btn btn-danger btn-sm">Clear Wheel</button>
+          </div>
+        </div>
+      `;
+
+      drawUserPickerList('');
+      bindSpinStageCommonEvents(true);
+
+      $('spin-user-search').addEventListener('input', (e) => {
+        drawUserPickerList(e.target.value);
+      });
+
+      $('spin-select-all-btn').addEventListener('click', () => {
+        users.forEach(u => spinRuntime.selectedUserIds.add(u.id));
+        const cnt = $('spin-selected-count');
+        if (cnt) cnt.textContent = `${spinRuntime.selectedUserIds.size} selected`;
+        drawUserPickerList($('spin-user-search')?.value || '');
+      });
+
+      $('spin-deselect-all-btn').addEventListener('click', () => {
+        spinRuntime.selectedUserIds.clear();
+        const cnt = $('spin-selected-count');
+        if (cnt) cnt.textContent = `0 selected`;
+        drawUserPickerList($('spin-user-search')?.value || '');
+      });
+
+      $('spin-create-btn').addEventListener('click', async () => {
+        const chosen = users.filter(u => spinRuntime.selectedUserIds.has(u.id));
+        if (chosen.length < 2) {
+          toast('Please select at least 2 users/teams to create the spin wheel.', 'warning');
+          return;
+        }
+        const btn = $('spin-create-btn');
+        btn.disabled = true;
+        btn.textContent = 'Creating...';
+        try {
+          await fb.createOrUpdateSpinWheel({
+            title: $('spin-title-input').value.trim() || 'Al-Bayan Live Spin',
+            selectedUsers: chosen
+          });
+          toast(`Spin wheel published with ${chosen.length} teams! Users can watch live on the Spin page.`, 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Create / Update Spin Wheel';
+        }
+      });
+
+      $('spin-clear-btn').addEventListener('click', async () => {
+        if (!confirm('Clear the current spin wheel for all users?')) return;
+        try {
+          await fb.clearSpinWheel();
+          toast('Spin wheel cleared.', 'info');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      syncSpinStageWithData(existingSpin, true);
+
+      spinUnsub = fb.subscribeSpinWheel((liveData) => {
+        if (state.activePage !== 'spin') return;
+        syncSpinStageWithData(liveData, true);
+      });
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  async function renderUserSpinPage() {
+    const main = $('main-content');
+    spinRuntime.animationOnly = false;
+    main.innerHTML = `
+      <div class="card spin-user-card">
+        ${renderSpinStageShellHtml({ isAdmin: false })}
+      </div>
+    `;
+    bindSpinStageCommonEvents(false);
+
+    spinUnsub = fb.subscribeSpinWheel((liveData) => {
+      if (state.activePage !== 'spin') return;
+      syncSpinStageWithData(liveData, false);
+    }, (err) => {
+      toast(err.message, 'error');
+    });
   }
 
   // ==================== ADMIN: RESULT PAGE ====================
