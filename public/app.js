@@ -1112,6 +1112,18 @@ import * as fb from './firebase-service.js';
     }
   }
 
+  function getNavIconSvg(id) {
+    const base = 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    if (id === 'home') return `<svg ${base}><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V10"/></svg>`;
+    if (id === 'users') return `<svg ${base}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+    if (id === 'video') return `<svg ${base}><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m22 8-6 4 6 4V8z"/></svg>`;
+    if (id === 'files') return `<svg ${base}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>`;
+    if (id === 'quiz') return `<svg ${base}><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>`;
+    if (id === 'spin') return `<svg ${base}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M12 3v6.8M12 14.2V21M3 12h6.8M14.2 12H21M5.6 5.6l4.8 4.8M13.6 13.6l4.8 4.8M18.4 5.6l-4.8 4.8M10.4 13.6l-4.8 4.8"/></svg>`;
+    if (id === 'result') return `<svg ${base}><path d="M8 21h8M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/></svg>`;
+    return `<svg ${base}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>`;
+  }
+
   function renderNavMenu() {
     const items = state.role === 'admin'
       ? [
@@ -1136,12 +1148,16 @@ import * as fb from './firebase-service.js';
     list.innerHTML = items.map(item => `
       <li>
         <button type="button" class="nav-item-btn ${state.activePage === item.id ? 'active' : ''}" data-nav="${item.id}">
-          ${item.label}
+          <span class="nav-item-icon">${getNavIconSvg(item.id)}</span>
+          <span>${item.label}</span>
         </button>
       </li>
     `).join('') + `
       <li>
-        <button type="button" class="nav-item-btn logout-btn" id="nav-logout-btn">Logout</button>
+        <button type="button" class="nav-item-btn logout-btn" id="nav-logout-btn">
+          <span class="nav-item-icon">${getNavIconSvg('logout')}</span>
+          <span>Logout</span>
+        </button>
       </li>
     `;
 
@@ -4107,8 +4123,47 @@ import * as fb from './firebase-service.js';
     return clean.slice(0, Math.max(1, maxLen - 1)) + '…';
   }
 
-  function drawSpinWheelCanvas(canvas, items, rotationDeg = 0) {
+  const SPIN_ICON_WHEEL = `<svg class="spin-btn-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2.5v7.3M12 14.2v7.3M2.5 12h7.3M14.2 12h7.3M5.3 5.3l5.1 5.1M13.6 13.6l5.1 5.1M18.7 5.3l-5.1 5.1M10.4 13.6l-5.1 5.1"/></svg>`;
+  const SPIN_ICON_EXPAND = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>`;
+  const SPIN_ICON_COMPRESS = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>`;
+  const SPIN_ICON_TROPHY = `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true"><defs><linearGradient id="trophyG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/></linearGradient></defs><path d="M7 4h10v6.2a5 5 0 0 1-10 0V4z" fill="url(#trophyG)" stroke="#78350f" stroke-width="1.2"/><path d="M7 6H4v1.8A3.2 3.2 0 0 0 7.2 11M17 6h3v1.8A3.2 3.2 0 0 1 16.8 11" stroke="#b45309" stroke-width="1.8" stroke-linecap="round"/><path d="M12 15.2V19M8.5 21h7M9.5 19h5v2h-5z" stroke="#92400e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="#f59e0b"/><path d="M12 6.6l.85 1.7 1.9.28-1.38 1.34.33 1.88L12 10.9l-1.7.9.33-1.88L9.25 8.58l1.9-.28L12 6.6z" fill="#fffbeb"/></svg>`;
+  const SPIN_ICON_ID = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2"/><path d="M6.5 16c.6-1.4 1.5-2 2.5-2s1.9.6 2.5 2M14 10h4M14 14h3"/></svg>`;
+  const SPIN_ICON_COLLEGE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12.5V17c0 1.4 2.7 2.8 6 2.8s6-1.4 6-2.8v-4.5"/><path d="M22 10v5"/></svg>`;
+  const SPIN_ICON_PLUS = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
+  const SPIN_ICON_TRASH = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></svg>`;
+
+  const SPIN_RICH_GRADIENTS = [
+    ['#4f46e5', '#1e1b4b'],
+    ['#f59e0b', '#92400e'],
+    ['#14b8a6', '#115e59'],
+    ['#9333ea', '#3b0764'],
+    ['#f43f5e', '#881337'],
+    ['#3b82f6', '#1e3a8a'],
+    ['#10b981', '#064e3b'],
+    ['#d946ef', '#701a75'],
+    ['#fb923c', '#9a3412'],
+    ['#0ea5e9', '#0c4a6e'],
+    ['#6366f1', '#312e81'],
+    ['#22c55e', '#14532d']
+  ];
+
+  function drawEightPointStar(ctx, cx, cy, outerR, innerR) {
+    ctx.beginPath();
+    const pts = 16;
+    for (let i = 0; i < pts; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const a = -Math.PI / 2 + (i * Math.PI) / 8;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  }
+
+  function drawSpinWheelCanvas(canvas, items, rotationDeg = 0, opts = {}) {
     if (!canvas) return;
+    const { isSpinning = false, winnerIndex = -1 } = opts;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const cssSize = Math.max(220, Math.round(canvas.parentElement?.clientWidth || canvas.clientWidth || 340));
     const targetW = Math.round(cssSize * dpr);
@@ -4126,36 +4181,55 @@ import * as fb from './firebase-service.js';
     const cx = cssSize / 2;
     const cy = cssSize / 2;
     const outerRim = cssSize / 2 - 4;
-    const wheelR = outerRim - Math.max(10, cssSize * 0.036);
+    const rimThickness = Math.max(14, cssSize * 0.048);
+    const wheelR = outerRim - rimThickness;
 
-    // Outer metallic gold rim
+    // 3D beveled metallic gold outer bezel
     const rimGrad = ctx.createLinearGradient(0, 0, cssSize, cssSize);
-    rimGrad.addColorStop(0, '#fde047');
-    rimGrad.addColorStop(0.5, '#f59e0b');
-    rimGrad.addColorStop(1, '#fef08a');
+    rimGrad.addColorStop(0, '#92400e');
+    rimGrad.addColorStop(0.22, '#fef08a');
+    rimGrad.addColorStop(0.45, '#f59e0b');
+    rimGrad.addColorStop(0.68, '#fef9c3');
+    rimGrad.addColorStop(0.88, '#d97706');
+    rimGrad.addColorStop(1, '#78350f');
     ctx.beginPath();
     ctx.arc(cx, cy, outerRim, 0, Math.PI * 2);
     ctx.fillStyle = rimGrad;
     ctx.fill();
 
+    // Inner dark recessed bezel ring
     ctx.beginPath();
-    ctx.arc(cx, cy, wheelR + 2, 0, Math.PI * 2);
+    ctx.arc(cx, cy, wheelR + 4, 0, Math.PI * 2);
     ctx.fillStyle = '#0f172a';
     ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.7)';
+    ctx.stroke();
 
     const list = Array.isArray(items) && items.length > 0 ? items : [];
     const n = list.length;
 
     if (n === 0) {
+      const emptyGrad = ctx.createRadialGradient(cx, cy, wheelR * 0.1, cx, cy, wheelR);
+      emptyGrad.addColorStop(0, '#312e81');
+      emptyGrad.addColorStop(1, '#0f172a');
       ctx.beginPath();
       ctx.arc(cx, cy, wheelR, 0, Math.PI * 2);
-      ctx.fillStyle = '#1e1b4b';
+      ctx.fillStyle = emptyGrad;
       ctx.fill();
-      ctx.fillStyle = '#e0e7ff';
-      ctx.font = `700 ${Math.round(cssSize * 0.048)}px "Plus Jakarta Sans", Inter, sans-serif`;
+
+      drawEightPointStar(ctx, cx, cy, wheelR * 0.42, wheelR * 0.28);
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.12)';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef9c3';
+      ctx.font = `700 ${Math.round(cssSize * 0.044)}px "Plus Jakarta Sans", Inter, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('No teams selected', cx, cy);
+      ctx.fillText('Select Teams to Spin', cx, cy);
       ctx.restore();
       return;
     }
@@ -4169,95 +4243,159 @@ import * as fb from './firebase-service.js';
 
     for (let i = 0; i < n; i++) {
       const item = list[i];
-      // Start slice 0 at 12 o'clock (-PI/2) going clockwise
       const startAngle = -Math.PI / 2 + i * sliceRad;
       const endAngle = startAngle + sliceRad;
       const midAngle = startAngle + sliceRad / 2;
+      const isWinnerSlice = !isSpinning && winnerIndex === i;
+      const pair = SPIN_RICH_GRADIENTS[i % SPIN_RICH_GRADIENTS.length];
+
+      // Rich radial jewel gradient per slice
+      const gx = Math.cos(midAngle) * wheelR * 0.45;
+      const gy = Math.sin(midAngle) * wheelR * 0.45;
+      const sliceGrad = ctx.createRadialGradient(0, 0, wheelR * 0.08, gx, gy, wheelR * 0.95);
+      if (isWinnerSlice) {
+        sliceGrad.addColorStop(0, '#fef9c3');
+        sliceGrad.addColorStop(0.55, '#facc15');
+        sliceGrad.addColorStop(1, '#b45309');
+      } else {
+        sliceGrad.addColorStop(0, pair[0]);
+        sliceGrad.addColorStop(1, pair[1]);
+      }
 
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.arc(0, 0, wheelR, startAngle, endAngle);
       ctx.closePath();
-      ctx.fillStyle = item.color || (i % 2 === 0 ? '#312e81' : '#b45309');
+      ctx.fillStyle = sliceGrad;
       ctx.fill();
-      ctx.lineWidth = Math.max(1.2, cssSize * 0.0045);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+
+      // Subtle glossy arc sheen near outer third
+      ctx.save();
+      ctx.clip();
+      const glossGrad = ctx.createRadialGradient(0, 0, wheelR * 0.55, 0, 0, wheelR);
+      glossGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      glossGrad.addColorStop(0.65, isWinnerSlice ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.1)');
+      glossGrad.addColorStop(1, 'rgba(0,0,0,0.18)');
+      ctx.fillStyle = glossGrad;
+      ctx.fillRect(-wheelR, -wheelR, wheelR * 2, wheelR * 2);
+      ctx.restore();
+
+      // Crisp golden-white slice divider
+      ctx.lineWidth = isWinnerSlice ? Math.max(2.6, cssSize * 0.009) : Math.max(1.2, cssSize * 0.004);
+      ctx.strokeStyle = isWinnerSlice ? '#fef08a' : 'rgba(255, 255, 255, 0.72)';
       ctx.stroke();
 
-      // Label oriented radially toward the outer edge
+      // Slice text
       ctx.save();
       ctx.rotate(midAngle);
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
 
-      const baseFont = n > 24 ? 0.025 : (n > 14 ? 0.031 : (n > 8 ? 0.038 : 0.044));
+      const baseFont = n > 24 ? 0.025 : (n > 14 ? 0.031 : (n > 8 ? 0.037 : 0.043));
       const fontPx = Math.max(8, Math.round(cssSize * baseFont));
       const regText = item.registerId && item.registerId !== 'Unassigned' ? item.registerId : '';
       const nameMax = n > 20 ? 10 : (n > 12 ? 12 : 16);
       const teamLabel = truncateSpinLabel(item.name, nameMax);
-      const labelX = wheelR - Math.max(10, cssSize * 0.038);
+      const labelX = wheelR - Math.max(10, cssSize * 0.036);
 
-      ctx.fillStyle = '#ffffff';
-      ctx.shadowColor = 'rgba(0,0,0,0.45)';
-      ctx.shadowBlur = 3;
+      ctx.fillStyle = isWinnerSlice ? '#1e1b4b' : '#ffffff';
+      ctx.shadowColor = isWinnerSlice ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = isWinnerSlice ? 2 : 4;
 
       if (regText && n <= 20) {
         ctx.font = `800 ${Math.max(8, Math.round(fontPx * 0.88))}px "Plus Jakarta Sans", Inter, sans-serif`;
         ctx.fillText(regText, labelX, -fontPx * 0.48);
-        ctx.font = `600 ${Math.max(7.5, Math.round(fontPx * 0.8))}px "Plus Jakarta Sans", "Noto Sans Malayalam", "Amiri", sans-serif`;
+        ctx.font = `600 ${Math.max(7.5, Math.round(fontPx * 0.78))}px "Plus Jakarta Sans", "Noto Sans Malayalam", "Amiri", sans-serif`;
         ctx.fillText(teamLabel, labelX, fontPx * 0.5);
       } else {
         ctx.font = `700 ${fontPx}px "Plus Jakarta Sans", "Noto Sans Malayalam", "Amiri", sans-serif`;
         ctx.fillText(regText || teamLabel, labelX, 0);
       }
-
       ctx.restore();
     }
 
     ctx.restore();
 
-    // Rim pegs aligned to slice boundaries
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(rotRad);
-    const pegCount = Math.min(36, n);
-    const pegStep = (Math.PI * 2) / pegCount;
-    const pegR = Math.max(2.5, cssSize * 0.011);
-    for (let p = 0; p < pegCount; p++) {
-      const a = -Math.PI / 2 + p * pegStep;
-      const px = Math.cos(a) * (outerRim - (outerRim - wheelR) / 2);
-      const py = Math.sin(a) * (outerRim - (outerRim - wheelR) / 2);
+    // Illuminated chasing marquee bulbs on the outer gold rim
+    const bulbCount = Math.min(36, Math.max(16, n * 2));
+    const bulbStep = (Math.PI * 2) / bulbCount;
+    const bulbRadiusTrack = outerRim - rimThickness / 2;
+    const bulbR = Math.max(2.6, rimThickness * 0.25);
+    const chasePhase = Math.floor(Date.now() / (isSpinning ? 85 : 320)) % 2;
+
+    for (let p = 0; p < bulbCount; p++) {
+      const a = -Math.PI / 2 + p * bulbStep;
+      const px = cx + Math.cos(a) * bulbRadiusTrack;
+      const py = cy + Math.sin(a) * bulbRadiusTrack;
+      const lit = (p % 2 === chasePhase) || (!isSpinning && winnerIndex >= 0);
+
+      if (lit) {
+        const glow = ctx.createRadialGradient(px, py, bulbR * 0.1, px, py, bulbR * 2.4);
+        glow.addColorStop(0, 'rgba(255, 251, 235, 0.95)');
+        glow.addColorStop(0.5, 'rgba(250, 204, 21, 0.55)');
+        glow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.beginPath();
+        ctx.arc(px, py, bulbR * 2.4, 0, Math.PI * 2);
+        ctx.fillStyle = glow;
+        ctx.fill();
+      }
+
       ctx.beginPath();
-      ctx.arc(px, py, pegR, 0, Math.PI * 2);
-      ctx.fillStyle = p % 2 === 0 ? '#ffffff' : '#fef08a';
+      ctx.arc(px, py, bulbR, 0, Math.PI * 2);
+      ctx.fillStyle = lit ? '#fffbeb' : '#92400e';
       ctx.fill();
     }
-    ctx.restore();
 
-    // Center hub emblem
-    const hubR = Math.max(22, cssSize * 0.11);
-    const hubGrad = ctx.createRadialGradient(cx - hubR * 0.25, cy - hubR * 0.25, 2, cx, cy, hubR);
-    hubGrad.addColorStop(0, '#fef08a');
-    hubGrad.addColorStop(0.55, '#eab308');
-    hubGrad.addColorStop(1, '#92400e');
+    // Center hub with subtle shadow & Islamic 8-point geometric star crest
+    const hubR = Math.max(26, cssSize * 0.125);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 12;
+    const hubGrad = ctx.createRadialGradient(cx - hubR * 0.3, cy - hubR * 0.3, 2, cx, cy, hubR);
+    hubGrad.addColorStop(0, '#fef9c3');
+    hubGrad.addColorStop(0.45, '#facc15');
+    hubGrad.addColorStop(0.82, '#b45309');
+    hubGrad.addColorStop(1, '#78350f');
     ctx.beginPath();
     ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
     ctx.fillStyle = hubGrad;
     ctx.fill();
-    ctx.lineWidth = Math.max(2.5, cssSize * 0.01);
+    ctx.restore();
+
+    ctx.lineWidth = Math.max(2, cssSize * 0.008);
     ctx.strokeStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
     ctx.stroke();
 
+    const innerHubGrad = ctx.createRadialGradient(cx, cy - hubR * 0.2, 2, cx, cy, hubR * 0.78);
+    innerHubGrad.addColorStop(0, '#3730a3');
+    innerHubGrad.addColorStop(1, '#0f172a');
     ctx.beginPath();
-    ctx.arc(cx, cy, hubR * 0.72, 0, Math.PI * 2);
-    ctx.fillStyle = '#1e1b4b';
+    ctx.arc(cx, cy, hubR * 0.76, 0, Math.PI * 2);
+    ctx.fillStyle = innerHubGrad;
     ctx.fill();
 
-    ctx.fillStyle = '#fef08a';
-    ctx.font = `800 ${Math.max(10, Math.round(hubR * 0.36))}px "Playfair Display", Georgia, serif`;
+    // Rotating delicate 8-point Islamic star inside center hub
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((rotationDeg * 0.25 * Math.PI) / 180);
+    drawEightPointStar(ctx, 0, 0, hubR * 0.62, hubR * 0.42);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.2)';
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = '#fde047';
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = '#fef9c3';
+    ctx.font = `800 ${Math.max(9, Math.round(hubR * 0.3))}px "Playfair Display", Georgia, serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SPIN', cx, cy + 0.5);
+    ctx.fillText('AL-BAYAN', cx, cy - hubR * 0.02);
+    ctx.fillStyle = '#fde047';
+    ctx.font = `700 ${Math.max(7, Math.round(hubR * 0.19))}px "Plus Jakarta Sans", Inter, sans-serif`;
+    ctx.fillText('SPIN', cx, cy + hubR * 0.27);
 
     ctx.restore();
   }
@@ -4328,7 +4466,9 @@ import * as fb from './firebase-service.js';
     const teammate = winner.teammateName ? winner.teammateName : '';
     return `
       <div class="spin-winner-card is-revealed">
-        <div class="spin-winner-crown" aria-hidden="true">&#127942;</div>
+        <div class="spin-winner-crown-halo">
+          ${SPIN_ICON_TROPHY}
+        </div>
         <div class="spin-winner-kicker">Selected Team</div>
         <div class="spin-winner-names">
           <div class="spin-winner-name-main">${escapeHtml(winner.name || 'Participant')}</div>
@@ -4336,19 +4476,21 @@ import * as fb from './firebase-service.js';
         </div>
         <div class="spin-winner-details">
           <div class="spin-winner-detail-pill">
-            <span class="spin-detail-label">Register ID</span>
+            <span class="spin-detail-label">${SPIN_ICON_ID} Register ID</span>
             <strong class="spin-detail-val">${escapeHtml(winner.registerId || 'Unassigned')}</strong>
           </div>
           ${winner.college ? `
             <div class="spin-winner-detail-pill">
-              <span class="spin-detail-label">College</span>
+              <span class="spin-detail-label">${SPIN_ICON_COLLEGE} College</span>
               <strong class="spin-detail-val">${escapeHtml(winner.college)}</strong>
             </div>
           ` : ''}
         </div>
         ${isAdmin ? `
           <div class="spin-winner-admin-actions">
-            <button type="button" id="spin-remove-winner-btn" class="btn btn-outline btn-sm">Remove Winner from Wheel</button>
+            <button type="button" id="spin-remove-winner-btn" class="btn btn-outline btn-sm spin-icon-btn">
+              ${SPIN_ICON_TRASH}<span>Remove Winner from Wheel</span>
+            </button>
           </div>
         ` : ''}
       </div>
@@ -4368,6 +4510,9 @@ import * as fb from './firebase-service.js';
   function renderSpinStageShellHtml({ isAdmin }) {
     return `
       <div id="spin-live-stage" class="spin-live-stage ${spinRuntime.animationOnly ? 'is-animation-only' : ''}">
+        <div class="spin-aurora-orb orb-a" aria-hidden="true"></div>
+        <div class="spin-aurora-orb orb-b" aria-hidden="true"></div>
+        <div class="spin-geo-pattern" aria-hidden="true"></div>
         <canvas id="spin-confetti-canvas" class="spin-confetti-canvas" aria-hidden="true"></canvas>
 
         <div class="spin-stage-topbar">
@@ -4379,8 +4524,8 @@ import * as fb from './firebase-service.js';
             <h2 id="spin-wheel-title" class="spin-wheel-title">Al-Bayan Live Spin</h2>
           </div>
           <div class="spin-stage-topbar-btns">
-            <button type="button" id="spin-toggle-anim-only-btn" class="btn btn-outline btn-sm spin-anim-toggle-btn">
-              ${spinRuntime.animationOnly ? 'Exit Animation View' : 'Animation Only View'}
+            <button type="button" id="spin-toggle-anim-only-btn" class="btn btn-outline btn-sm spin-anim-toggle-btn spin-icon-btn">
+              ${spinRuntime.animationOnly ? `${SPIN_ICON_COMPRESS}<span>Exit Animation View</span>` : `${SPIN_ICON_EXPAND}<span>Animation Only View</span>`}
             </button>
           </div>
         </div>
@@ -4392,15 +4537,23 @@ import * as fb from './firebase-service.js';
 
         <div class="spin-wheel-arena">
           <div id="spin-pointer" class="spin-pointer" aria-hidden="true">
-            <svg viewBox="0 0 44 52" width="44" height="52">
+            <svg viewBox="0 0 54 62" width="54" height="62">
               <defs>
-                <linearGradient id="spinPtrGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#fde047"/>
-                  <stop offset="100%" stop-color="#dc2626"/>
+                <linearGradient id="spinPtrGold" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#fef9c3"/>
+                  <stop offset="45%" stop-color="#f59e0b"/>
+                  <stop offset="100%" stop-color="#92400e"/>
+                </linearGradient>
+                <linearGradient id="spinPtrRuby" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#fb7185"/>
+                  <stop offset="55%" stop-color="#e11d48"/>
+                  <stop offset="100%" stop-color="#881337"/>
                 </linearGradient>
               </defs>
-              <path d="M22 50 L4 10 Q22 -2 40 10 Z" fill="url(#spinPtrGrad)" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
-              <circle cx="22" cy="14" r="5" fill="#1e1b4b" stroke="#fef08a" stroke-width="2"/>
+              <path d="M27 59 L6 16 Q27 -1 48 16 Z" fill="url(#spinPtrGold)" stroke="#fffbeb" stroke-width="2.6" stroke-linejoin="round"/>
+              <path d="M27 50 L12 19 Q27 7 42 19 Z" fill="url(#spinPtrRuby)"/>
+              <circle cx="27" cy="18" r="8" fill="#1e1b4b" stroke="#fde047" stroke-width="2.5"/>
+              <circle cx="27" cy="18" r="3.4" fill="#fef08a"/>
             </svg>
           </div>
           <div class="spin-wheel-frame">
@@ -4410,8 +4563,8 @@ import * as fb from './firebase-service.js';
 
         ${isAdmin ? `
           <div class="spin-stage-controls">
-            <button type="button" id="spin-go-btn" class="btn spin-go-btn" disabled>
-              &#127922; SPIN WHEEL
+            <button type="button" id="spin-go-btn" class="btn spin-go-btn spin-icon-btn" disabled>
+              ${SPIN_ICON_WHEEL}<span>SPIN WHEEL</span>
             </button>
           </div>
         ` : `
@@ -4430,9 +4583,14 @@ import * as fb from './firebase-service.js';
         spinRuntime.animationOnly = !spinRuntime.animationOnly;
         const stage = $('spin-live-stage');
         if (stage) stage.classList.toggle('is-animation-only', spinRuntime.animationOnly);
-        toggleBtn.textContent = spinRuntime.animationOnly ? 'Exit Animation View' : 'Animation Only View';
+        toggleBtn.innerHTML = spinRuntime.animationOnly
+          ? `${SPIN_ICON_COMPRESS}<span>Exit Animation View</span>`
+          : `${SPIN_ICON_EXPAND}<span>Animation Only View</span>`;
         setTimeout(() => {
-          drawSpinWheelCanvas($('spin-wheel-canvas'), spinRuntime.data?.items || [], spinRuntime.currentRotationDeg);
+          drawSpinWheelCanvas($('spin-wheel-canvas'), spinRuntime.data?.items || [], spinRuntime.currentRotationDeg, {
+            isSpinning: Boolean(spinAnimRaf),
+            winnerIndex: spinRuntime.data?.winner ? (spinRuntime.data.winnerIndex ?? -1) : -1
+          });
         }, 60);
       });
     }
@@ -4452,7 +4610,7 @@ import * as fb from './firebase-service.js';
           } catch (err) {
             toast(err.message, 'error');
             goBtn.disabled = false;
-            goBtn.innerHTML = '&#127922; SPIN WHEEL';
+            goBtn.innerHTML = `${SPIN_ICON_WHEEL}<span>SPIN WHEEL</span>`;
           }
         });
       }
@@ -4511,12 +4669,12 @@ import * as fb from './firebase-service.js';
       if (winnerSlot) winnerSlot.innerHTML = '';
       if (goBtn) {
         goBtn.disabled = true;
-        goBtn.innerHTML = '&#127922; SPIN WHEEL';
+        goBtn.innerHTML = `${SPIN_ICON_WHEEL}<span>SPIN WHEEL</span>`;
       }
       if (userHint) {
         userHint.textContent = 'No spin wheel has been created by Admin yet. Stay here to watch live when created!';
       }
-      drawSpinWheelCanvas(canvas, [], 0);
+      drawSpinWheelCanvas(canvas, [], 0, { isSpinning: false, winnerIndex: -1 });
       return;
     }
 
@@ -4543,7 +4701,8 @@ import * as fb from './firebase-service.js';
         if (phaseEl) phaseEl.classList.remove('hidden');
         if (goBtn) {
           goBtn.disabled = true;
-          goBtn.textContent = 'Spinning...';
+          goBtn.classList.add('is-spinning');
+          goBtn.innerHTML = `${SPIN_ICON_WHEEL}<span>Spinning...</span>`;
         }
         if (userHint) {
           userHint.textContent = 'Live spin in progress! Watch the pointer!';
@@ -4564,7 +4723,10 @@ import * as fb from './firebase-service.js';
           const nowElapsed = Math.max(0, Date.now() - startedAtMs);
           if (nowElapsed >= totalMs) {
             spinRuntime.currentRotationDeg = targetDeg;
-            drawSpinWheelCanvas(curCanvas, items, targetDeg);
+            drawSpinWheelCanvas(curCanvas, items, targetDeg, {
+              isSpinning: false,
+              winnerIndex: Number.isInteger(spinData.winnerIndex) ? spinData.winnerIndex : -1
+            });
             spinAnimRaf = null;
 
             if (statusTextEl) statusTextEl.textContent = 'Winner Selected';
@@ -4576,7 +4738,8 @@ import * as fb from './firebase-service.js';
             }
             if (goBtn) {
               goBtn.disabled = n < 2;
-              goBtn.innerHTML = '&#127922; SPIN AGAIN';
+              goBtn.classList.remove('is-spinning');
+              goBtn.innerHTML = `${SPIN_ICON_WHEEL}<span>SPIN AGAIN</span>`;
             }
             if (userHint) {
               userHint.textContent = 'Spin complete! Stay on this page for the next live spin.';
@@ -4591,7 +4754,7 @@ import * as fb from './firebase-service.js';
           const progress = evalSpinProgress(nowElapsed, fastMs, slowMs);
           const curDeg = startDeg + deltaDeg * progress;
           spinRuntime.currentRotationDeg = curDeg;
-          drawSpinWheelCanvas(curCanvas, items, curDeg);
+          drawSpinWheelCanvas(curCanvas, items, curDeg, { isSpinning: true, winnerIndex: -1 });
 
           // Tick pointer when a slice boundary passes the top selector
           const ptrAngle = ((360 - (curDeg % 360)) % 360 + 360) % 360;
@@ -4626,7 +4789,10 @@ import * as fb from './firebase-service.js';
     const finalDeg = Number(spinData.targetRotationDeg) || 0;
     spinRuntime.currentRotationDeg = finalDeg;
     spinRuntime.activeSpinId = spinData.spinId || '';
-    drawSpinWheelCanvas(canvas, items, finalDeg);
+    drawSpinWheelCanvas(canvas, items, finalDeg, {
+      isSpinning: false,
+      winnerIndex: spinData.winner && Number.isInteger(spinData.winnerIndex) ? spinData.winnerIndex : -1
+    });
     if (phaseEl) phaseEl.classList.add('hidden');
 
     if (spinData.winner) {
@@ -4638,7 +4804,8 @@ import * as fb from './firebase-service.js';
       }
       if (goBtn) {
         goBtn.disabled = n < 2;
-        goBtn.innerHTML = '&#127922; SPIN AGAIN';
+        goBtn.classList.remove('is-spinning');
+        goBtn.innerHTML = `${SPIN_ICON_WHEEL}<span>SPIN AGAIN</span>`;
       }
       if (userHint) {
         userHint.textContent = 'Latest spin result shown below. Stay here to watch the next live spin!';
@@ -4649,7 +4816,8 @@ import * as fb from './firebase-service.js';
       if (winnerSlot) winnerSlot.innerHTML = '';
       if (goBtn) {
         goBtn.disabled = n < 2;
-        goBtn.innerHTML = '&#127922; SPIN WHEEL';
+        goBtn.classList.remove('is-spinning');
+        goBtn.innerHTML = `${SPIN_ICON_WHEEL}<span>SPIN WHEEL</span>`;
       }
       if (userHint) {
         userHint.textContent = `${n} teams loaded. Watch live — the wheel will spin automatically when Admin starts!`;
@@ -4745,8 +4913,8 @@ import * as fb from './firebase-service.js';
           <div id="spin-users-picker-list" class="spin-users-picker-list"></div>
 
           <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; align-items:center;">
-            <button type="button" id="spin-create-btn" class="btn btn-primary">Create / Update Spin Wheel</button>
-            <button type="button" id="spin-clear-btn" class="btn btn-danger btn-sm">Clear Wheel</button>
+            <button type="button" id="spin-create-btn" class="btn btn-primary spin-icon-btn">${SPIN_ICON_PLUS}<span>Create / Update Spin Wheel</span></button>
+            <button type="button" id="spin-clear-btn" class="btn btn-danger btn-sm spin-icon-btn">${SPIN_ICON_TRASH}<span>Clear Wheel</span></button>
           </div>
         </div>
       `;
@@ -4791,7 +4959,7 @@ import * as fb from './firebase-service.js';
           toast(err.message, 'error');
         } finally {
           btn.disabled = false;
-          btn.textContent = 'Create / Update Spin Wheel';
+          btn.innerHTML = `${SPIN_ICON_PLUS}<span>Create / Update Spin Wheel</span>`;
         }
       });
 
