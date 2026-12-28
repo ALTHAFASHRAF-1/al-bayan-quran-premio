@@ -8144,19 +8144,15 @@ import * as fb from './firebase-service.js';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
 
-    overlay.innerHTML = `
-      <div class="fr-poster-toolbar">
-        <button type="button" id="fr-poster-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">
-          ${SPIN_ICON_EXPAND}
-        </button>
-        <button type="button" id="fr-poster-print-btn" class="btn btn-outline btn-sm fr-toolbar-btn">
-          ${FR_ICON_PRINT}<span>Print / PDF</span>
-        </button>
-        <button type="button" id="fr-poster-close-btn" class="btn btn-danger btn-sm fr-toolbar-btn">
-          &times; Close
-        </button>
-      </div>
+    const renderAvatar = (pic, fullName, cls = '') => {
+      const initial = escapeHtml((String(fullName || 'U').trim()[0] || 'U').toUpperCase());
+      if (pic) {
+        return `<img src="${escapeHtml(pic)}" alt="${escapeHtml(fullName || 'Participant')}" class="fr-poster-avatar ${cls}" draggable="false" />`;
+      }
+      return `<div class="fr-poster-avatar fr-poster-avatar-fallback ${cls}" aria-hidden="true">${initial}</div>`;
+    };
 
+    overlay.innerHTML = `
       <article class="fr-poster-sheet ${isTotal ? 'is-total' : 'is-program'}">
         <header class="fr-poster-hero">
           <div class="fr-poster-banner-wrap">
@@ -8165,39 +8161,38 @@ import * as fb from './firebase-service.js';
           <div class="fr-poster-header">
             <span class="fr-poster-eyebrow">Official Final Round Scoreboard &bull; ${rows.length} Teams</span>
             <h1 class="fr-poster-title">${escapeHtml(posterTitle)}</h1>
-            <div class="fr-poster-subline">Al-Bayan Qur'an Premio &bull; Live Stage Results</div>
+          </div>
+          <div class="fr-poster-toolbar">
+            <button type="button" id="fr-poster-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">
+              ${SPIN_ICON_EXPAND}
+            </button>
+            <button type="button" id="fr-poster-print-btn" class="btn btn-outline btn-sm fr-toolbar-btn" title="Print / Save PDF">
+              ${FR_ICON_PRINT}<span>PDF</span>
+            </button>
+            <button type="button" id="fr-poster-close-btn" class="qr-ov-close-icon" title="Close" aria-label="Close">&times;</button>
           </div>
         </header>
 
-        <div class="fr-poster-list ${rows.length > 8 ? 'is-extra-dense' : ''}">
+        <div class="fr-poster-list">
           ${rows.map((r, idx) => {
             const rank = idx + 1;
             const rankCls = isTotal
               ? (rank === 1 ? 'is-gold' : (rank === 2 ? 'is-silver' : (rank === 3 ? 'is-bronze' : '')))
               : '';
             const u = r.user;
-            const teammate = u.teammate?.name || '';
-            const college = u.college || u.teammate?.college || '';
+            const t = u.teammate || {};
+            const teammate = t.name || '';
+            const college = u.college || t.college || '';
             return `
               <div class="fr-poster-row ${rankCls}">
                 <div class="fr-poster-rank ${rankCls}">${rank}</div>
+                <div class="fr-poster-avatars">
+                  ${renderAvatar(u.profilePic, u.name, rankCls)}
+                  ${teammate || t.profilePic ? renderAvatar(t.profilePic, teammate || u.name, rankCls) : ''}
+                </div>
                 <div class="fr-poster-team">
-                  <div class="fr-poster-team-top">
-                    <span class="fr-poster-name">${escapeHtml(u.name)}${teammate ? ` <span class="fr-poster-amp">&amp;</span> ${escapeHtml(teammate)}` : ''}</span>
-                    ${u.codeLetter ? `<span class="fr-poster-code-badge">${escapeHtml(u.codeLetter)}</span>` : ''}
-                  </div>
-                  <div class="fr-poster-meta">
-                    <span>ID: <strong>${escapeHtml(u.registerId || 'Unassigned')}</strong></span>
-                    ${college ? `<span>&bull; ${escapeHtml(college)}</span>` : ''}
-                  </div>
-                  ${isTotal ? `
-                    <div class="fr-poster-breakdown">
-                      <span>Qira'th: <strong>${formatScoreNum(r.qirath)}</strong></span>
-                      <span>Thanafus: <strong>${formatScoreNum(r.munafasa)}</strong></span>
-                      <span>Quiz: <strong>${formatScoreNum(r.quiz)}</strong></span>
-                      <span>Special: <strong>${formatScoreNum(r.special)}</strong></span>
-                    </div>
-                  ` : ''}
+                  <div class="fr-poster-name">${escapeHtml(u.name)}${teammate ? ` <span class="fr-poster-amp">&amp;</span> ${escapeHtml(teammate)}` : ''}</div>
+                  ${college ? `<div class="fr-poster-college">${escapeHtml(college)}</div>` : ''}
                 </div>
                 <div class="fr-poster-score-box ${rankCls}">
                   <div class="fr-poster-score-num">${formatScoreNum(r.score)}</div>
@@ -8209,13 +8204,14 @@ import * as fb from './firebase-service.js';
         </div>
 
         <footer class="fr-poster-footer">
-          <span>Al-Bayan Qur'an Premio &bull; Official Final Round Poster</span>
+          <span>Al-Bayan Qur'an Premio &bull; Official Final Round Results</span>
           <span>${escapeHtml(formatDateTime(new Date().toISOString()))}</span>
         </footer>
       </article>
     `;
 
     document.body.appendChild(overlay);
+    overlay.requestFullscreen?.().catch(() => {});
 
     const closePoster = () => {
       if (document.fullscreenElement === overlay) {
