@@ -5220,9 +5220,9 @@ import * as fb from './firebase-service.js';
       ctx.fillStyle = isWinner ? '#1e1b4b' : '#ffffff';
       ctx.shadowColor = isWinner ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.45)';
       ctx.shadowBlur = 4;
-      const fontSz = Math.round(cssSize * (n <= 2 ? 0.19 : (n <= 4 ? 0.145 : 0.12)));
-      ctx.font = `900 ${fontSz}px "Cinzel Decorative", "Cinzel", "Playfair Display", Georgia, serif`;
-      ctx.fillText(letter, 0, 3);
+      const fontSz = Math.round(cssSize * (n <= 2 ? 0.17 : (n <= 4 ? 0.13 : 0.105)));
+      ctx.font = `900 ${fontSz}px "Unbounded", "Righteous", "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText(letter, 0, 2);
       ctx.restore();
     }
 
@@ -5321,7 +5321,7 @@ import * as fb from './firebase-service.js';
 
     document.body.appendChild(popup);
     if (document.fonts && document.fonts.load) {
-      document.fonts.load('900 48px "Cinzel Decorative"').catch(() => {});
+      document.fonts.load('900 48px "Unbounded"').catch(() => {});
     }
     const canvas = popup.querySelector('#reg-code-wheel-canvas');
     const statusEl = popup.querySelector('#reg-spin-status');
@@ -5360,6 +5360,17 @@ import * as fb from './firebase-service.js';
         drawCodeLetterWheelCanvas(canvas, availableLetters, targetDeg, chosenLetter);
         codeSpinAnimRaf = null;
 
+        // Save to Firestore the EXACT moment the pointer stops on the winning code letter
+        // (not before the spin finishes, and without waiting for the celebration popup to close).
+        fb.assignUserCodeLetter(user.id, chosenLetter)
+          .then(() => {
+            if (typeof onAssigned === 'function') onAssigned(chosenLetter);
+            toast(`Code letter ${chosenLetter} assigned to ${user.name}!`, 'success');
+          })
+          .catch((err) => {
+            toast(err.message, 'error');
+          });
+
         statusEl.classList.add('hidden');
         wheelWrap.classList.add('is-faded');
         resultBox.innerHTML = `
@@ -5373,22 +5384,12 @@ import * as fb from './firebase-service.js';
         resultBox.classList.remove('hidden');
         launchSpinConfetti(popup.querySelector('#reg-spin-confetti'));
 
-        // Save to Firestore only AFTER the spin AND reveal animation finish,
-        // so the user does not see their code letter early on the Registration page.
-        codeSpinTimer = setTimeout(async () => {
-          try {
-            await fb.assignUserCodeLetter(user.id, chosenLetter);
-            if (typeof onAssigned === 'function') onAssigned(chosenLetter);
-            toast(`Code letter ${chosenLetter} assigned to ${user.name}!`, 'success');
-          } catch (err) {
-            toast(err.message, 'error');
-          } finally {
-            if (popup.isConnected) {
-              popup.classList.add('is-closing');
-              setTimeout(() => {
-                if (popup.isConnected) popup.remove();
-              }, 280);
-            }
+        codeSpinTimer = setTimeout(() => {
+          if (popup.isConnected) {
+            popup.classList.add('is-closing');
+            setTimeout(() => {
+              if (popup.isConnected) popup.remove();
+            }, 280);
           }
         }, 2600);
         return;
