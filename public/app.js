@@ -177,7 +177,7 @@ import * as fb from './firebase-service.js';
 
   function getAllowedPages(role) {
     return role === 'admin'
-      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'elimination', 'result']
+      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'qirath', 'elimination', 'result']
       : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'elimination'];
   }
 
@@ -842,6 +842,7 @@ import * as fb from './firebase-service.js';
     if (page === 'spin') return 'Spin';
     if (page === 'registration') return 'Registration';
     if (page === 'thanafus') return 'Thanafus';
+    if (page === 'qirath') return "Qir'ath";
     if (page === 'elimination') return 'Elimination';
     if (page === 'result') return 'Result';
     return 'Home';
@@ -891,6 +892,7 @@ import * as fb from './firebase-service.js';
   let thanafusTimerInterval = null;
   let thanafusAutoCloseTimer = null;
   let thDismissedOppSpinId = '';
+  let qirathTimerRaf = null;
 
   function cleanupAdminLiveSubscriptions() {
     if (adminUsersUnsub) {
@@ -949,6 +951,10 @@ import * as fb from './firebase-service.js';
       clearTimeout(thanafusAutoCloseTimer);
       thanafusAutoCloseTimer = null;
     }
+    if (qirathTimerRaf) {
+      cancelAnimationFrame(qirathTimerRaf);
+      qirathTimerRaf = null;
+    }
     const pop = $('spin-winner-popup');
     if (pop) pop.remove();
     const cpop = $('reg-code-spin-popup');
@@ -965,6 +971,8 @@ import * as fb from './firebase-service.js';
     if (thOpp) thOpp.remove();
     const thConf = $('th-confirm-modal');
     if (thConf) thConf.remove();
+    const qrOv = $('qr-present-overlay');
+    if (qrOv) qrOv.remove();
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -1182,6 +1190,7 @@ import * as fb from './firebase-service.js';
     if (id === 'spin') return `<svg ${base}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M12 3v6.8M12 14.2V21M3 12h6.8M14.2 12H21M5.6 5.6l4.8 4.8M13.6 13.6l4.8 4.8M18.4 5.6l-4.8 4.8M10.4 13.6l-4.8 4.8"/></svg>`;
     if (id === 'registration') return `<svg ${base}><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9z"/><path d="m9 13 2 2 4-4"/></svg>`;
     if (id === 'thanafus') return `<svg ${base}><path d="m14.5 17.5-10-10V4h3.5l10 10"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/><path d="m14.5 6.5 3-3H21v3.5l-3 3"/><path d="m5 14 4 4"/><path d="m7 17-3 3"/><path d="m3 19 2 2"/></svg>`;
+    if (id === 'qirath') return `<svg ${base}><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v17H4.5A2.5 2.5 0 0 1 2 17.5z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v17h7.5a2.5 2.5 0 0 0 2.5-2.5z"/><path d="M6 7h3M6 11h3M15 7h3M15 11h3"/></svg>`;
     if (id === 'elimination') return `<svg ${base}><path d="M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4z"/><path d="m9 12 2 2 4-4"/></svg>`;
     if (id === 'result') return `<svg ${base}><path d="M8 21h8M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/></svg>`;
     return `<svg ${base}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>`;
@@ -1198,6 +1207,7 @@ import * as fb from './firebase-service.js';
           { id: 'spin', label: 'Spin' },
           { id: 'registration', label: 'Registration' },
           { id: 'thanafus', label: 'Thanafus' },
+          { id: 'qirath', label: "Qir'ath" },
           { id: 'elimination', label: 'Elimination' },
           { id: 'result', label: 'Result' }
         ]
@@ -1297,6 +1307,8 @@ import * as fb from './firebase-service.js';
     } else if (target === 'thanafus') {
       if (state.role === 'admin') renderAdminThanafusPage();
       else renderUserThanafusPage();
+    } else if (target === 'qirath' && state.role === 'admin') {
+      renderAdminQirathPage();
     } else if (target === 'elimination') {
       if (state.role === 'admin') renderAdminResultPage();
       else renderUserResultPage();
@@ -6994,6 +7006,627 @@ import * as fb from './firebase-service.js';
         regData = liveReg;
         render();
       });
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  // ==================== ADMIN: QIR'ATH STAGE PRESENTATION (ADMIN ONLY) ====================
+  function qirathSlotHasContent(slot) {
+    if (!slot) return false;
+    return Boolean(slot.imageUrl || (slot.text && slot.text.trim()) || (Array.isArray(slot.questions) && slot.questions.some(q => q && q.text && q.text.trim())));
+  }
+
+  function buildQirathSlides(slot) {
+    const slides = [];
+    if (slot.imageUrl) {
+      slides.push({
+        type: 'image',
+        label: "Qur'an Image",
+        imageUrl: slot.imageUrl,
+        timer: Number(slot.imageTimer) || 30
+      });
+    }
+    if (slot.text && slot.text.trim()) {
+      slides.push({
+        type: 'text',
+        label: "Qur'an Text (Without Harakath)",
+        text: slot.text.trim(),
+        timer: Number(slot.textTimer) || 30
+      });
+    }
+    const qs = Array.isArray(slot.questions) ? slot.questions.filter(q => q && q.text && q.text.trim()) : [];
+    qs.forEach((q, idx) => {
+      slides.push({
+        type: 'question',
+        label: qs.length > 1 ? `Question ${idx + 1} of ${qs.length}` : 'Question',
+        qIndex: idx + 1,
+        qTotal: qs.length,
+        text: q.text.trim(),
+        dir: q.dir || 'auto',
+        timer: Number(q.timer) || 30
+      });
+    });
+    return slides;
+  }
+
+  function openQirathPresentationOverlay(qirathData, onUsedChanged) {
+    const prev = $('qr-present-overlay');
+    if (prev) prev.remove();
+    if (qirathTimerRaf) {
+      cancelAnimationFrame(qirathTimerRaf);
+      qirathTimerRaf = null;
+    }
+
+    const usedSet = new Set(qirathData.usedNumbers || []);
+    let activeNum = null;
+    let slides = [];
+    let slideIdx = 0; // slides.length === Exit screen
+
+    const overlay = document.createElement('div');
+    overlay.id = 'qr-present-overlay';
+    overlay.className = 'qr-present-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    document.body.appendChild(overlay);
+
+    const stopTimer = () => {
+      if (qirathTimerRaf) {
+        cancelAnimationFrame(qirathTimerRaf);
+        qirathTimerRaf = null;
+      }
+    };
+
+    const closeAll = () => {
+      stopTimer();
+      if (document.fullscreenElement === overlay) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      if (overlay.isConnected) overlay.remove();
+      document.removeEventListener('keydown', onEsc);
+    };
+
+    const onEsc = (e) => {
+      if (e.key === 'Escape') closeAll();
+    };
+    document.addEventListener('keydown', onEsc);
+
+    const runSlideTimer = (seconds, valEl, barEl, badgeEl) => {
+      stopTimer();
+      const totalMs = Math.max(1000, (Number(seconds) || 30) * 1000);
+      const startMs = Date.now();
+      const tick = () => {
+        if (!valEl || !valEl.isConnected) {
+          qirathTimerRaf = null;
+          return;
+        }
+        const elapsed = Date.now() - startMs;
+        const remainMs = Math.max(0, totalMs - elapsed);
+        const pct = Math.max(0, Math.min(100, (remainMs / totalMs) * 100));
+        valEl.textContent = formatCountdownMmSs(remainMs / 1000);
+        if (barEl) barEl.style.width = `${pct.toFixed(2)}%`;
+
+        const isWarn = remainMs > 0 && remainMs <= 10000;
+        const isEnd = remainMs <= 0;
+        valEl.classList.toggle('is-warn', isWarn);
+        valEl.classList.toggle('is-ended', isEnd);
+        if (barEl) {
+          barEl.classList.toggle('is-warn', isWarn);
+          barEl.classList.toggle('is-ended', isEnd);
+        }
+        if (badgeEl && isEnd) {
+          badgeEl.textContent = "Time's Up";
+          badgeEl.classList.add('is-ended');
+        }
+        if (remainMs <= 0) {
+          qirathTimerRaf = null;
+          return;
+        }
+        qirathTimerRaf = requestAnimationFrame(tick);
+      };
+      qirathTimerRaf = requestAnimationFrame(tick);
+    };
+
+    const bindTopbarButtons = () => {
+      const closeBtn = overlay.querySelector('#qr-ov-close-btn');
+      if (closeBtn) closeBtn.addEventListener('click', closeAll);
+      const fsBtn = overlay.querySelector('#qr-ov-fs-btn');
+      if (fsBtn) {
+        fsBtn.innerHTML = document.fullscreenElement === overlay ? SPIN_ICON_COMPRESS : SPIN_ICON_EXPAND;
+        fsBtn.addEventListener('click', () => {
+          if (!document.fullscreenElement) {
+            overlay.requestFullscreen?.().catch(() => {});
+            fsBtn.innerHTML = SPIN_ICON_COMPRESS;
+          } else {
+            document.exitFullscreen?.().catch(() => {});
+            fsBtn.innerHTML = SPIN_ICON_EXPAND;
+          }
+        });
+      }
+    };
+
+    const renderBoard = () => {
+      stopTimer();
+      activeNum = null;
+      slides = [];
+      slideIdx = 0;
+
+      overlay.innerHTML = `
+        <div class="qr-ov-topbar">
+          <div class="qr-ov-brand">
+            <span class="qr-ov-eyebrow">Al-Bayan Qur'an Premio</span>
+            <h1 class="qr-ov-title">Qir'ath &mdash; Select a Number</h1>
+          </div>
+          <div class="qr-ov-controls">
+            ${usedSet.size > 0 ? `<button type="button" id="qr-ov-reset-btn" class="btn btn-outline btn-sm qr-ov-ctrl-btn">Reset Marks</button>` : ''}
+            <button type="button" id="qr-ov-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
+            <button type="button" id="qr-ov-close-btn" class="qr-ov-close-icon" title="Close" aria-label="Close">&times;</button>
+          </div>
+        </div>
+
+        <div class="qr-board-wrap">
+          <div class="qr-board-grid">
+            ${Array.from({ length: fb.QIRATH_SLOT_COUNT }, (_, idx) => {
+              const num = idx + 1;
+              const slot = qirathData.slots[String(num)];
+              const ready = qirathSlotHasContent(slot);
+              const done = usedSet.has(num);
+              return `
+                <button type="button"
+                  class="qr-num-tile ${ready ? 'is-ready' : 'is-empty'} ${done ? 'is-done' : ''}"
+                  data-qr-open-num="${num}"
+                  ${ready ? '' : 'title="No content configured yet"'}>
+                  <span class="qr-num-tile-digit">${num}</span>
+                  ${done ? `<span class="qr-num-tile-tag is-done">Done &#10003;</span>` : (ready ? `<span class="qr-num-tile-tag">Ready</span>` : `<span class="qr-num-tile-tag is-empty">Empty</span>`)}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      bindTopbarButtons();
+      const resetBtn = overlay.querySelector('#qr-ov-reset-btn');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', async () => {
+          usedSet.clear();
+          try {
+            await fb.setQirathUsedNumbers([]);
+            if (typeof onUsedChanged === 'function') onUsedChanged([]);
+          } catch {}
+          renderBoard();
+        });
+      }
+
+      overlay.querySelectorAll('[data-qr-open-num]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const num = Number(btn.getAttribute('data-qr-open-num'));
+          const slot = qirathData.slots[String(num)];
+          const built = buildQirathSlides(slot);
+          if (built.length === 0) {
+            toast(`Number ${num} has no image, text, or questions set yet.`, 'warning');
+            return;
+          }
+          activeNum = num;
+          slides = built;
+          slideIdx = 0;
+          if (!usedSet.has(num)) {
+            usedSet.add(num);
+            const arr = Array.from(usedSet);
+            fb.setQirathUsedNumbers(arr).then(() => {
+              if (typeof onUsedChanged === 'function') onUsedChanged(arr);
+            }).catch(() => {});
+          }
+          renderSlide();
+        });
+      });
+    };
+
+    const renderSlide = () => {
+      stopTimer();
+      // Final Exit screen after all slides
+      if (slideIdx >= slides.length) {
+        overlay.innerHTML = `
+          <div class="qr-ov-topbar">
+            <div class="qr-ov-brand">
+              <span class="qr-ov-eyebrow">Qir'ath &bull; Number ${activeNum}</span>
+              <h1 class="qr-ov-title">Completed</h1>
+            </div>
+            <div class="qr-ov-controls">
+              <button type="button" id="qr-ov-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
+              <button type="button" id="qr-ov-close-btn" class="qr-ov-close-icon" title="Close" aria-label="Close">&times;</button>
+            </div>
+          </div>
+
+          <div class="qr-exit-center">
+            <div class="qr-exit-card">
+              <div class="qr-exit-num-badge">${activeNum}</div>
+              <h2 class="qr-exit-heading">All Slides Completed</h2>
+              <p class="qr-exit-sub">Click Exit to return to the 10-number board.</p>
+              <button type="button" id="qr-slide-exit-btn" class="btn qr-exit-main-btn">Exit</button>
+            </div>
+          </div>
+        `;
+        bindTopbarButtons();
+        overlay.querySelector('#qr-slide-exit-btn').addEventListener('click', renderBoard);
+        return;
+      }
+
+      const slide = slides[slideIdx];
+      let bodyHtml = '';
+      if (slide.type === 'image') {
+        bodyHtml = `
+          <div class="qr-slide-image-wrap">
+            <img src="${escapeHtml(slide.imageUrl)}" alt="Qur'an passage #${activeNum}" class="qr-slide-img" draggable="false" />
+          </div>
+        `;
+      } else if (slide.type === 'text') {
+        bodyHtml = `
+          <div class="qr-slide-text-card">
+            <div class="qr-slide-arabic-text" dir="rtl">${escapeHtml(slide.text)}</div>
+          </div>
+        `;
+      } else {
+        const qDir = detectThanafusDir(slide.text, slide.dir);
+        const qLang = detectThanafusLangClass(slide.text);
+        bodyHtml = `
+          <div class="qr-slide-question-card">
+            <div class="qr-slide-q-kicker">${escapeHtml(slide.label)}</div>
+            <div class="qr-slide-q-text ${qLang}" dir="${qDir}">${escapeHtml(slide.text)}</div>
+          </div>
+        `;
+      }
+
+      overlay.innerHTML = `
+        <div class="qr-ov-topbar">
+          <div class="qr-ov-slide-meta">
+            <span class="qr-ov-num-chip">#${activeNum}</span>
+            <div>
+              <div class="qr-ov-slide-label">${escapeHtml(slide.label)}</div>
+              <div class="qr-ov-step-sub">Slide ${slideIdx + 1} of ${slides.length}</div>
+            </div>
+          </div>
+
+          <div class="qr-ov-timer-pill">
+            <span id="qr-timer-badge" class="qr-timer-state-badge">Timer</span>
+            <span id="qr-timer-val" class="qr-timer-digits">${formatCountdownMmSs(slide.timer)}</span>
+          </div>
+
+          <div class="qr-ov-controls">
+            <button type="button" id="qr-ov-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
+            <button type="button" id="qr-ov-close-btn" class="qr-ov-close-icon" title="Close" aria-label="Close">&times;</button>
+          </div>
+        </div>
+
+        <div class="qr-timer-track" aria-hidden="true">
+          <div id="qr-timer-bar" class="qr-timer-bar" style="width:100%;"></div>
+        </div>
+
+        <div class="qr-slide-stage">
+          ${bodyHtml}
+        </div>
+
+        <div class="qr-ov-bottom-bar">
+          <button type="button" id="qr-slide-next-btn" class="btn qr-next-btn">
+            <span>Next</span><span aria-hidden="true">&rarr;</span>
+          </button>
+        </div>
+      `;
+
+      bindTopbarButtons();
+      overlay.querySelector('#qr-slide-next-btn').addEventListener('click', () => {
+        slideIdx += 1;
+        renderSlide();
+      });
+
+      runSlideTimer(
+        slide.timer,
+        overlay.querySelector('#qr-timer-val'),
+        overlay.querySelector('#qr-timer-bar'),
+        overlay.querySelector('#qr-timer-badge')
+      );
+    };
+
+    renderBoard();
+
+    // Auto-attempt native fullscreen on projector click
+    overlay.requestFullscreen?.().catch(() => {});
+  }
+
+  async function renderAdminQirathPage() {
+    if (state.role !== 'admin') {
+      navigateTo('home');
+      return;
+    }
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading Qir'ath manager...</div>`;
+    try {
+      const data = await fb.getQirathData();
+      let activeSlotNum = 1;
+
+      const cloneSlot = (num) => {
+        const s = data.slots[String(num)];
+        return {
+          number: num,
+          imageUrl: s.imageUrl || '',
+          imageTimer: s.imageTimer || data.defaults.imageTimer,
+          text: s.text || '',
+          textTimer: s.textTimer || data.defaults.textTimer,
+          questions: Array.isArray(s.questions) ? s.questions.map(q => ({ ...q })) : []
+        };
+      };
+      let draft = cloneSlot(activeSlotNum);
+
+      const render = () => {
+        const configuredCount = Array.from({ length: fb.QIRATH_SLOT_COUNT }, (_, i) => qirathSlotHasContent(data.slots[String(i + 1)])).filter(Boolean).length;
+
+        main.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span>Qir'ath — Stage Manager</span>
+                  <span class="badge badge-indigo">Admin Only</span>
+                </h2>
+                <p class="modal-sub">Click any number (1–10) to upload a Qur'an image, type Qur'an text without harakath, add optional questions, and set timers. Click <strong>Present</strong> below to launch fullscreen.</p>
+              </div>
+              <span class="badge ${configuredCount === 10 ? 'badge-green' : 'badge-amber'}">${configuredCount} / 10 Ready</span>
+            </div>
+
+            <div class="qr-setup-grid">
+              ${Array.from({ length: fb.QIRATH_SLOT_COUNT }, (_, i) => {
+                const num = i + 1;
+                const s = data.slots[String(num)];
+                const ready = qirathSlotHasContent(s);
+                const selected = num === activeSlotNum;
+                const parts = [];
+                if (s.imageUrl) parts.push('Img');
+                if (s.text) parts.push('Text');
+                if (s.questions.length > 0) parts.push(`${s.questions.length}Q`);
+                return `
+                  <button type="button" class="qr-setup-num-btn ${selected ? 'is-selected' : ''} ${ready ? 'is-ready' : ''}" data-qr-pick="${num}">
+                    <span class="qr-setup-num">${num}</span>
+                    <span class="qr-setup-status">${ready ? escapeHtml(parts.join(' • ')) : 'Empty'}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="qr-present-cta-row">
+              <button type="button" id="qr-present-btn" class="btn btn-primary qr-present-launch-btn">
+                ${FR_ICON_PRESENT}<span>Present Fullscreen (1–10)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Configure Number <span class="badge badge-indigo" style="font-size:0.95rem; margin-left:4px;">#${activeSlotNum}</span></h2>
+                <p class="modal-sub">All sections are optional. Only sections with content will appear as slides during presentation.</p>
+              </div>
+              <button type="button" id="qr-save-slot-top-btn" class="btn btn-success btn-sm spin-icon-btn">
+                ${FR_ICON_SAVE}<span>Save #${activeSlotNum}</span>
+              </button>
+            </div>
+
+            <div class="qr-editor-stack">
+              <!-- Slide 1: Qur'an Image -->
+              <section class="qr-editor-box">
+                <div class="qr-editor-box-head">
+                  <div>
+                    <h3 class="qr-editor-box-title">1. Qur'an Image</h3>
+                    <p class="muted-text" style="font-size:0.8rem; margin:2px 0 0;">Upload a clear image of the Qur'an ayah/page for Slide 1.</p>
+                  </div>
+                  <label class="qr-timer-inline">
+                    <span>Timer (sec)</span>
+                    <input type="number" id="qr-img-timer" class="inline-input" min="5" max="600" value="${draft.imageTimer}" />
+                  </label>
+                </div>
+
+                <div class="qr-img-upload-row">
+                  <div class="qr-img-preview-box">
+                    ${draft.imageUrl
+                      ? `<img src="${escapeHtml(draft.imageUrl)}" alt="Slot ${activeSlotNum}" class="qr-img-thumb" />`
+                      : `<div class="qr-img-empty">No image uploaded</div>`}
+                  </div>
+                  <div style="display:flex; flex-direction:column; gap:8px; align-items:flex-start;">
+                    <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                      <input type="file" id="qr-img-file-input" accept="image/*" hidden />
+                      <span>${draft.imageUrl ? 'Replace Image' : 'Upload Image'}</span>
+                    </label>
+                    ${draft.imageUrl ? `<button type="button" id="qr-img-remove-btn" class="btn btn-danger btn-sm">Remove Image</button>` : ''}
+                    <span id="qr-img-upload-status" class="muted-text" style="font-size:0.78rem;"></span>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Slide 2: Qur'an Text without Harakath -->
+              <section class="qr-editor-box">
+                <div class="qr-editor-box-head">
+                  <div>
+                    <h3 class="qr-editor-box-title">2. Qur'an Text (Without Harakath)</h3>
+                    <p class="muted-text" style="font-size:0.8rem; margin:2px 0 0;">Type the Arabic text without harakath for Slide 2 (rendered in Amiri font).</p>
+                  </div>
+                  <label class="qr-timer-inline">
+                    <span>Timer (sec)</span>
+                    <input type="number" id="qr-txt-timer" class="inline-input" min="5" max="600" value="${draft.textTimer}" />
+                  </label>
+                </div>
+                <textarea id="qr-arabic-textarea" class="inline-input qr-arabic-input" dir="rtl" rows="4" placeholder="اكتب النص القرآني بدون حركات هنا...">${escapeHtml(draft.text)}</textarea>
+              </section>
+
+              <!-- Slide 3+: Optional Questions -->
+              <section class="qr-editor-box">
+                <div class="qr-editor-box-head">
+                  <div>
+                    <h3 class="qr-editor-box-title">3. Questions (Optional — One by One)</h3>
+                    <p class="muted-text" style="font-size:0.8rem; margin:2px 0 0;">Add 0, 1, or more questions. Each question shows on its own slide with its own timer.</p>
+                  </div>
+                  <button type="button" id="qr-add-q-btn" class="btn btn-outline btn-sm">+ Add Question</button>
+                </div>
+
+                <div id="qr-q-editor-list" class="qr-q-editor-list">
+                  ${draft.questions.length === 0 ? `
+                    <div class="muted-text" style="font-size:0.85rem; padding:10px 12px; background:#f8fafc; border-radius:10px; border:1px dashed #cbd5e1;">
+                      No questions added yet. Click <strong>+ Add Question</strong> if you want to include question slides after the text.
+                    </div>
+                  ` : draft.questions.map((q, idx) => `
+                    <div class="qr-q-editor-row" data-qr-qidx="${idx}">
+                      <div class="qr-q-editor-top">
+                        <span class="badge badge-indigo">Question ${idx + 1}</span>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                          <select class="inline-input qr-q-dir-sel" data-qr-qdir="${idx}" style="width:130px; padding:5px 8px; font-size:0.8rem;">
+                            <option value="auto" ${q.dir === 'auto' ? 'selected' : ''}>Auto Align</option>
+                            <option value="rtl" ${q.dir === 'rtl' ? 'selected' : ''}>RTL (Arabic)</option>
+                            <option value="ltr" ${q.dir === 'ltr' ? 'selected' : ''}>LTR</option>
+                          </select>
+                          <label class="qr-timer-inline">
+                            <span>Timer</span>
+                            <input type="number" class="inline-input qr-q-timer-inp" data-qr-qtimer="${idx}" min="5" max="600" value="${q.timer || 30}" style="width:76px; padding:5px 8px;" />
+                          </label>
+                          <button type="button" class="btn btn-danger btn-sm" data-qr-qdel="${idx}">Remove</button>
+                        </div>
+                      </div>
+                      <textarea class="inline-input qr-q-text-inp" data-qr-qtext="${idx}" rows="2" dir="${detectThanafusDir(q.text, q.dir)}" placeholder="Type question ${idx + 1}...">${escapeHtml(q.text)}</textarea>
+                    </div>
+                  `).join('')}
+                </div>
+              </section>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px; flex-wrap:wrap;">
+              <button type="button" id="qr-save-slot-btn" class="btn btn-success spin-icon-btn" style="min-width:160px; justify-content:center;">
+                ${FR_ICON_SAVE}<span>Save Number #${activeSlotNum}</span>
+              </button>
+            </div>
+          </div>
+        `;
+
+        // Sync inputs into draft so adding/removing questions doesn't lose edits
+        const syncDraftFromDom = () => {
+          const it = $('qr-img-timer');
+          if (it) draft.imageTimer = Number(it.value) || 30;
+          const tt = $('qr-txt-timer');
+          if (tt) draft.textTimer = Number(tt.value) || 30;
+          const ta = $('qr-arabic-textarea');
+          if (ta) draft.text = ta.value;
+          main.querySelectorAll('[data-qr-qtext]').forEach(el => {
+            const i = Number(el.getAttribute('data-qr-qtext'));
+            if (draft.questions[i]) draft.questions[i].text = el.value;
+          });
+          main.querySelectorAll('[data-qr-qdir]').forEach(el => {
+            const i = Number(el.getAttribute('data-qr-qdir'));
+            if (draft.questions[i]) draft.questions[i].dir = el.value;
+          });
+          main.querySelectorAll('[data-qr-qtimer]').forEach(el => {
+            const i = Number(el.getAttribute('data-qr-qtimer'));
+            if (draft.questions[i]) draft.questions[i].timer = Number(el.value) || 30;
+          });
+        };
+
+        // Pick number 1–10
+        main.querySelectorAll('[data-qr-pick]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeSlotNum = Number(btn.getAttribute('data-qr-pick'));
+            draft = cloneSlot(activeSlotNum);
+            render();
+          });
+        });
+
+        // Present button
+        $('qr-present-btn').addEventListener('click', () => {
+          openQirathPresentationOverlay(data, (nextUsed) => {
+            data.usedNumbers = nextUsed;
+          });
+        });
+
+        // Image upload
+        const fileInp = $('qr-img-file-input');
+        if (fileInp) {
+          fileInp.addEventListener('change', async () => {
+            const file = fileInp.files?.[0];
+            if (!file) return;
+            syncDraftFromDom();
+            const statusEl = $('qr-img-upload-status');
+            if (statusEl) statusEl.textContent = 'Uploading image...';
+            try {
+              const url = await fb.uploadQirathImage(activeSlotNum, file, (pct) => {
+                if (statusEl) statusEl.textContent = `Uploading... ${Math.round(pct)}%`;
+              });
+              draft.imageUrl = url;
+              toast(`Image uploaded for #${activeSlotNum}. Click Save to persist!`, 'success');
+              render();
+            } catch (err) {
+              if (statusEl) statusEl.textContent = '';
+              toast(err.message, 'error');
+            }
+          });
+        }
+
+        const rmImgBtn = $('qr-img-remove-btn');
+        if (rmImgBtn) {
+          rmImgBtn.addEventListener('click', () => {
+            syncDraftFromDom();
+            draft.imageUrl = '';
+            render();
+          });
+        }
+
+        // Add question
+        $('qr-add-q-btn').addEventListener('click', () => {
+          syncDraftFromDom();
+          draft.questions.push({
+            id: `qr_${activeSlotNum}_q_${Date.now()}`,
+            text: '',
+            dir: 'auto',
+            timer: data.defaults.questionTimer || 30
+          });
+          render();
+        });
+
+        // Remove question
+        main.querySelectorAll('[data-qr-qdel]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            syncDraftFromDom();
+            const idx = Number(btn.getAttribute('data-qr-qdel'));
+            draft.questions.splice(idx, 1);
+            render();
+          });
+        });
+
+        // Auto-switch direction when typing question text
+        main.querySelectorAll('[data-qr-qdir]').forEach(sel => {
+          sel.addEventListener('change', () => {
+            const i = Number(sel.getAttribute('data-qr-qdir'));
+            const ta = main.querySelector(`[data-qr-qtext="${i}"]`);
+            if (ta) ta.setAttribute('dir', detectThanafusDir(ta.value, sel.value));
+          });
+        });
+
+        // Save slot
+        const doSave = async (btn) => {
+          syncDraftFromDom();
+          const prevHtml = btn.innerHTML;
+          btn.disabled = true;
+          btn.textContent = 'Saving...';
+          try {
+            const saved = await fb.saveQirathSlot(activeSlotNum, draft);
+            data.slots = saved.slots;
+            draft = cloneSlot(activeSlotNum);
+            toast(`Qir'ath #${activeSlotNum} saved!`, 'success');
+            render();
+          } catch (err) {
+            btn.disabled = false;
+            btn.innerHTML = prevHtml;
+            toast(err.message, 'error');
+          }
+        };
+        $('qr-save-slot-btn').addEventListener('click', (e) => doSave(e.currentTarget));
+        $('qr-save-slot-top-btn').addEventListener('click', (e) => doSave(e.currentTarget));
+      };
+
+      render();
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }

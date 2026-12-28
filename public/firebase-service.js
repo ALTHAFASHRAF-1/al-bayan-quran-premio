@@ -2435,3 +2435,118 @@ export async function saveThanafusQuestionsForCode(codeLetter, questions) {
   );
   return cleanList;
 }
+
+// ==================== QIR'ATH (ADMIN ONLY STAGE PRESENTATION) ====================
+
+export const QIRATH_SLOT_COUNT = 10;
+
+function normalizeQirathTimer(val, fallback = 30) {
+  const num = Math.round(Number(val));
+  if (Number.isFinite(num) && num >= 5 && num <= 600) return num;
+  return fallback;
+}
+
+function normalizeQirathSlot(num, raw, defaults) {
+  const data = raw && typeof raw === 'object' ? raw : {};
+  const questions = Array.isArray(data.questions)
+    ? data.questions
+        .map((q, i) => ({
+          id: String(q?.id || `qr_${num}_q_${i + 1}`),
+          text: String(q?.text || '').trim(),
+          dir: q?.dir === 'rtl' || q?.dir === 'ltr' ? q.dir : 'auto',
+          timer: normalizeQirathTimer(q?.timer, defaults.questionTimer)
+        }))
+        .filter((q) => q.text)
+    : [];
+  return {
+    number: num,
+    imageUrl: String(data.imageUrl || '').trim(),
+    imageTimer: normalizeQirathTimer(data.imageTimer, defaults.imageTimer),
+    text: String(data.text || '').trim(),
+    textTimer: normalizeQirathTimer(data.textTimer, defaults.textTimer),
+    questions
+  };
+}
+
+function normalizeQirathDoc(raw) {
+  const data = raw && typeof raw === 'object' ? raw : {};
+  const defaults = {
+    imageTimer: normalizeQirathTimer(data.defaults?.imageTimer, 30),
+    textTimer: normalizeQirathTimer(data.defaults?.textTimer, 30),
+    questionTimer: normalizeQirathTimer(data.defaults?.questionTimer, 30)
+  };
+  const slots = {};
+  for (let i = 1; i <= QIRATH_SLOT_COUNT; i++) {
+    slots[String(i)] = normalizeQirathSlot(i, data.slots?.[String(i)], defaults);
+  }
+  const usedNumbers = Array.isArray(data.usedNumbers)
+    ? [...new Set(data.usedNumbers.map((n) => Number(n)).filter((n) => n >= 1 && n <= QIRATH_SLOT_COUNT))]
+    : [];
+  return {
+    defaults,
+    slots,
+    usedNumbers,
+    updatedAt: data.updatedAt || ''
+  };
+}
+
+export async function getQirathData() {
+  const { db } = ensureFirebaseReady();
+  const snap = await getDoc(doc(db, 'settings', 'qirath'));
+  return normalizeQirathDoc(snap.exists() ? snap.data() : null);
+}
+
+export async function saveQirathSlot(slotNumber, slotData) {
+  const num = Number(slotNumber);
+  if (!Number.isInteger(num) || num < 1 || num > QIRATH_SLOT_COUNT) {
+    throw new Error('Invalid slot number (1–10).');
+  }
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'qirath');
+  const snap = await getDoc(ref);
+  const current = normalizeQirathDoc(snap.exists() ? snap.data() : null);
+  const cleanSlot = normalizeQirathSlot(num, slotData, current.defaults);
+  const nextSlots = { ...current.slots, [String(num)]: cleanSlot };
+  const updatedAt = new Date().toISOString();
+  await setDoc(
+    ref,
+    { defaults: current.defaults, slots: nextSlots, usedNumbers: current.usedNumbers, updatedAt },
+    { merge: true }
+  );
+  return { slot: cleanSlot, slots: nextSlots, updatedAt };
+}
+
+export async function saveQirathDefaults(defaults) {
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'qirath');
+  const cleanDefaults = {
+    imageTimer: normalizeQirathTimer(defaults?.imageTimer, 30),
+    textTimer: normalizeQirathTimer(defaults?.textTimer, 30),
+    questionTimer: normalizeQirathTimer(defaults?.questionTimer, 30)
+  };
+  await setDoc(
+    ref,
+    { defaults: cleanDefaults, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+  return cleanDefaults;
+}
+
+export async function setQirathUsedNumbers(usedNumbers) {
+  const { db } = ensureFirebaseReady();
+  const clean = [...new Set((Array.isArray(usedNumbers) ? usedNumbers : []).map(Number).filter((n) => n >= 1 && n <= QIRATH_SLOT_COUNT))];
+  await setDoc(
+    doc(db, 'settings', 'qirath'),
+    { usedNumbers: clean, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+  return clean;
+}
+
+export async function uploadQirathImage(slotNumber, file, onProgress) {
+  if (!file || !String(file.type || '').startsWith('image/')) {
+    throw new Error('Please choose a valid image file (JPG, PNG, WebP).');
+  }
+  const up = await uploadToFreeStorage(`qirath/slot_${slotNumber}`, file, onProgress);
+  return up.url;
+}
