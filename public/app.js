@@ -8144,6 +8144,8 @@ import * as fb from './firebase-service.js';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
 
+    const formatOrdinalShort = (n) => (n === 1 ? '1ST' : (n === 2 ? '2ND' : (n === 3 ? '3RD' : String(n))));
+
     const renderAvatar = (pic, fullName, cls = '') => {
       const initial = escapeHtml((String(fullName || 'U').trim()[0] || 'U').toUpperCase());
       if (pic) {
@@ -8152,26 +8154,38 @@ import * as fb from './firebase-service.js';
       return `<div class="fr-poster-avatar fr-poster-avatar-fallback ${cls}" aria-hidden="true">${initial}</div>`;
     };
 
+    const posterSubtitle = isTotal
+      ? 'Final Grand Standings • Official Declaration'
+      : `${programLabel} • Official Stage Evaluation`;
+
     overlay.innerHTML = `
       <article class="fr-poster-sheet ${isTotal ? 'is-total' : 'is-program'}">
+        <div class="fr-poster-inner-frame" aria-hidden="true"></div>
         <header class="fr-poster-hero">
           <div class="fr-poster-banner-wrap">
             <img src="/assets/banner.jpg" alt="Al-Bayan Qur'an Premio" class="fr-poster-banner-img" draggable="false" />
           </div>
           <div class="fr-poster-header">
-            <span class="fr-poster-eyebrow">Official Final Round Scoreboard &bull; ${rows.length} Teams</span>
+            <div class="fr-poster-kicker-row">
+              <span class="fr-kicker-line"></span>
+              <span class="fr-poster-eyebrow">Official Scoreboard</span>
+              <span class="fr-kicker-line"></span>
+            </div>
             <h1 class="fr-poster-title">${escapeHtml(posterTitle)}</h1>
+            <div class="fr-poster-subline">${escapeHtml(posterSubtitle)}</div>
           </div>
           <div class="fr-poster-toolbar">
-            <button type="button" id="fr-poster-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">
+            <button type="button" id="fr-poster-fs-btn" class="spin-fs-icon-btn fr-ghost-ctrl" title="Fullscreen" aria-label="Fullscreen">
               ${SPIN_ICON_EXPAND}
             </button>
-            <button type="button" id="fr-poster-print-btn" class="btn btn-outline btn-sm fr-toolbar-btn" title="Print / Save PDF">
+            <button type="button" id="fr-poster-print-btn" class="btn btn-outline btn-sm fr-toolbar-btn fr-ghost-ctrl" title="Print / Save PDF">
               ${FR_ICON_PRINT}<span>PDF</span>
             </button>
-            <button type="button" id="fr-poster-close-btn" class="qr-ov-close-icon" title="Close" aria-label="Close">&times;</button>
+            <button type="button" id="fr-poster-close-btn" class="qr-ov-close-icon fr-ghost-close" title="Close" aria-label="Close">&times;</button>
           </div>
         </header>
+
+        <div class="fr-poster-gold-rule" aria-hidden="true"></div>
 
         <div class="fr-poster-list">
           ${rows.map((r, idx) => {
@@ -8179,24 +8193,31 @@ import * as fb from './firebase-service.js';
             const rankCls = isTotal
               ? (rank === 1 ? 'is-gold' : (rank === 2 ? 'is-silver' : (rank === 3 ? 'is-bronze' : '')))
               : '';
+            const isPodium = isTotal && rank <= 3;
             const u = r.user;
             const t = u.teammate || {};
             const teammate = t.name || '';
             const college = u.college || t.college || '';
+            const podiumTag = isTotal
+              ? (rank === 1 ? 'Champion' : (rank === 2 ? '1st Runner-Up' : (rank === 3 ? '2nd Runner-Up' : '')))
+              : '';
             return `
               <div class="fr-poster-row ${rankCls}">
-                <div class="fr-poster-rank ${rankCls}">${rank}</div>
+                <div class="fr-poster-rank ${rankCls}">
+                  <span class="fr-rank-num">${isPodium ? formatOrdinalShort(rank) : rank}</span>
+                </div>
                 <div class="fr-poster-avatars">
                   ${renderAvatar(u.profilePic, u.name, rankCls)}
                   ${teammate || t.profilePic ? renderAvatar(t.profilePic, teammate || u.name, rankCls) : ''}
                 </div>
                 <div class="fr-poster-team">
+                  ${podiumTag ? `<div class="fr-podium-label ${rankCls}">${escapeHtml(podiumTag)}</div>` : ''}
                   <div class="fr-poster-name">${escapeHtml(u.name)}${teammate ? ` <span class="fr-poster-amp">&amp;</span> ${escapeHtml(teammate)}` : ''}</div>
                   ${college ? `<div class="fr-poster-college">${escapeHtml(college)}</div>` : ''}
                 </div>
                 <div class="fr-poster-score-box ${rankCls}">
                   <div class="fr-poster-score-num">${formatScoreNum(r.score)}</div>
-                  <div class="fr-poster-score-lbl">${isTotal ? 'TOTAL' : 'PTS'}</div>
+                  <div class="fr-poster-score-lbl">${isTotal ? 'TOTAL' : 'POINTS'}</div>
                 </div>
               </div>
             `;
@@ -8204,8 +8225,9 @@ import * as fb from './firebase-service.js';
         </div>
 
         <footer class="fr-poster-footer">
-          <span>Al-Bayan Qur'an Premio &bull; Official Final Round Results</span>
-          <span>${escapeHtml(formatDateTime(new Date().toISOString()))}</span>
+          <span>AL-BAYAN QUR'AN PREMIO &bull; ALL-KERALA FINALE</span>
+          <span class="fr-footer-diamond" aria-hidden="true">&#9670;</span>
+          <span>OFFICIAL RELEASE &bull; ${escapeHtml(formatDateTime(new Date().toISOString()))}</span>
         </footer>
       </article>
     `;
