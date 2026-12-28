@@ -879,6 +879,7 @@ import * as fb from './firebase-service.js';
   let spinAnimRaf = null;
   let spinConfettiRaf = null;
   let spinPointerTickTimeout = null;
+  let spinWinnerPopupTimer = null;
 
   function cleanupAdminLiveSubscriptions() {
     if (adminUsersUnsub) {
@@ -905,6 +906,12 @@ import * as fb from './firebase-service.js';
       clearTimeout(spinPointerTickTimeout);
       spinPointerTickTimeout = null;
     }
+    if (spinWinnerPopupTimer) {
+      clearTimeout(spinWinnerPopupTimer);
+      spinWinnerPopupTimer = null;
+    }
+    const pop = $('spin-winner-popup');
+    if (pop) pop.remove();
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -4291,22 +4298,22 @@ import * as fb from './firebase-service.js';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
 
-      const baseFont = n > 24 ? 0.025 : (n > 14 ? 0.031 : (n > 8 ? 0.037 : 0.043));
-      const fontPx = Math.max(8, Math.round(cssSize * baseFont));
+      const baseFont = n > 24 ? 0.02 : (n > 14 ? 0.024 : (n > 8 ? 0.029 : 0.034));
+      const fontPx = Math.max(7, Math.round(cssSize * baseFont));
       const regText = item.registerId && item.registerId !== 'Unassigned' ? item.registerId : '';
-      const nameMax = n > 20 ? 10 : (n > 12 ? 12 : 16);
+      const nameMax = n > 20 ? 9 : (n > 12 ? 12 : 16);
       const teamLabel = truncateSpinLabel(item.name, nameMax);
-      const labelX = wheelR - Math.max(10, cssSize * 0.036);
+      const labelX = wheelR - Math.max(9, cssSize * 0.034);
 
       ctx.fillStyle = isWinnerSlice ? '#1e1b4b' : '#ffffff';
-      ctx.shadowColor = isWinnerSlice ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.55)';
-      ctx.shadowBlur = isWinnerSlice ? 2 : 4;
+      ctx.shadowColor = isWinnerSlice ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = isWinnerSlice ? 1.5 : 3;
 
       if (regText && n <= 20) {
-        ctx.font = `800 ${Math.max(8, Math.round(fontPx * 0.88))}px "Plus Jakarta Sans", Inter, sans-serif`;
-        ctx.fillText(regText, labelX, -fontPx * 0.48);
-        ctx.font = `600 ${Math.max(7.5, Math.round(fontPx * 0.78))}px "Plus Jakarta Sans", "Noto Sans Malayalam", "Amiri", sans-serif`;
-        ctx.fillText(teamLabel, labelX, fontPx * 0.5);
+        ctx.font = `800 ${Math.max(7, Math.round(fontPx * 0.88))}px "Plus Jakarta Sans", Inter, sans-serif`;
+        ctx.fillText(regText, labelX, -fontPx * 0.5);
+        ctx.font = `600 ${Math.max(6.5, Math.round(fontPx * 0.8))}px "Plus Jakarta Sans", "Noto Sans Malayalam", "Amiri", sans-serif`;
+        ctx.fillText(teamLabel, labelX, fontPx * 0.52);
       } else {
         ctx.font = `700 ${fontPx}px "Plus Jakarta Sans", "Noto Sans Malayalam", "Amiri", sans-serif`;
         ctx.fillText(regText || teamLabel, labelX, 0);
@@ -4346,56 +4353,34 @@ import * as fb from './firebase-service.js';
       ctx.fill();
     }
 
-    // Center hub with subtle shadow & Islamic 8-point geometric star crest
-    const hubR = Math.max(26, cssSize * 0.125);
+    // Small clean blank round center hub (no text)
+    const hubR = Math.max(14, cssSize * 0.068);
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur = 12;
-    const hubGrad = ctx.createRadialGradient(cx - hubR * 0.3, cy - hubR * 0.3, 2, cx, cy, hubR);
+    ctx.shadowBlur = 10;
+    const hubGrad = ctx.createRadialGradient(cx - hubR * 0.3, cy - hubR * 0.3, 1, cx, cy, hubR);
     hubGrad.addColorStop(0, '#fef9c3');
-    hubGrad.addColorStop(0.45, '#facc15');
-    hubGrad.addColorStop(0.82, '#b45309');
-    hubGrad.addColorStop(1, '#78350f');
+    hubGrad.addColorStop(0.5, '#f59e0b');
+    hubGrad.addColorStop(1, '#92400e');
     ctx.beginPath();
     ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
     ctx.fillStyle = hubGrad;
     ctx.fill();
     ctx.restore();
 
-    ctx.lineWidth = Math.max(2, cssSize * 0.008);
+    ctx.lineWidth = Math.max(1.8, cssSize * 0.006);
     ctx.strokeStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
     ctx.stroke();
 
-    const innerHubGrad = ctx.createRadialGradient(cx, cy - hubR * 0.2, 2, cx, cy, hubR * 0.78);
-    innerHubGrad.addColorStop(0, '#3730a3');
+    const innerHubGrad = ctx.createRadialGradient(cx - hubR * 0.25, cy - hubR * 0.25, 1, cx, cy, hubR * 0.7);
+    innerHubGrad.addColorStop(0, '#4338ca');
     innerHubGrad.addColorStop(1, '#0f172a');
     ctx.beginPath();
-    ctx.arc(cx, cy, hubR * 0.76, 0, Math.PI * 2);
+    ctx.arc(cx, cy, hubR * 0.68, 0, Math.PI * 2);
     ctx.fillStyle = innerHubGrad;
     ctx.fill();
-
-    // Rotating delicate 8-point Islamic star inside center hub
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate((rotationDeg * 0.25 * Math.PI) / 180);
-    drawEightPointStar(ctx, 0, 0, hubR * 0.62, hubR * 0.42);
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.2)';
-    ctx.fill();
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = '#fde047';
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.fillStyle = '#fef9c3';
-    ctx.font = `800 ${Math.max(9, Math.round(hubR * 0.3))}px "Playfair Display", Georgia, serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('AL-BAYAN', cx, cy - hubR * 0.02);
-    ctx.fillStyle = '#fde047';
-    ctx.font = `700 ${Math.max(7, Math.round(hubR * 0.19))}px "Plus Jakarta Sans", Inter, sans-serif`;
-    ctx.fillText('SPIN', cx, cy + hubR * 0.27);
 
     ctx.restore();
   }
@@ -4459,6 +4444,72 @@ import * as fb from './firebase-service.js';
       }
     }
     spinConfettiRaf = requestAnimationFrame(tick);
+  }
+
+  function showFullscreenSpinWinnerPopup(winner) {
+    if (!winner) return;
+    if (spinWinnerPopupTimer) {
+      clearTimeout(spinWinnerPopupTimer);
+      spinWinnerPopupTimer = null;
+    }
+    const prev = $('spin-winner-popup');
+    if (prev) prev.remove();
+
+    const mountRoot = document.fullscreenElement || document.body;
+    const teammate = winner.teammateName ? winner.teammateName : '';
+
+    const popup = document.createElement('div');
+    popup.id = 'spin-winner-popup';
+    popup.className = 'spin-winner-popup';
+    popup.setAttribute('role', 'dialog');
+    popup.setAttribute('aria-modal', 'true');
+    popup.innerHTML = `
+      <div class="spin-popup-rays" aria-hidden="true"></div>
+      <canvas id="spin-popup-confetti" class="spin-popup-confetti" aria-hidden="true"></canvas>
+      <div class="spin-popup-card">
+        <div class="spin-popup-ring" aria-hidden="true"></div>
+        <div class="spin-popup-trophy-wrap">
+          ${SPIN_ICON_TROPHY}
+        </div>
+        <div class="spin-popup-ribbon">Selected Team</div>
+        <h2 class="spin-popup-name">${escapeHtml(winner.name || 'Participant')}</h2>
+        ${teammate ? `<div class="spin-popup-teammate">&amp; ${escapeHtml(teammate)}</div>` : ''}
+        <div class="spin-popup-pills">
+          <div class="spin-popup-pill">
+            <span class="spin-detail-label">${SPIN_ICON_ID} Register ID</span>
+            <strong>${escapeHtml(winner.registerId || 'Unassigned')}</strong>
+          </div>
+          ${winner.college ? `
+            <div class="spin-popup-pill">
+              <span class="spin-detail-label">${SPIN_ICON_COLLEGE} College</span>
+              <strong>${escapeHtml(winner.college)}</strong>
+            </div>
+          ` : ''}
+        </div>
+        <div class="spin-popup-timer-track" aria-hidden="true">
+          <div class="spin-popup-timer-fill"></div>
+        </div>
+      </div>
+    `;
+
+    const dismiss = () => {
+      if (spinWinnerPopupTimer) {
+        clearTimeout(spinWinnerPopupTimer);
+        spinWinnerPopupTimer = null;
+      }
+      if (!popup.isConnected) return;
+      popup.classList.add('is-closing');
+      setTimeout(() => {
+        if (popup.isConnected) popup.remove();
+      }, 320);
+    };
+
+    popup.addEventListener('click', dismiss);
+    mountRoot.appendChild(popup);
+    launchSpinConfetti(popup.querySelector('#spin-popup-confetti'));
+
+    // Auto-hide after 3 seconds and return cleanly to the spin wheel
+    spinWinnerPopupTimer = setTimeout(dismiss, 3000);
   }
 
   function renderSpinWinnerCardHtml(winner, isAdmin) {
@@ -4768,6 +4819,7 @@ import * as fb from './firebase-service.js';
             if (winnerSlot && spinData.winner) {
               winnerSlot.innerHTML = renderSpinWinnerCardHtml(spinData.winner, isAdmin);
               bindRemoveWinner();
+              showFullscreenSpinWinnerPopup(spinData.winner);
             }
             if (goBtn) {
               goBtn.disabled = n < 2;
@@ -4777,7 +4829,6 @@ import * as fb from './firebase-service.js';
             if (userHint) {
               userHint.textContent = 'Spin complete! Stay on this page for the next live spin.';
             }
-            launchSpinConfetti($('spin-confetti-canvas'));
             if (isAdmin) {
               fb.markSpinWheelStopped(spinData.spinId);
             }
