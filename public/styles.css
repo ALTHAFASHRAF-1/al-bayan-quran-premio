@@ -6643,6 +6643,18 @@ img {
   margin-bottom: 10px;
 }
 
+.th-opp-dialog.is-question .th-live-pill.is-live {
+  background: #d1fae5;
+  color: #065f46;
+  border-color: #10b981;
+}
+
+.th-opp-dialog.is-question .th-live-pill.is-ended {
+  background: #ffe4e6;
+  color: #9f1239;
+  border-color: #f43f5e;
+}
+
 .th-opp-timer-wrap {
   display: inline-flex;
   align-items: center;

@@ -890,6 +890,7 @@ import * as fb from './firebase-service.js';
   let thanafusSpinRaf = null;
   let thanafusTimerInterval = null;
   let thanafusAutoCloseTimer = null;
+  let thDismissedOppSpinId = '';
 
   function cleanupAdminLiveSubscriptions() {
     if (adminUsersUnsub) {
@@ -6329,6 +6330,10 @@ import * as fb from './firebase-service.js';
       if (prev) prev.remove();
       return;
     }
+    if (turn.status === 'accepted' && turn.spinId && thDismissedOppSpinId === turn.spinId) {
+      if (prev) prev.remove();
+      return;
+    }
     const stateKey = `${turn.spinId}:${turn.status}`;
     if (prev && prev.getAttribute('data-state-key') === stateKey) return;
 
@@ -6386,9 +6391,19 @@ import * as fb from './firebase-service.js';
         </div>
         <div class="th-opp-from">From Team <strong>${escapeHtml(turn.askerCode)}</strong> &bull; Question #${Number(turn.questionNumber) || 1}</div>
         <div class="th-opp-question-box ${qLangCls}" dir="${qDir}">${escapeHtml(turn.questionText)}</div>
-        <p class="th-opp-foot">This window will close when Admin finishes this turn.</p>
+        <div style="display:flex; justify-content:center; margin-top:16px;">
+          <button type="button" id="th-opp-close-btn" class="btn btn-danger btn-sm" style="min-width:130px;">&times; Close</button>
+        </div>
       </div>
     `;
+    popup.querySelector('#th-opp-close-btn').addEventListener('click', () => {
+      if (turn.spinId) thDismissedOppSpinId = turn.spinId;
+      if (thanafusTimerInterval) {
+        clearInterval(thanafusTimerInterval);
+        thanafusTimerInterval = null;
+      }
+      if (popup.isConnected) popup.remove();
+    });
     startThanafusCountdown(
       popup.querySelector('#th-opp-timer-val'),
       popup.querySelector('#th-opp-live-badge'),
