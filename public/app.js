@@ -10782,7 +10782,7 @@ import * as fb from './firebase-service.js';
                   <span>${isSpinning ? 'Spinning...' : 'Spin Code Letter'}</span>
                 </button>
                 ${entries.length > 0 ? `
-                  <button type="button" id="verse-reset-btn" class="btn btn-outline btn-sm spin-icon-btn" ${isSpinning ? 'disabled' : ''}>
+                  <button type="button" id="verse-reset-btn" class="btn btn-outline btn-sm spin-icon-btn verse-reset-stage-btn" ${isSpinning ? 'disabled' : ''}>
                     ${TH_ICON_RESET}<span>Reset Spin</span>
                   </button>
                 ` : ''}

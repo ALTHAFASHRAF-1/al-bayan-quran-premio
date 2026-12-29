@@ -9181,25 +9181,47 @@ img {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 8px 0 4px;
+  justify-content: center;
+  gap: 16px;
+  padding: clamp(20px, 3.5vw, 34px) clamp(14px, 3vw, 28px);
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(99, 102, 241, 0.34), transparent 58%),
+    radial-gradient(circle at 20% 85%, rgba(245, 158, 11, 0.16), transparent 50%),
+    radial-gradient(circle at 80% 85%, rgba(16, 185, 129, 0.14), transparent 50%),
+    linear-gradient(165deg, #0b1120 0%, #1e1b4b 54%, #090d16 100%);
+  border: 2px solid rgba(212, 175, 55, 0.45);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .verse-wheel-wrap {
   position: relative;
-  width: min(330px, 84vw);
-  aspect-ratio: 1 / 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  width: 100%;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.verse-wheel-wrap .spin-pointer {
+  position: relative;
+  z-index: 8;
+  margin-bottom: -24px;
+  transform-origin: 50% 10px;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.55));
 }
 
 .verse-canvas-box {
-  width: 100%;
-  height: 100%;
+  position: relative;
+  width: min(76vw, 320px);
+  aspect-ratio: 1 / 1;
   border-radius: 50%;
   overflow: hidden;
-  filter: drop-shadow(0 18px 34px rgba(15, 23, 42, 0.34));
+  box-shadow:
+    0 0 0 6px rgba(212, 175, 55, 0.24),
+    0 0 42px rgba(245, 158, 11, 0.38),
+    0 20px 50px rgba(0, 0, 0, 0.6);
 }
 
 .verse-canvas-box canvas {
@@ -9208,11 +9230,25 @@ img {
   display: block;
 }
 
+@media (max-width: 520px) {
+  .verse-canvas-box {
+    width: min(74vw, 256px);
+  }
+  .verse-wheel-wrap .spin-pointer {
+    margin-bottom: -18px;
+  }
+}
+
 .verse-spin-status {
-  font-size: 0.85rem;
+  font-size: 0.86rem;
   font-weight: 700;
-  color: #334155;
+  color: #fef08a;
   text-align: center;
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(250, 204, 21, 0.32);
+  font-variant-numeric: tabular-nums;
 }
 
 .verse-wheel-cta-row {
@@ -9227,14 +9263,32 @@ img {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-width: 210px;
+  min-width: 215px;
   justify-content: center;
-  padding: 12px 24px;
+  padding: 12px 26px;
   font-size: 0.98rem;
   font-weight: 800;
-  background: linear-gradient(135deg, #1e1b4b, #4338ca);
-  border: 2px solid #f59e0b;
-  box-shadow: 0 10px 22px rgba(30, 27, 75, 0.25);
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #0f172a;
+  border: 2px solid #fef08a;
+  box-shadow: 0 10px 24px rgba(245, 158, 11, 0.36);
+}
+
+.verse-spin-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  color: #0f172a;
+  transform: translateY(-1px);
+}
+
+.verse-reset-stage-btn {
+  color: #f8fafc !important;
+  border-color: rgba(255, 255, 255, 0.38) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+.verse-reset-stage-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: #fde68a !important;
 }
 
 .verse-empty-wheel-box {
@@ -9243,8 +9297,9 @@ img {
   padding: 22px 18px;
   text-align: center;
   border-radius: 16px;
-  background: #f8fafc;
-  border: 1.5px dashed #cbd5e1;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1.5px solid #e2e8f0;
+  color: #0f172a;
 }
 
 .verse-empty-wheel-box.is-done {
