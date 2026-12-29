@@ -10412,6 +10412,19 @@ import * as fb from './firebase-service.js';
 
   // ==================== VERSE (CODE-LETTER SPIN & PRESENTATION) ====================
 
+  function splitVerseAndRef(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return { body: '', ref: '' };
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length >= 2 && /^\[.*\]$/.test(lines[lines.length - 1])) {
+      return {
+        body: lines.slice(0, -1).join('\n'),
+        ref: lines[lines.length - 1].replace(/^\[|\]$/g, '').trim()
+      };
+    }
+    return { body: text, ref: '' };
+  }
+
   function openVersePresentationOverlay(entry, defaultTimerSeconds = 120, isUserView = false) {
     const prev = $('verse-present-overlay');
     if (prev) prev.remove();
@@ -10420,13 +10433,15 @@ import * as fb from './firebase-service.js';
       verseTimerRaf = null;
     }
 
-    const verseText = String(entry?.verse || '').trim();
+    const parsed = splitVerseAndRef(entry?.verse || '');
+    const verseBody = parsed.body;
+    const verseRef = parsed.ref;
     const timerSec = Math.max(5, Math.min(600, Math.round(Number(entry?.timerSeconds) || Number(defaultTimerSeconds) || 120)));
     const code = String(entry?.codeLetter || '?').trim().toUpperCase();
     const regId = String(entry?.registerId || 'Unassigned').trim();
     const teamLabel = entry?.teammateName ? `${entry.name} & ${entry.teammateName}` : (entry?.name || '');
-    const vDir = detectThanafusDir(verseText, 'auto');
-    const vLang = detectThanafusLangClass(verseText);
+    const vDir = detectThanafusDir(verseBody, 'auto');
+    const vLang = detectThanafusLangClass(verseBody);
     const ringCircum = (2 * Math.PI * 28).toFixed(2);
 
     const overlay = document.createElement('div');
@@ -10435,19 +10450,23 @@ import * as fb from './firebase-service.js';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.innerHTML = `
-      <div class="qr-ov-topbar is-slide verse-ov-topbar">
-        <div class="verse-ov-meta">
-          <span class="verse-ov-code-badge" aria-label="Code Letter">${escapeHtml(code)}</span>
-          <div class="verse-ov-meta-text">
-            <div class="verse-ov-id-row">
-              ${entry?.slNo ? `<span class="verse-ov-sl-pill">Sl. #${escapeHtml(String(entry.slNo))}</span>` : ''}
-              <span class="verse-ov-userid">ID: <strong>${escapeHtml(regId)}</strong></span>
-            </div>
-            ${teamLabel ? `<div class="verse-ov-team">${escapeHtml(teamLabel)}</div>` : ''}
+      <div class="verse-ov-topbar">
+        <div class="verse-ov-left">
+          <div class="verse-ov-id-row">
+            ${entry?.slNo ? `<span class="verse-ov-sl-pill">Sl. #${escapeHtml(String(entry.slNo))}</span>` : ''}
+            <span class="verse-ov-userid">ID: <strong>${escapeHtml(regId)}</strong></span>
+          </div>
+          ${teamLabel ? `<div class="verse-ov-team">${escapeHtml(teamLabel)}</div>` : ''}
+        </div>
+
+        <div class="verse-ov-center">
+          <div class="verse-center-code-wrap" aria-label="Code Letter ${escapeHtml(code)}">
+            <span class="verse-center-code-kicker">Code</span>
+            <span class="verse-center-code-letter">${escapeHtml(code)}</span>
           </div>
         </div>
 
-        <div class="qr-ov-right-group">
+        <div class="verse-ov-right">
           ${!isUserView ? `
             <div id="verse-ring-wrap" class="qr-round-timer" aria-label="Presentation Timer">
               <svg class="qr-ring-svg" viewBox="0 0 68 68" width="64" height="64" aria-hidden="true">
@@ -10470,12 +10489,10 @@ import * as fb from './firebase-service.js';
             <span class="verse-ornament" aria-hidden="true">&#10022;</span>
           </div>
           <div class="verse-stage-text-wrap">
-            <div id="verse-stage-text" class="verse-stage-text ${vLang}" dir="${vDir}">${verseText ? escapeHtml(verseText).replace(/\n/g, '<br/>') : '<span class="muted-text" style="font-size:1.1rem;">No verse added yet.</span>'}</div>
+            <div id="verse-stage-text" class="verse-stage-text ${vLang}" dir="${vDir}">${verseBody ? escapeHtml(verseBody).replace(/\n/g, '<br/>') : '<span class="muted-text" style="font-size:1.1rem;">No verse added yet.</span>'}</div>
           </div>
           <div class="verse-frame-footer">
-            <span>Code <strong>${escapeHtml(code)}</strong></span>
-            <span class="verse-foot-dot">&bull;</span>
-            <span>User ID: <strong>${escapeHtml(regId)}</strong></span>
+            ${verseRef ? `<span class="verse-ref-pill" dir="ltr">${escapeHtml(verseRef)}</span>` : `<span>User ID: <strong>${escapeHtml(regId)}</strong></span>`}
           </div>
         </div>
       </div>
@@ -10489,19 +10506,52 @@ import * as fb from './firebase-service.js';
       }
     };
 
+    const fitVerseText = () => {
+      const wrap = overlay.querySelector('.verse-stage-text-wrap');
+      const txtEl = overlay.querySelector('#verse-stage-text');
+      if (!wrap || !txtEl || !verseBody) return;
+      const maxH = wrap.clientHeight - 8;
+      const maxW = wrap.clientWidth - 10;
+      if (maxH <= 40 || maxW <= 40) return;
+
+      const isRtl = vDir === 'rtl';
+      let lo = 16;
+      let hi = Math.min(82, Math.max(24, Math.round(maxH * 0.34)));
+      let best = lo;
+      while (lo <= hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        txtEl.style.fontSize = `${mid}px`;
+        txtEl.style.lineHeight = isRtl ? (mid >= 40 ? '1.96' : '1.82') : '1.45';
+        if (txtEl.scrollHeight <= maxH && txtEl.scrollWidth <= maxW) {
+          best = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      txtEl.style.fontSize = `${best}px`;
+      txtEl.style.lineHeight = isRtl ? (best >= 40 ? '1.96' : '1.82') : '1.45';
+    };
+
+    const onResizeFit = () => requestAnimationFrame(fitVerseText);
+    const onEsc = (e) => {
+      if (e.key === 'Escape') closeAll();
+    };
+
     const closeAll = () => {
       stopTimer();
+      window.removeEventListener('resize', onResizeFit);
+      document.removeEventListener('fullscreenchange', onResizeFit);
+      document.removeEventListener('keydown', onEsc);
       if (document.fullscreenElement === overlay) {
         document.exitFullscreen?.().catch(() => {});
       }
       if (overlay.isConnected) overlay.remove();
-      document.removeEventListener('keydown', onEsc);
     };
 
-    const onEsc = (e) => {
-      if (e.key === 'Escape') closeAll();
-    };
     document.addEventListener('keydown', onEsc);
+    window.addEventListener('resize', onResizeFit);
+    document.addEventListener('fullscreenchange', onResizeFit);
 
     overlay.querySelector('#verse-ov-close-btn')?.addEventListener('click', closeAll);
     const fsBtn = overlay.querySelector('#verse-ov-fs-btn');
@@ -10510,12 +10560,16 @@ import * as fb from './firebase-service.js';
         if (!document.fullscreenElement) {
           const req = overlay.requestFullscreen?.();
           if (req && typeof req.then === 'function') {
-            req.then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+            req.then(() => {
+              screen.orientation?.lock?.('landscape').catch(() => {});
+              setTimeout(onResizeFit, 120);
+            }).catch(() => {});
           }
           fsBtn.innerHTML = SPIN_ICON_COMPRESS;
         } else {
           document.exitFullscreen?.().catch(() => {});
           fsBtn.innerHTML = SPIN_ICON_EXPAND;
+          setTimeout(onResizeFit, 120);
         }
       });
     }
@@ -10524,7 +10578,10 @@ import * as fb from './firebase-service.js';
     try {
       const req = overlay.requestFullscreen?.();
       if (req && typeof req.then === 'function') {
-        req.then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+        req.then(() => {
+          screen.orientation?.lock?.('landscape').catch(() => {});
+          setTimeout(onResizeFit, 120);
+        }).catch(() => {});
       }
     } catch {}
 
@@ -10560,25 +10617,14 @@ import * as fb from './firebase-service.js';
       verseTimerRaf = requestAnimationFrame(tick);
     }
 
-    // Auto-fit verse text dramatically in the ceremonial frame (zero scroll/clipping)
-    requestAnimationFrame(() => {
-      const wrap = overlay.querySelector('.verse-stage-text-wrap');
-      const txtEl = overlay.querySelector('#verse-stage-text');
-      if (!wrap || !txtEl || !verseText) return;
-      const maxH = wrap.clientHeight - 6;
-      const maxW = wrap.clientWidth - 6;
-      if (maxH <= 40 || maxW <= 40) return;
-      let fs = Math.min(72, Math.max(22, Math.round(Math.min(maxW * 0.068, maxH * 0.24))));
-      txtEl.style.fontSize = `${fs}px`;
-      txtEl.style.lineHeight = vDir === 'rtl' ? '1.85' : '1.45';
-      let guard = 0;
-      while ((txtEl.scrollHeight > maxH || txtEl.scrollWidth > maxW) && fs > 15 && guard < 60) {
-        fs -= 1;
-        txtEl.style.fontSize = `${fs}px`;
-        if (fs <= 28) txtEl.style.lineHeight = vDir === 'rtl' ? '1.68' : '1.38';
-        guard++;
-      }
-    });
+    // Fit immediately, again after layout settles, and once web fonts finish loading
+    requestAnimationFrame(fitVerseText);
+    setTimeout(onResizeFit, 180);
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (overlay.isConnected) fitVerseText();
+      }).catch(() => {});
+    }
   }
 
   async function renderAdminVersePage() {
