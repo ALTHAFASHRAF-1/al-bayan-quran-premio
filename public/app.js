@@ -10469,9 +10469,9 @@ import * as fb from './firebase-service.js';
         <div class="verse-ov-right">
           ${!isUserView ? `
             <div id="verse-ring-wrap" class="verse-round-timer" aria-label="Presentation Timer">
-              <svg class="qr-ring-svg" viewBox="0 0 68 68" width="58" height="58" aria-hidden="true">
-                <circle class="qr-ring-track" cx="34" cy="34" r="28" fill="none" stroke-width="6"/>
-                <circle id="verse-timer-ring" class="qr-ring-progress" cx="34" cy="34" r="28" fill="none" stroke-width="6" stroke-dasharray="${ringCircum}" stroke-dashoffset="0"/>
+              <svg class="qr-ring-svg" viewBox="0 0 68 68" width="66" height="66" aria-hidden="true">
+                <circle class="qr-ring-track" cx="34" cy="34" r="28" fill="none" stroke-width="6.5"/>
+                <circle id="verse-timer-ring" class="qr-ring-progress" cx="34" cy="34" r="28" fill="none" stroke-width="6.5" stroke-dasharray="${ringCircum}" stroke-dashoffset="0"/>
               </svg>
               <span id="verse-timer-val" class="verse-ring-digits">${formatCountdownMmSs(timerSec)}</span>
             </div>
@@ -10510,18 +10510,18 @@ import * as fb from './firebase-service.js';
       const wrap = overlay.querySelector('.verse-stage-text-wrap');
       const txtEl = overlay.querySelector('#verse-stage-text');
       if (!wrap || !txtEl || !verseBody) return;
-      const maxH = wrap.clientHeight - 16;
-      const maxW = wrap.clientWidth - 20;
+      const maxH = wrap.clientHeight - 8;
+      const maxW = wrap.clientWidth - 10;
       if (maxH <= 40 || maxW <= 40) return;
 
       const isRtl = vDir === 'rtl';
-      let lo = 15;
-      let hi = Math.min(72, Math.max(22, Math.round(maxH * 0.34)));
+      let lo = 18;
+      let hi = Math.min(96, Math.max(28, Math.round(maxH * 0.42)));
       let best = lo;
       while (lo <= hi) {
         const mid = Math.floor((lo + hi) / 2);
         txtEl.style.fontSize = `${mid}px`;
-        txtEl.style.lineHeight = isRtl ? (mid >= 38 ? '1.78' : '1.68') : '1.42';
+        txtEl.style.lineHeight = isRtl ? (mid >= 42 ? '1.66' : '1.60') : '1.38';
         if (txtEl.scrollHeight <= maxH && txtEl.scrollWidth <= maxW) {
           best = mid;
           lo = mid + 1;
@@ -10529,9 +10529,8 @@ import * as fb from './firebase-service.js';
           hi = mid - 1;
         }
       }
-      const finalSize = Math.max(15, Math.floor(best * 0.94));
-      txtEl.style.fontSize = `${finalSize}px`;
-      txtEl.style.lineHeight = isRtl ? (finalSize >= 38 ? '1.78' : '1.68') : '1.42';
+      txtEl.style.fontSize = `${best}px`;
+      txtEl.style.lineHeight = isRtl ? (best >= 42 ? '1.66' : '1.60') : '1.38';
     };
 
     const onResizeFit = () => requestAnimationFrame(fitVerseText);

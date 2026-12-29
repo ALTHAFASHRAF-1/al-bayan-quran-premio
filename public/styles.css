@@ -9573,11 +9573,11 @@ img {
 
 .verse-round-timer {
   position: relative;
-  width: 58px;
-  height: 58px;
+  width: 66px;
+  height: 66px;
   border-radius: 50%;
   background: #0f172a;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.26), inset 0 0 0 1.5px rgba(255, 255, 255, 0.12);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.28), inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9607,7 +9607,7 @@ img {
   align-items: center;
   justify-content: center;
   font-family: 'Unbounded', 'Plus Jakarta Sans', sans-serif;
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   font-weight: 900;
   color: #ffffff;
   font-variant-numeric: tabular-nums;
@@ -9789,15 +9789,15 @@ img {
     padding: 0 6px;
   }
   .verse-round-timer {
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
   }
   .verse-round-timer .qr-ring-svg {
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
   }
   .verse-ring-digits {
-    font-size: 0.56rem;
+    font-size: 0.6rem;
   }
   .verse-ov-sl-pill {
     font-size: 0.58rem;
