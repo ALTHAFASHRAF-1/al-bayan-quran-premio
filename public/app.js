@@ -10793,25 +10793,10 @@ import * as fb from './firebase-service.js';
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Selected Order &amp; Verses (${entries.length})</h2>
-                <p class="modal-sub">Preset verses <strong>1&ndash;6</strong> auto-fill by spin order (hidden by default). Click <strong>Publish</strong> to make a verse visible on that user's <strong>Verse</strong> menu, or <strong>Unpublish</strong> to hide it.</p>
+                <h2 class="card-title">Selected Order (${entries.length})</h2>
+                <p class="modal-sub">Preset verses <strong>1&ndash;6</strong> are linked secretly by spin position (hidden here). Use <strong>Save</strong>, <strong>Publish</strong> (to show to that user), and <strong>Present</strong> (to reveal the verse fullscreen with timer).</p>
               </div>
             </div>
-
-            <details class="verse-presets-details">
-              <summary class="verse-presets-summary">View Preset Verses (1&ndash;6)</summary>
-              <div class="verse-presets-grid">
-                ${[1, 2, 3, 4, 5, 6].map((n) => {
-                  const pv = verseData.presetVerses?.[String(n)] || '';
-                  return `
-                    <div class="verse-preset-item">
-                      <span class="verse-sl-badge">Sl. ${n}</span>
-                      <div class="verse-preset-text" dir="rtl">${pv ? escapeHtml(pv).replace(/\n/g, '<br/>') : '<span class="muted-text">Not set</span>'}</div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            </details>
 
             ${entries.length === 0 ? `
               <div class="muted-text" style="padding:18px; text-align:center; background:#f8fafc; border-radius:12px; border:1px dashed #cbd5e1;">
@@ -10820,10 +10805,10 @@ import * as fb from './firebase-service.js';
             ` : `
               <div class="verse-entries-list">
                 ${entries.map((entry) => {
-                  const curVerse = draftVerses.has(entry.codeLetter) ? draftVerses.get(entry.codeLetter) : (entry.verse || '');
                   const curTimer = draftTimers.has(entry.codeLetter) ? draftTimers.get(entry.codeLetter) : (entry.timerSeconds || verseData.timerSeconds || 120);
                   const teamLabel = entry.teammateName ? `${entry.name} & ${entry.teammateName}` : entry.name;
-                  const isPublished = Boolean(entry.published && (entry.verse || '').trim());
+                  const resolvedVerse = (entry.verse || verseData.presetVerses?.[String(entry.slNo)] || '').trim();
+                  const isPublished = Boolean(entry.published && resolvedVerse);
                   return `
                     <div class="verse-entry-card ${isPublished ? 'is-published' : ''}" data-verse-card="${escapeHtml(entry.codeLetter)}">
                       <div class="verse-entry-head">
@@ -10838,27 +10823,24 @@ import * as fb from './firebase-service.js';
                             </div>
                           </div>
                         </div>
-                        <span class="badge ${isPublished ? 'badge-green' : 'badge-amber'}">${isPublished ? 'Published' : 'Hidden from User'}</span>
+                        <span class="badge ${isPublished ? 'badge-green' : 'badge-amber'}">${isPublished ? 'Published' : 'Hidden'}</span>
                       </div>
 
-                      <div class="verse-entry-body">
-                        <textarea class="inline-input verse-textarea" data-verse-input="${escapeHtml(entry.codeLetter)}" dir="${detectThanafusDir(curVerse || 'ا', 'auto')}" rows="3" placeholder="اكتب الآية القرآنية هنا... / Enter verse here...">${escapeHtml(curVerse)}</textarea>
-                        <div class="verse-entry-actions">
-                          <label class="qr-timer-inline">
-                            <span>Timer (sec)</span>
-                            <input type="number" class="inline-input" data-verse-timer="${escapeHtml(entry.codeLetter)}" min="5" max="600" value="${curTimer}" style="width:78px;" />
-                          </label>
-                          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            <button type="button" class="btn btn-outline btn-sm spin-icon-btn" data-verse-save="${escapeHtml(entry.codeLetter)}">
-                              ${FR_ICON_SAVE}<span>Save</span>
-                            </button>
-                            <button type="button" class="btn ${isPublished ? 'btn-danger' : 'btn-success'} btn-sm spin-icon-btn" data-verse-publish="${escapeHtml(entry.codeLetter)}" data-verse-next-pub="${isPublished ? '0' : '1'}">
-                              <span>${isPublished ? 'Unpublish' : 'Publish'}</span>
-                            </button>
-                            <button type="button" class="btn btn-primary btn-sm spin-icon-btn" data-verse-present="${escapeHtml(entry.codeLetter)}">
-                              ${FR_ICON_PRESENT}<span>Present</span>
-                            </button>
-                          </div>
+                      <div class="verse-entry-actions">
+                        <label class="qr-timer-inline">
+                          <span>Timer (sec)</span>
+                          <input type="number" class="inline-input" data-verse-timer="${escapeHtml(entry.codeLetter)}" min="5" max="600" value="${curTimer}" style="width:78px;" />
+                        </label>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                          <button type="button" class="btn btn-outline btn-sm spin-icon-btn" data-verse-save="${escapeHtml(entry.codeLetter)}">
+                            ${FR_ICON_SAVE}<span>Save</span>
+                          </button>
+                          <button type="button" class="btn ${isPublished ? 'btn-danger' : 'btn-success'} btn-sm spin-icon-btn" data-verse-publish="${escapeHtml(entry.codeLetter)}" data-verse-next-pub="${isPublished ? '0' : '1'}">
+                            <span>${isPublished ? 'Unpublish' : 'Publish'}</span>
+                          </button>
+                          <button type="button" class="btn btn-primary btn-sm spin-icon-btn" data-verse-present="${escapeHtml(entry.codeLetter)}">
+                            ${FR_ICON_PRESENT}<span>Present</span>
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -11003,17 +10985,27 @@ import * as fb from './firebase-service.js';
           });
         });
 
-        // Save verse draft (keeps current published status)
+        // Helper to resolve assigned hidden verse without showing it in the Admin row
+        const resolveEntryVerse = (code) => {
+          const baseEntry = (verseData.entries || []).find((e) => e.codeLetter === code);
+          if (!baseEntry) return '';
+          const draftVal = (draftVerses.get(code) || '').trim();
+          const entryVal = (baseEntry.verse || '').trim();
+          const presetVal = (verseData.presetVerses?.[String(baseEntry.slNo)] || '').trim();
+          return draftVal || entryVal || presetVal;
+        };
+
+        // Save row timer & hidden verse (keeps current published status)
         main.querySelectorAll('[data-verse-save]').forEach((btn) => {
           btn.addEventListener('click', async () => {
             syncDraftsFromDom();
             const code = btn.getAttribute('data-verse-save');
-            const vText = draftVerses.get(code) ?? '';
+            const vText = resolveEntryVerse(code);
             const tSec = draftTimers.get(code) ?? verseData.timerSeconds ?? 120;
             btn.disabled = true;
             try {
               verseData = await fb.saveVerseEntryText(code, vText, tSec);
-              toast(`Verse saved for Code ${code}.`, 'success');
+              toast(`Saved Code ${code} (timer: ${tSec}s).`, 'success');
               render();
             } catch (err) {
               toast(err.message, 'error');
@@ -11028,10 +11020,10 @@ import * as fb from './firebase-service.js';
             syncDraftsFromDom();
             const code = btn.getAttribute('data-verse-publish');
             const nextPub = btn.getAttribute('data-verse-next-pub') === '1';
-            const vText = (draftVerses.get(code) ?? '').trim();
+            const vText = resolveEntryVerse(code);
             const tSec = draftTimers.get(code) ?? verseData.timerSeconds ?? 120;
             if (nextPub && !vText) {
-              toast('Add a verse first before publishing.', 'warning');
+              toast('No preset verse assigned for this position yet.', 'warning');
               return;
             }
             btn.disabled = true;
@@ -11058,7 +11050,7 @@ import * as fb from './firebase-service.js';
             const code = btn.getAttribute('data-verse-present');
             const baseEntry = (verseData.entries || []).find((e) => e.codeLetter === code);
             if (!baseEntry) return;
-            const liveVerse = draftVerses.has(code) ? draftVerses.get(code) : baseEntry.verse;
+            const liveVerse = resolveEntryVerse(code);
             const liveTimer = draftTimers.has(code) ? draftTimers.get(code) : baseEntry.timerSeconds;
             openVersePresentationOverlay(
               { ...baseEntry, verse: liveVerse, timerSeconds: liveTimer },
