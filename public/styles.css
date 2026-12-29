@@ -9268,6 +9268,60 @@ img {
   gap: 10px;
 }
 
+.verse-entry-card.is-published {
+  background: #f0fdf4;
+  border-color: #34d399;
+}
+
+.verse-presets-details {
+  margin-bottom: 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  padding: 8px 12px;
+}
+
+.verse-presets-summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #1e1b4b;
+  padding: 4px 2px;
+  user-select: none;
+}
+
+.verse-presets-grid {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .verse-presets-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.verse-preset-item {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.verse-preset-text {
+  width: 100%;
+  font-family: 'Amiri', 'Cairo', serif;
+  font-size: 1.05rem;
+  line-height: 1.85;
+  color: #0f172a;
+}
+
 .verse-entry-head {
   display: flex;
   align-items: center;

@@ -3015,6 +3015,15 @@ function normalizeVerseTimer(val, fallback = 120) {
   return fallback;
 }
 
+function normalizeVersePresets(raw) {
+  const d = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  for (let i = 1; i <= 6; i++) {
+    out[String(i)] = String(d[String(i)] || '').trim();
+  }
+  return out;
+}
+
 function normalizeVerseEntry(raw, fallbackTimer, index) {
   const d = raw && typeof raw === 'object' ? raw : {};
   const codeLetter = String(d.codeLetter || '').trim().toUpperCase();
@@ -3029,6 +3038,7 @@ function normalizeVerseEntry(raw, fallbackTimer, index) {
     teammateName: String(d.teammateName || '').trim(),
     college: String(d.college || '').trim(),
     verse: String(d.verse || '').trim(),
+    published: Boolean(d.published),
     timerSeconds: normalizeVerseTimer(d.timerSeconds, fallbackTimer),
     updatedAt: String(d.updatedAt || '')
   };
@@ -3037,6 +3047,7 @@ function normalizeVerseEntry(raw, fallbackTimer, index) {
 function normalizeVerseDoc(raw) {
   const data = raw && typeof raw === 'object' ? raw : {};
   const timerSeconds = normalizeVerseTimer(data.timerSeconds, 120);
+  const presetVerses = normalizeVersePresets(data.presetVerses);
   const rawEntries = Array.isArray(data.entries) ? data.entries : [];
   const seen = new Set();
   const entries = [];
@@ -3049,6 +3060,7 @@ function normalizeVerseDoc(raw) {
   });
   return {
     timerSeconds,
+    presetVerses,
     entries,
     updatedAt: String(data.updatedAt || '')
   };
@@ -3094,28 +3106,32 @@ export async function addVerseSpinEntry(entry) {
     return current;
   }
   const now = new Date().toISOString();
+  const nextSlNo = current.entries.length + 1;
+  const presetVerse = current.presetVerses?.[String(nextSlNo)] || '';
+  const initialVerse = String(entry?.verse || '').trim() || presetVerse;
   const nextEntry = {
-    slNo: current.entries.length + 1,
+    slNo: nextSlNo,
     codeLetter: code,
     userId: String(entry?.userId || '').trim(),
     registerId: String(entry?.registerId || '').trim(),
     name: String(entry?.name || '').trim(),
     teammateName: String(entry?.teammateName || '').trim(),
     college: String(entry?.college || '').trim(),
-    verse: String(entry?.verse || '').trim(),
+    verse: initialVerse,
+    published: false, // Hidden from user until Admin clicks Publish!
     timerSeconds: normalizeVerseTimer(entry?.timerSeconds, current.timerSeconds),
     updatedAt: now
   };
   const nextEntries = [...current.entries, nextEntry];
   await setDoc(
     ref,
-    { timerSeconds: current.timerSeconds, entries: nextEntries, updatedAt: now },
+    { timerSeconds: current.timerSeconds, presetVerses: current.presetVerses, entries: nextEntries, updatedAt: now },
     { merge: true }
   );
-  return { timerSeconds: current.timerSeconds, entries: nextEntries, updatedAt: now };
+  return { timerSeconds: current.timerSeconds, presetVerses: current.presetVerses, entries: nextEntries, updatedAt: now };
 }
 
-export async function saveVerseEntryText(codeLetter, verseText, timerSeconds) {
+export async function saveVerseEntryText(codeLetter, verseText, timerSeconds, published) {
   const { db } = ensureFirebaseReady();
   const ref = doc(db, 'settings', 'verse');
   const snap = await getDoc(ref);
@@ -3126,17 +3142,22 @@ export async function saveVerseEntryText(codeLetter, verseText, timerSeconds) {
     if (e.codeLetter !== code) return e;
     return {
       ...e,
-      verse: String(verseText || '').trim(),
+      verse: verseText !== undefined ? String(verseText || '').trim() : e.verse,
+      published: typeof published === 'boolean' ? published : e.published,
       timerSeconds: timerSeconds !== undefined ? normalizeVerseTimer(timerSeconds, current.timerSeconds) : e.timerSeconds,
       updatedAt: now
     };
   });
   await setDoc(
     ref,
-    { timerSeconds: current.timerSeconds, entries: nextEntries, updatedAt: now },
+    { timerSeconds: current.timerSeconds, presetVerses: current.presetVerses, entries: nextEntries, updatedAt: now },
     { merge: true }
   );
-  return { timerSeconds: current.timerSeconds, entries: nextEntries, updatedAt: now };
+  return { timerSeconds: current.timerSeconds, presetVerses: current.presetVerses, entries: nextEntries, updatedAt: now };
+}
+
+export async function setVerseEntryPublished(codeLetter, published) {
+  return saveVerseEntryText(codeLetter, undefined, undefined, Boolean(published));
 }
 
 export async function resetVerseEntries() {
