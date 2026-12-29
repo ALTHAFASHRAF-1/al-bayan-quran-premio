@@ -2720,7 +2720,7 @@ export async function saveThanafusQuestionsForCode(codeLetter, questions) {
   return cleanList;
 }
 
-// ==================== QIRA'TH (ADMIN ONLY STAGE PRESENTATION) ====================
+// ==================== QIRA'TH (STAGE PRESENTATION WITH LIVE ACCESS CONTROL) ====================
 
 export const QIRATH_SLOT_COUNT = 10;
 
@@ -2728,6 +2728,38 @@ function normalizeQirathTimer(val, fallback = 180) {
   const num = Math.round(Number(val));
   if (Number.isFinite(num) && num >= 5 && num <= 600) return num;
   return fallback;
+}
+
+function normalizeQirathAccess(raw) {
+  const data = raw && typeof raw === 'object' ? raw : {};
+  const codeLetter = String(data.codeLetter || '').trim().toUpperCase();
+  const userId = String(data.userId || '').trim();
+  return {
+    codeLetter: REG_CODE_LETTERS.includes(codeLetter) ? codeLetter : '',
+    userId,
+    updatedAt: String(data.updatedAt || '')
+  };
+}
+
+function normalizeQirathLiveState(raw) {
+  const data = raw && typeof raw === 'object' ? raw : {};
+  const num = Number(data.slotNumber);
+  const slotNumber = Number.isInteger(num) && num >= 1 && num <= QIRATH_SLOT_COUNT ? num : null;
+  const idx = Number(data.slideIndex);
+  const slideIndex = Number.isInteger(idx) && idx >= 0 ? idx : 0;
+  const timerSec = Number(data.timerSeconds);
+  const timerSeconds = Number.isFinite(timerSec) && timerSec >= 0 ? Math.round(timerSec) : 0;
+  const started = Number(data.timerStartedAt);
+  const timerStartedAt = Number.isFinite(started) && started > 0 ? started : 0;
+  return {
+    active: Boolean(data.active),
+    mode: data.mode === 'slide' && slotNumber ? 'slide' : 'board',
+    slotNumber,
+    slideIndex,
+    timerSeconds,
+    timerStartedAt,
+    updatedAt: String(data.updatedAt || '')
+  };
 }
 
 function normalizeQirathSlot(num, raw, defaults) {
@@ -2771,6 +2803,8 @@ function normalizeQirathDoc(raw) {
     defaults,
     slots,
     usedNumbers,
+    access: normalizeQirathAccess(data.access),
+    liveState: normalizeQirathLiveState(data.liveState),
     updatedAt: data.updatedAt || ''
   };
 }
@@ -2779,6 +2813,57 @@ export async function getQirathData() {
   const { db } = ensureFirebaseReady();
   const snap = await getDoc(doc(db, 'settings', 'qirath'));
   return normalizeQirathDoc(snap.exists() ? snap.data() : null);
+}
+
+export function subscribeQirathData(onChange, onError) {
+  const { db } = ensureFirebaseReady();
+  return onSnapshot(
+    doc(db, 'settings', 'qirath'),
+    (snap) => {
+      onChange(normalizeQirathDoc(snap.exists() ? snap.data() : null));
+    },
+    (err) => {
+      if (typeof onError === 'function') onError(err);
+    }
+  );
+}
+
+export async function saveQirathAccess(codeLetter, userId) {
+  const { db } = ensureFirebaseReady();
+  const cleanCode = String(codeLetter || '').trim().toUpperCase();
+  const cleanUserId = String(userId || '').trim();
+  const now = new Date().toISOString();
+  const access = {
+    codeLetter: REG_CODE_LETTERS.includes(cleanCode) && cleanUserId ? cleanCode : '',
+    userId: REG_CODE_LETTERS.includes(cleanCode) && cleanUserId ? cleanUserId : '',
+    updatedAt: now
+  };
+  const payload = { access, updatedAt: now };
+  if (!access.userId) {
+    payload.liveState = {
+      active: false,
+      mode: 'board',
+      slotNumber: null,
+      slideIndex: 0,
+      timerSeconds: 0,
+      timerStartedAt: 0,
+      updatedAt: now
+    };
+  }
+  await setDoc(doc(db, 'settings', 'qirath'), payload, { merge: true });
+  return access;
+}
+
+export async function updateQirathLiveState(nextState) {
+  const { db } = ensureFirebaseReady();
+  const now = new Date().toISOString();
+  const clean = normalizeQirathLiveState({ ...(nextState || {}), updatedAt: now });
+  await setDoc(
+    doc(db, 'settings', 'qirath'),
+    { liveState: clean, updatedAt: now },
+    { merge: true }
+  );
+  return clean;
 }
 
 export async function saveQirathSlot(slotNumber, slotData) {

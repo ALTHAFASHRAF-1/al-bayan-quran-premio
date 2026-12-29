@@ -178,7 +178,7 @@ import * as fb from './firebase-service.js';
   function getAllowedPages(role) {
     return role === 'admin'
       ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'thanafus_r', 'r_quiz', 'quiz_f', 'qirath', 'elimination', 'result']
-      : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'elimination'];
+      : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'qirath', 'elimination'];
   }
 
   function getInitialPageForRole(role, savedPage) {
@@ -897,6 +897,7 @@ import * as fb from './firebase-service.js';
   let thDismissedOppSpinId = '';
   let thDismissedAskerSpinId = '';
   let qirathTimerRaf = null;
+  let qirathUnsub = null;
   let thanafusScoresUnsub = null;
   let quizStageScoresUnsub = null;
 
@@ -961,6 +962,10 @@ import * as fb from './firebase-service.js';
       cancelAnimationFrame(qirathTimerRaf);
       qirathTimerRaf = null;
     }
+    if (qirathUnsub) {
+      qirathUnsub();
+      qirathUnsub = null;
+    }
     if (thanafusScoresUnsub) {
       thanafusScoresUnsub();
       thanafusScoresUnsub = null;
@@ -989,6 +994,10 @@ import * as fb from './firebase-service.js';
     if (thConf) thConf.remove();
     const qrOv = $('qr-present-overlay');
     if (qrOv) qrOv.remove();
+    const qrUserOv = $('qr-user-live-overlay');
+    if (qrUserOv) qrUserOv.remove();
+    const qrAccModal = $('qr-access-modal');
+    if (qrAccModal) qrAccModal.remove();
     const qfOv = $('qf-present-overlay');
     if (qfOv) qfOv.remove();
   }
@@ -1243,6 +1252,7 @@ import * as fb from './firebase-service.js';
           { id: 'spin', label: 'Spin' },
           { id: 'registration', label: 'Registration' },
           { id: 'thanafus', label: 'Thanafus' },
+          { id: 'qirath', label: "Qira'th" },
           { id: 'elimination', label: 'Elimination' }
         ];
 
@@ -1337,8 +1347,9 @@ import * as fb from './firebase-service.js';
       renderAdminRQuizPage();
     } else if (target === 'quiz_f' && state.role === 'admin') {
       renderAdminQuizFPage();
-    } else if (target === 'qirath' && state.role === 'admin') {
-      renderAdminQirathPage();
+    } else if (target === 'qirath') {
+      if (state.role === 'admin') renderAdminQirathPage();
+      else renderUserQirathPage();
     } else if (target === 'elimination') {
       if (state.role === 'admin') renderAdminResultPage();
       else renderUserResultPage();
@@ -8021,6 +8032,10 @@ import * as fb from './firebase-service.js';
       cancelAnimationFrame(qirathTimerRaf);
       qirathTimerRaf = null;
     }
+    if (qirathUnsub) {
+      qirathUnsub();
+      qirathUnsub = null;
+    }
     if (thanafusScoresUnsub) {
       thanafusScoresUnsub();
       thanafusScoresUnsub = null;
@@ -8034,6 +8049,17 @@ import * as fb from './firebase-service.js';
     let activeNum = null;
     let slides = [];
     let slideIdx = 0; // slides.length === Exit screen
+
+    const pushLiveState = (nextState) => {
+      fb.updateQirathLiveState(nextState).catch(() => {});
+    };
+
+    const getAccessChipHtml = () => {
+      const code = qirathData.access?.codeLetter || '';
+      const uid = qirathData.access?.userId || '';
+      if (!code || !uid) return '';
+      return `<span class="qr-live-sync-pill" title="Live mirrored to Code ${escapeHtml(code)}">Live: Code ${escapeHtml(code)}</span>`;
+    };
 
     const overlay = document.createElement('div');
     overlay.id = 'qr-present-overlay';
@@ -8051,6 +8077,14 @@ import * as fb from './firebase-service.js';
 
     const closeAll = () => {
       stopTimer();
+      pushLiveState({
+        active: false,
+        mode: 'board',
+        slotNumber: null,
+        slideIndex: 0,
+        timerSeconds: 0,
+        timerStartedAt: 0
+      });
       if (document.fullscreenElement === overlay) {
         document.exitFullscreen?.().catch(() => {});
       }
@@ -8122,6 +8156,14 @@ import * as fb from './firebase-service.js';
       slides = [];
       slideIdx = 0;
       overlay.classList.remove('is-slide-view');
+      pushLiveState({
+        active: true,
+        mode: 'board',
+        slotNumber: null,
+        slideIndex: 0,
+        timerSeconds: 0,
+        timerStartedAt: 0
+      });
 
       overlay.innerHTML = `
         <div class="qr-ov-topbar">
@@ -8130,6 +8172,7 @@ import * as fb from './firebase-service.js';
             <h1 class="qr-ov-title">Qira'th &mdash; Select a Number</h1>
           </div>
           <div class="qr-ov-controls">
+            ${getAccessChipHtml()}
             ${usedSet.size > 0 ? `<button type="button" id="qr-ov-reset-btn" class="btn btn-outline btn-sm qr-ov-ctrl-btn">Reset Done Marks (${usedSet.size})</button>` : ''}
             <button type="button" id="qr-ov-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
             <button type="button" id="qr-ov-close-btn" class="qr-ov-close-icon" title="Close" aria-label="Close">&times;</button>
@@ -8199,6 +8242,14 @@ import * as fb from './firebase-service.js';
       // Final Exit screen after all slides
       if (slideIdx >= slides.length) {
         overlay.classList.remove('is-slide-view');
+        pushLiveState({
+          active: true,
+          mode: 'slide',
+          slotNumber: activeNum,
+          slideIndex: slideIdx,
+          timerSeconds: 0,
+          timerStartedAt: 0
+        });
         overlay.innerHTML = `
           <div class="qr-ov-topbar">
             <div class="qr-ov-brand">
@@ -8206,6 +8257,7 @@ import * as fb from './firebase-service.js';
               <h1 class="qr-ov-title">Completed</h1>
             </div>
             <div class="qr-ov-controls">
+              ${getAccessChipHtml()}
               <button type="button" id="qr-ov-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
               <button type="button" id="qr-ov-close-btn" class="qr-ov-close-icon" title="Close" aria-label="Close">&times;</button>
             </div>
@@ -8226,6 +8278,15 @@ import * as fb from './firebase-service.js';
       }
 
       const slide = slides[slideIdx];
+      const slideStartedAt = Date.now();
+      pushLiveState({
+        active: true,
+        mode: 'slide',
+        slotNumber: activeNum,
+        slideIndex: slideIdx,
+        timerSeconds: Number(slide.timer) || 180,
+        timerStartedAt: slideStartedAt
+      });
       // White background on ALL presentation slides (image, text, question)
       overlay.classList.add('is-slide-view');
       let bodyHtml = '';
@@ -8281,6 +8342,7 @@ import * as fb from './firebase-service.js';
           </div>
 
           <div class="qr-ov-right-group">
+            ${getAccessChipHtml()}
             <div id="qr-ring-wrap" class="qr-round-timer" aria-label="Timer">
               <svg class="qr-ring-svg" viewBox="0 0 68 68" width="64" height="64" aria-hidden="true">
                 <circle class="qr-ring-track" cx="34" cy="34" r="28" fill="none" stroke-width="5.5"/>
@@ -8360,6 +8422,550 @@ import * as fb from './firebase-service.js';
     overlay.requestFullscreen?.().catch(() => {});
   }
 
+  // Opens Admin Access Modal to pick which registered code letter (A-F) gets live Qira'th access
+  async function openQirathAccessModal(qirathData, onAccessSaved, onLaunchPresent) {
+    const prev = $('qr-access-modal');
+    if (prev) prev.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'qr-access-modal';
+    modal.className = 'qr-access-modal-overlay';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.innerHTML = `
+      <div class="qr-access-modal-card">
+        <div class="qr-acc-modal-head">
+          <h3 class="qr-acc-modal-title">Qira'th User Access</h3>
+          <button type="button" id="qr-acc-close-x" class="qr-acc-close-x" aria-label="Close">&times;</button>
+        </div>
+        <p class="modal-sub" style="margin-bottom:14px;">Loading registered code letters...</p>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const closeModal = () => {
+      if (modal.isConnected) modal.remove();
+    };
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+    modal.querySelector('#qr-acc-close-x')?.addEventListener('click', closeModal);
+
+    try {
+      const [users, regData] = await Promise.all([
+        fb.getAllUsers(),
+        fb.getRegistrationData()
+      ]);
+
+      const removedSet = new Set(regData.removedUserIds || []);
+      const letterMap = new Map();
+      for (const [uid, entry] of Object.entries(regData.entries || {})) {
+        if (removedSet.has(uid)) continue;
+        const letter = String(entry?.codeLetter || '').trim().toUpperCase();
+        if (!fb.REG_CODE_LETTERS.includes(letter)) continue;
+        const u = users.find((x) => x.id === uid);
+        if (u) letterMap.set(letter, u);
+      }
+
+      let selectedCode = qirathData.access?.codeLetter || '';
+      let selectedUserId = qirathData.access?.userId || '';
+      if (selectedCode && !letterMap.has(selectedCode)) {
+        selectedCode = '';
+        selectedUserId = '';
+      } else if (selectedCode && letterMap.has(selectedCode)) {
+        selectedUserId = letterMap.get(selectedCode).id;
+      }
+
+      const drawModal = () => {
+        const curUser = selectedCode ? letterMap.get(selectedCode) : null;
+        const curSavedCode = qirathData.access?.codeLetter || '';
+        modal.innerHTML = `
+          <div class="qr-access-modal-card">
+            <div class="qr-acc-modal-head">
+              <div>
+                <h3 class="qr-acc-modal-title">Qira'th User Access</h3>
+                <p class="modal-sub" style="margin-top:4px;">Select a code letter and click <strong>Save</strong>. That user will see the <strong>Present</strong> button, and when you launch Present below, their screen will display the live landscape fullscreen presentation under your full control (Next, Previous, Exit).</p>
+              </div>
+              <button type="button" id="qr-acc-close-x" class="qr-acc-close-x" aria-label="Close">&times;</button>
+            </div>
+
+            <div class="qr-acc-status-bar">
+              <span>Currently Saved Access:</span>
+              ${curSavedCode
+                ? `<span class="badge badge-green">Code ${escapeHtml(curSavedCode)} Active</span>`
+                : `<span class="badge badge-slate">None</span>`}
+            </div>
+
+            <div class="qr-acc-grid">
+              ${fb.REG_CODE_LETTERS.map((letter) => {
+                const u = letterMap.get(letter);
+                const isSelected = selectedCode === letter;
+                const isSaved = curSavedCode === letter;
+                const teamLabel = u
+                  ? (u.teammate?.name ? `${u.name} & ${u.teammate.name}` : u.name)
+                  : 'Not assigned in Registration';
+                const college = u ? (u.college || u.teammate?.college || '') : '';
+                return `
+                  <button type="button"
+                    class="qr-acc-card ${isSelected ? 'is-selected' : ''} ${u ? '' : 'is-unassigned'}"
+                    data-qr-acc-letter="${letter}"
+                    ${u ? '' : 'disabled'}>
+                    <div class="qr-acc-card-top">
+                      <span class="qr-acc-letter-badge">${letter}</span>
+                      ${isSaved ? `<span class="qr-acc-live-tag">Saved</span>` : (isSelected ? `<span class="qr-acc-live-tag is-pick">Selected</span>` : '')}
+                    </div>
+                    <div class="qr-acc-team">${escapeHtml(teamLabel)}</div>
+                    ${u?.registerId ? `<div class="qr-acc-meta">${escapeHtml(u.registerId)}${college ? ` &bull; ${escapeHtml(college)}` : ''}</div>` : ''}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="qr-acc-actions">
+              <button type="button" id="qr-acc-revoke-btn" class="btn btn-outline btn-sm" ${curSavedCode || selectedCode ? '' : 'disabled'}>
+                Clear / Revoke
+              </button>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="qr-acc-save-btn" class="btn btn-success btn-sm spin-icon-btn">
+                  ${FR_ICON_SAVE}<span>Save</span>
+                </button>
+                <button type="button" id="qr-acc-present-btn" class="btn btn-primary btn-sm spin-icon-btn" ${curUser ? '' : 'disabled'}>
+                  ${FR_ICON_PRESENT}<span>${curUser ? `Present for Code ${escapeHtml(selectedCode)}` : 'Present User Screen'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        modal.querySelector('#qr-acc-close-x')?.addEventListener('click', closeModal);
+        modal.querySelectorAll('[data-qr-acc-letter]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const letter = btn.getAttribute('data-qr-acc-letter');
+            const u = letterMap.get(letter);
+            if (!u) return;
+            selectedCode = letter;
+            selectedUserId = u.id;
+            drawModal();
+          });
+        });
+
+        modal.querySelector('#qr-acc-revoke-btn')?.addEventListener('click', async () => {
+          const btn = modal.querySelector('#qr-acc-revoke-btn');
+          if (btn) btn.disabled = true;
+          try {
+            const saved = await fb.saveQirathAccess('', '');
+            qirathData.access = saved;
+            selectedCode = '';
+            selectedUserId = '';
+            toast("Qira'th user access cleared.", 'info');
+            if (typeof onAccessSaved === 'function') onAccessSaved(saved);
+            drawModal();
+          } catch (err) {
+            toast(err.message, 'error');
+            if (btn) btn.disabled = false;
+          }
+        });
+
+        modal.querySelector('#qr-acc-save-btn')?.addEventListener('click', async () => {
+          const btn = modal.querySelector('#qr-acc-save-btn');
+          if (btn) btn.disabled = true;
+          try {
+            const saved = await fb.saveQirathAccess(selectedCode, selectedUserId);
+            qirathData.access = saved;
+            toast(
+              saved.codeLetter
+                ? `Qira'th access saved for Code ${saved.codeLetter}! They can now see the Present button.`
+                : "Qira'th user access cleared.",
+              'success'
+            );
+            if (typeof onAccessSaved === 'function') onAccessSaved(saved);
+            drawModal();
+          } catch (err) {
+            toast(err.message, 'error');
+            if (btn) btn.disabled = false;
+          }
+        });
+
+        modal.querySelector('#qr-acc-present-btn')?.addEventListener('click', async () => {
+          if (!selectedCode || !selectedUserId) {
+            toast('Select a code letter first.', 'warning');
+            return;
+          }
+          const btn = modal.querySelector('#qr-acc-present-btn');
+          if (btn) btn.disabled = true;
+          try {
+            const saved = await fb.saveQirathAccess(selectedCode, selectedUserId);
+            qirathData.access = saved;
+            if (typeof onAccessSaved === 'function') onAccessSaved(saved);
+            closeModal();
+            if (typeof onLaunchPresent === 'function') onLaunchPresent();
+          } catch (err) {
+            toast(err.message, 'error');
+            if (btn) btn.disabled = false;
+          }
+        });
+      };
+
+      drawModal();
+    } catch (err) {
+      toast(err.message || 'Failed to load registered code letters.', 'error');
+      closeModal();
+    }
+  }
+
+  // ==================== USER: QIRA'TH LIVE STAGE VIEWER (ADMIN CONTROLLED) ====================
+  async function renderUserQirathPage() {
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading Qira'th...</div>`;
+
+    let latestDoc = null;
+    let lastRenderedKey = '';
+    const myUserId = state.user?.id || '';
+
+    const closeUserOverlay = () => {
+      if (qirathTimerRaf) {
+        cancelAnimationFrame(qirathTimerRaf);
+        qirathTimerRaf = null;
+      }
+      const ov = $('qr-user-live-overlay');
+      if (ov) {
+        if (document.fullscreenElement === ov) {
+          document.exitFullscreen?.().catch(() => {});
+        }
+        ov.remove();
+      }
+      lastRenderedKey = '';
+    };
+
+    const runSyncedUserTimer = (totalSeconds, startedAtMs, valEl, ringEl, wrapEl) => {
+      if (qirathTimerRaf) {
+        cancelAnimationFrame(qirathTimerRaf);
+        qirathTimerRaf = null;
+      }
+      const totalMs = Math.max(1000, (Number(totalSeconds) || 180) * 1000);
+      const startMs = Number(startedAtMs) > 0 ? Number(startedAtMs) : Date.now();
+      const circum = 2 * Math.PI * 28;
+      const tick = () => {
+        if (!valEl || !valEl.isConnected) {
+          qirathTimerRaf = null;
+          return;
+        }
+        const elapsed = Math.max(0, Date.now() - startMs);
+        const remainMs = Math.max(0, totalMs - elapsed);
+        const pct = Math.max(0, Math.min(1, remainMs / totalMs));
+        valEl.textContent = formatCountdownMmSs(remainMs / 1000);
+        if (ringEl) {
+          ringEl.style.strokeDashoffset = (circum * (1 - pct)).toFixed(2);
+        }
+        const isWarn = remainMs > 0 && remainMs <= 10000;
+        const isEnd = remainMs <= 0;
+        if (wrapEl) {
+          wrapEl.classList.toggle('is-warn', isWarn);
+          wrapEl.classList.toggle('is-ended', isEnd);
+        }
+        valEl.classList.toggle('is-warn', isWarn);
+        valEl.classList.toggle('is-ended', isEnd);
+        if (remainMs <= 0) {
+          qirathTimerRaf = null;
+          return;
+        }
+        qirathTimerRaf = requestAnimationFrame(tick);
+      };
+      qirathTimerRaf = requestAnimationFrame(tick);
+    };
+
+    const enterUserLandscapeFullscreen = (el) => {
+      try {
+        const req = el?.requestFullscreen?.();
+        if (req && typeof req.then === 'function') {
+          req.then(() => {
+            screen.orientation?.lock?.('landscape').catch(() => {});
+          }).catch(() => {});
+        }
+      } catch {}
+    };
+
+    const syncUserLiveOverlay = (docData) => {
+      const hasAccess = Boolean(myUserId && docData.access?.userId === myUserId && docData.access?.codeLetter);
+      const live = docData.liveState || {};
+      if (!hasAccess || !live.active) {
+        closeUserOverlay();
+        return;
+      }
+
+      const renderKey = [
+        live.mode,
+        live.slotNumber || '',
+        live.slideIndex || 0,
+        live.timerSeconds || 0,
+        live.timerStartedAt || 0,
+        (docData.usedNumbers || []).join(',')
+      ].join('|');
+
+      let overlay = $('qr-user-live-overlay');
+      if (overlay && renderKey === lastRenderedKey) return;
+      lastRenderedKey = renderKey;
+
+      if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'qr-user-live-overlay';
+        overlay.className = 'qr-present-overlay qr-user-live-overlay';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        document.body.appendChild(overlay);
+        enterUserLandscapeFullscreen(overlay);
+      }
+
+      if (qirathTimerRaf) {
+        cancelAnimationFrame(qirathTimerRaf);
+        qirathTimerRaf = null;
+      }
+
+      const bindFsOnly = () => {
+        const fsBtn = overlay.querySelector('#qr-user-ov-fs-btn');
+        if (!fsBtn) return;
+        fsBtn.innerHTML = document.fullscreenElement === overlay ? SPIN_ICON_COMPRESS : SPIN_ICON_EXPAND;
+        fsBtn.addEventListener('click', () => {
+          if (!document.fullscreenElement) {
+            enterUserLandscapeFullscreen(overlay);
+            fsBtn.innerHTML = SPIN_ICON_COMPRESS;
+          } else {
+            document.exitFullscreen?.().catch(() => {});
+            fsBtn.innerHTML = SPIN_ICON_EXPAND;
+          }
+        });
+      };
+
+      const usedSet = new Set(docData.usedNumbers || []);
+
+      if (live.mode !== 'slide' || !live.slotNumber) {
+        overlay.classList.remove('is-slide-view');
+        overlay.innerHTML = `
+          <div class="qr-ov-topbar">
+            <div class="qr-ov-brand">
+              <span class="qr-ov-eyebrow">Al-Bayan Qur'an Premio &bull; Code ${escapeHtml(docData.access.codeLetter)}</span>
+              <h1 class="qr-ov-title">Qira'th &mdash; Live Stage Board</h1>
+            </div>
+            <div class="qr-ov-controls">
+              <span class="qr-live-sync-pill is-readonly">Controlled by Admin</span>
+              <button type="button" id="qr-user-ov-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
+            </div>
+          </div>
+
+          <div class="qr-board-wrap">
+            <div class="qr-board-grid">
+              ${Array.from({ length: fb.QIRATH_SLOT_COUNT }, (_, idx) => {
+                const num = idx + 1;
+                const slot = docData.slots[String(num)];
+                const ready = qirathSlotHasContent(slot);
+                const done = usedSet.has(num);
+                return `
+                  <div class="qr-num-tile is-user-readonly ${ready ? 'is-ready' : 'is-empty'} ${done ? 'is-done' : ''}">
+                    <span class="qr-num-tile-digit">${num}</span>
+                    ${done ? `<span class="qr-num-tile-tag is-done">Done &#10003;</span>` : (ready ? `<span class="qr-num-tile-tag">Ready</span>` : `<span class="qr-num-tile-tag is-empty">Empty</span>`)}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+        bindFsOnly();
+        return;
+      }
+
+      const slot = docData.slots[String(live.slotNumber)];
+      const slides = buildQirathSlides(slot || {});
+      const slideIdx = Number(live.slideIndex) || 0;
+
+      if (slideIdx >= slides.length) {
+        overlay.classList.remove('is-slide-view');
+        overlay.innerHTML = `
+          <div class="qr-ov-topbar">
+            <div class="qr-ov-brand">
+              <span class="qr-ov-eyebrow">Qira'th &bull; Number ${live.slotNumber} &bull; Code ${escapeHtml(docData.access.codeLetter)}</span>
+              <h1 class="qr-ov-title">Completed</h1>
+            </div>
+            <div class="qr-ov-controls">
+              <span class="qr-live-sync-pill is-readonly">Controlled by Admin</span>
+              <button type="button" id="qr-user-ov-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
+            </div>
+          </div>
+
+          <div class="qr-exit-center">
+            <div class="qr-exit-card">
+              <div class="qr-exit-num-badge">${live.slotNumber}</div>
+              <h2 class="qr-exit-heading">All Slides Completed</h2>
+              <p class="qr-exit-sub">Waiting for Admin to continue.</p>
+            </div>
+          </div>
+        `;
+        bindFsOnly();
+        return;
+      }
+
+      const slide = slides[slideIdx];
+      overlay.classList.add('is-slide-view');
+      let bodyHtml = '';
+      if (slide.type === 'image') {
+        const hasRight = Boolean(slide.imageUrl);
+        const hasLeft = Boolean(slide.imageUrl2);
+        if (hasRight && hasLeft) {
+          bodyHtml = `
+            <div class="qr-dual-image-grid">
+              <div class="qr-dual-img-slot">
+                <img src="${escapeHtml(slide.imageUrl2)}" alt="Qur'an page left #${live.slotNumber}" class="qr-slide-dual-img" draggable="false" />
+              </div>
+              <div class="qr-dual-img-slot">
+                <img src="${escapeHtml(slide.imageUrl)}" alt="Qur'an page right #${live.slotNumber}" class="qr-slide-dual-img" draggable="false" />
+              </div>
+            </div>
+          `;
+        } else {
+          const singleUrl = slide.imageUrl || slide.imageUrl2;
+          bodyHtml = `
+            <div class="qr-slide-image-wrap">
+              <img src="${escapeHtml(singleUrl)}" alt="Qur'an passage #${live.slotNumber}" class="qr-slide-img" draggable="false" />
+            </div>
+          `;
+        }
+      } else if (slide.type === 'text') {
+        bodyHtml = `
+          <div class="qr-slide-text-card">
+            <div class="qr-slide-arabic-text" dir="rtl">${escapeHtml(slide.text)}</div>
+          </div>
+        `;
+      } else {
+        const qDir = detectThanafusDir(slide.text, slide.dir);
+        const qLang = detectThanafusLangClass(slide.text);
+        bodyHtml = `
+          <div class="qr-slide-question-card">
+            <div class="qr-slide-q-kicker">${escapeHtml(slide.label)}</div>
+            <div class="qr-slide-q-text ${qLang}" dir="${qDir}">${formatQirathRichText(slide.text)}</div>
+          </div>
+        `;
+      }
+
+      const ringCircum = (2 * Math.PI * 28).toFixed(2);
+      const timerSecs = Number(live.timerSeconds) || Number(slide.timer) || 180;
+      overlay.innerHTML = `
+        <div class="qr-ov-topbar is-slide">
+          <div class="qr-ov-slide-meta">
+            <span class="qr-ov-num-chip">#${live.slotNumber}</span>
+            <div>
+              <div class="qr-ov-slide-label">${escapeHtml(slide.label)}</div>
+              <div class="qr-ov-step-sub">Slide ${slideIdx + 1} of ${slides.length} &bull; Code ${escapeHtml(docData.access.codeLetter)}</div>
+            </div>
+          </div>
+
+          <div class="qr-ov-right-group">
+            <div id="qr-user-ring-wrap" class="qr-round-timer" aria-label="Timer">
+              <svg class="qr-ring-svg" viewBox="0 0 68 68" width="64" height="64" aria-hidden="true">
+                <circle class="qr-ring-track" cx="34" cy="34" r="28" fill="none" stroke-width="5.5"/>
+                <circle id="qr-user-timer-ring" class="qr-ring-progress" cx="34" cy="34" r="28" fill="none" stroke-width="5.5" stroke-dasharray="${ringCircum}" stroke-dashoffset="0"/>
+              </svg>
+              <span id="qr-user-timer-val" class="qr-ring-digits">${formatCountdownMmSs(timerSecs)}</span>
+            </div>
+            <button type="button" id="qr-user-ov-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
+          </div>
+        </div>
+
+        <div class="qr-slide-stage ${slide.type === 'image' ? 'is-image-stage' : ''}">
+          ${bodyHtml}
+        </div>
+      `;
+
+      bindFsOnly();
+      runSyncedUserTimer(
+        timerSecs,
+        live.timerStartedAt,
+        overlay.querySelector('#qr-user-timer-val'),
+        overlay.querySelector('#qr-user-timer-ring'),
+        overlay.querySelector('#qr-user-ring-wrap')
+      );
+
+      if (slide.type === 'text') {
+        requestAnimationFrame(() => {
+          const stageEl = overlay.querySelector('.qr-slide-stage');
+          const textEl = overlay.querySelector('.qr-slide-arabic-text');
+          const cardEl = overlay.querySelector('.qr-slide-text-card');
+          if (!stageEl || !textEl || !cardEl) return;
+          const maxH = stageEl.clientHeight - 8;
+          if (maxH <= 40) return;
+          let fs = Math.min(34, Math.max(20, Math.round(window.innerWidth * 0.025)));
+          textEl.style.fontSize = `${fs}px`;
+          textEl.style.lineHeight = '1.85';
+          let guard = 0;
+          while (cardEl.scrollHeight > maxH && fs > 13 && guard < 40) {
+            fs -= 1;
+            textEl.style.fontSize = `${fs}px`;
+            if (fs <= 20) textEl.style.lineHeight = '1.68';
+            guard++;
+          }
+        });
+      }
+    };
+
+    const renderPageCard = (docData) => {
+      const hasAccess = Boolean(myUserId && docData.access?.userId === myUserId && docData.access?.codeLetter);
+      const isLive = hasAccess && Boolean(docData.liveState?.active);
+      if (!hasAccess) {
+        main.innerHTML = `
+          <div class="card qr-user-wait-card">
+            <div class="qr-user-status-chip is-waiting">Waiting for Admin Access</div>
+            <h2 class="card-title" style="margin-top:12px;">Qira'th Stage Presentation</h2>
+            <p class="modal-sub" style="max-width:520px; margin:8px auto 0;">
+              When the Admin grants Qira'th access to your team's code letter, your live presentation button and stage display will appear here automatically.
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      main.innerHTML = `
+        <div class="card qr-user-wait-card is-granted">
+          <div class="qr-user-code-badge">${escapeHtml(docData.access.codeLetter)}</div>
+          <div class="qr-user-status-chip is-ready">${isLive ? 'Live Presentation Active' : 'Access Granted by Admin'}</div>
+          <h2 class="card-title" style="margin-top:12px;">Qira'th Stage Presentation</h2>
+          <p class="modal-sub" style="max-width:520px; margin:8px auto 20px;">
+            ${isLive
+              ? 'The Admin has started the live presentation. Click <strong>Present</strong> below to view in landscape fullscreen.'
+              : 'Your code letter has been authorized. The Admin controls starting the presentation, moving Previous/Next, and exiting.'}
+          </p>
+          <button type="button" id="qr-user-present-btn" class="btn btn-primary qr-present-launch-btn">
+            ${FR_ICON_PRESENT}<span>Present</span>
+          </button>
+          <div class="muted-text" style="font-size:0.78rem; margin-top:10px;">
+            ${isLive ? 'Live view is controlled by Admin.' : 'Admin will launch your presentation screen.'}
+          </div>
+        </div>
+      `;
+
+      const pBtn = $('qr-user-present-btn');
+      if (pBtn) {
+        pBtn.addEventListener('click', () => {
+          if (!latestDoc || !latestDoc.liveState?.active) {
+            toast('Waiting for Admin to start the presentation.', 'info');
+            return;
+          }
+          syncUserLiveOverlay(latestDoc);
+          const ov = $('qr-user-live-overlay');
+          if (ov) enterUserLandscapeFullscreen(ov);
+        });
+      }
+    };
+
+    qirathUnsub = fb.subscribeQirathData(
+      (docData) => {
+        latestDoc = docData;
+        renderPageCard(docData);
+        syncUserLiveOverlay(docData);
+      },
+      (err) => {
+        main.innerHTML = `<div class="card"><p class="muted-text">${escapeHtml(err?.message || 'Unable to load Qira\'th live feed.')}</p></div>`;
+      }
+    );
+  }
+
   async function renderAdminQirathPage() {
     if (state.role !== 'admin') {
       navigateTo('home');
@@ -8394,9 +9000,10 @@ import * as fb from './firebase-service.js';
               <div>
                 <h2 class="card-title" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                   <span>Qira'th — Stage Manager</span>
-                  <span class="badge badge-indigo">Admin Only</span>
+                  <span class="badge badge-indigo">Admin Control</span>
+                  ${data.access?.codeLetter ? `<span class="badge badge-green">Access: Code ${escapeHtml(data.access.codeLetter)}</span>` : ''}
                 </h2>
-                <p class="modal-sub">Click any number (1–10) to upload a Qur'an image, type Qur'an text without harakath, add optional questions, and set timers. Click <strong>Present</strong> below to launch fullscreen.</p>
+                <p class="modal-sub">Click any number (1–10) to configure slides and timers. Use <strong>Access</strong> to select a code letter so that user receives the live landscape presentation controlled only by you.</p>
               </div>
               <span class="badge ${configuredCount === 10 ? 'badge-green' : 'badge-amber'}">${configuredCount} / 10 Ready</span>
             </div>
@@ -8424,6 +9031,10 @@ import * as fb from './firebase-service.js';
             <div class="qr-present-cta-row" style="gap:10px; flex-wrap:wrap;">
               <button type="button" id="qr-present-btn" class="btn btn-primary qr-present-launch-btn">
                 ${FR_ICON_PRESENT}<span>Present Fullscreen (1–10)</span>
+              </button>
+              <button type="button" id="qr-access-btn" class="btn btn-outline qr-access-launch-btn spin-icon-btn">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <span>${data.access?.codeLetter ? `Access (Code ${escapeHtml(data.access.codeLetter)})` : 'Access'}</span>
               </button>
               ${(data.usedNumbers || []).length > 0 ? `
                 <button type="button" id="qr-page-reset-done-btn" class="btn btn-outline spin-icon-btn">
@@ -8597,6 +9208,26 @@ import * as fb from './firebase-service.js';
             render();
           });
         });
+
+        // Access button (choose code letter A-F for live user presentation mirror)
+        const accessBtn = $('qr-access-btn');
+        if (accessBtn) {
+          accessBtn.addEventListener('click', () => {
+            openQirathAccessModal(
+              data,
+              (nextAccess) => {
+                data.access = nextAccess;
+                render();
+              },
+              () => {
+                openQirathPresentationOverlay(data, (nextUsed) => {
+                  data.usedNumbers = nextUsed;
+                  render();
+                });
+              }
+            );
+          });
+        }
 
         const pageResetDoneBtn = $('qr-page-reset-done-btn');
         if (pageResetDoneBtn) {
