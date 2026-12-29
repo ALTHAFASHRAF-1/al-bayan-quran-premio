@@ -7201,6 +7201,42 @@ import * as fb from './firebase-service.js';
   }
 
   // ==================== ADMIN: QIRA'TH STAGE PRESENTATION (ADMIN ONLY) ====================
+  // Safe inline Bold formatting (**word**) for Qira'th question highlights — escapes HTML first (XSS-safe)
+  function formatQirathRichText(raw) {
+    return escapeHtml(raw || '')
+      .replace(/\*\*([\s\S]+?)\*\*/g, '<strong class="qr-q-highlight">$1</strong>')
+      .replace(/\n/g, '<br/>');
+  }
+
+  function toggleTextareaBoldSelection(ta) {
+    if (!ta) return;
+    const start = ta.selectionStart ?? 0;
+    const end = ta.selectionEnd ?? 0;
+    if (start === end) {
+      toast('Select some words first, then click B to bold/highlight them.', 'info');
+      ta.focus();
+      return;
+    }
+    const val = ta.value;
+    const selected = val.slice(start, end);
+    const before2 = val.slice(Math.max(0, start - 2), start);
+    const after2 = val.slice(end, end + 2);
+
+    if (selected.startsWith('**') && selected.endsWith('**') && selected.length >= 4) {
+      const inner = selected.slice(2, -2);
+      ta.value = val.slice(0, start) + inner + val.slice(end);
+      ta.setSelectionRange(start, start + inner.length);
+    } else if (before2 === '**' && after2 === '**') {
+      ta.value = val.slice(0, start - 2) + selected + val.slice(end + 2);
+      ta.setSelectionRange(start - 2, end - 2);
+    } else {
+      ta.value = val.slice(0, start) + '**' + selected + '**' + val.slice(end);
+      ta.setSelectionRange(start, end + 4);
+    }
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ta.focus();
+  }
+
   function qirathSlotHasContent(slot) {
     if (!slot) return false;
     return Boolean(slot.imageUrl || slot.imageUrl2 || (slot.text && slot.text.trim()) || (Array.isArray(slot.questions) && slot.questions.some(q => q && q.text && q.text.trim())));
@@ -7491,7 +7527,7 @@ import * as fb from './firebase-service.js';
         bodyHtml = `
           <div class="qr-slide-question-card">
             <div class="qr-slide-q-kicker">${escapeHtml(slide.label)}</div>
-            <div class="qr-slide-q-text ${qLang}" dir="${qDir}">${escapeHtml(slide.text)}</div>
+            <div class="qr-slide-q-text ${qLang}" dir="${qDir}">${formatQirathRichText(slide.text)}</div>
           </div>
         `;
       }
@@ -7742,7 +7778,7 @@ import * as fb from './firebase-service.js';
                 <div class="qr-editor-box-head">
                   <div>
                     <h3 class="qr-editor-box-title">3. Questions (Optional — One by One)</h3>
-                    <p class="muted-text" style="font-size:0.8rem; margin:2px 0 0;">Add 0, 1, or more questions. Each question shows on its own slide with its own timer.</p>
+                    <p class="muted-text" style="font-size:0.8rem; margin:2px 0 0;">Add 0, 1, or more questions. Select any words and click <strong>B</strong> (or <strong>Ctrl+B</strong>) to bold/highlight them on the slide.</p>
                   </div>
                   <button type="button" id="qr-add-q-btn" class="btn btn-outline btn-sm">+ Add Question</button>
                 </div>
@@ -7757,6 +7793,7 @@ import * as fb from './firebase-service.js';
                       <div class="qr-q-editor-top">
                         <span class="badge badge-indigo">Question ${idx + 1}</span>
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                          <button type="button" class="btn btn-outline btn-sm qr-bold-btn" data-qr-qbold="${idx}" title="Select text and click to Bold / Highlight (Ctrl+B)" aria-label="Bold selected text">B</button>
                           <select class="inline-input qr-q-dir-sel" data-qr-qdir="${idx}" style="width:130px; padding:5px 8px; font-size:0.8rem;">
                             <option value="auto" ${q.dir === 'auto' ? 'selected' : ''}>Auto Align</option>
                             <option value="rtl" ${q.dir === 'rtl' ? 'selected' : ''}>RTL (Arabic)</option>
@@ -7770,6 +7807,7 @@ import * as fb from './firebase-service.js';
                         </div>
                       </div>
                       <textarea class="inline-input qr-q-text-inp" data-qr-qtext="${idx}" rows="2" dir="${detectThanafusDir(q.text, q.dir)}" placeholder="Type question ${idx + 1}...">${escapeHtml(q.text)}</textarea>
+                      <div class="qr-q-live-preview ${detectThanafusLangClass(q.text)} ${/\*\*[\s\S]+?\*\*/.test(q.text || '') ? '' : 'hidden'}" data-qr-qprev="${idx}" dir="${detectThanafusDir(q.text, q.dir)}">${formatQirathRichText(q.text)}</div>
                     </div>
                   `).join('')}
                 </div>
@@ -7904,12 +7942,50 @@ import * as fb from './firebase-service.js';
           });
         });
 
-        // Auto-switch direction when typing question text
+        // Auto-switch direction when typing question text & live Bold preview + Ctrl+B
+        const refreshQPreview = (idx) => {
+          const ta = main.querySelector(`[data-qr-qtext="${idx}"]`);
+          const pv = main.querySelector(`[data-qr-qprev="${idx}"]`);
+          const sel = main.querySelector(`[data-qr-qdir="${idx}"]`);
+          if (!ta || !pv) return;
+          const val = ta.value || '';
+          const hasBold = /\*\*[\s\S]+?\*\*/.test(val);
+          pv.classList.toggle('hidden', !hasBold);
+          if (hasBold) {
+            pv.innerHTML = formatQirathRichText(val);
+            pv.setAttribute('dir', detectThanafusDir(val, sel?.value || 'auto'));
+            pv.className = `qr-q-live-preview ${detectThanafusLangClass(val)}`;
+          }
+        };
+
+        main.querySelectorAll('[data-qr-qbold]').forEach(btn => {
+          btn.addEventListener('mousedown', (e) => e.preventDefault()); // keep textarea selection active!
+          btn.addEventListener('click', () => {
+            const i = Number(btn.getAttribute('data-qr-qbold'));
+            const ta = main.querySelector(`[data-qr-qtext="${i}"]`);
+            toggleTextareaBoldSelection(ta);
+            refreshQPreview(i);
+          });
+        });
+
+        main.querySelectorAll('[data-qr-qtext]').forEach(ta => {
+          const i = Number(ta.getAttribute('data-qr-qtext'));
+          ta.addEventListener('input', () => refreshQPreview(i));
+          ta.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+              e.preventDefault();
+              toggleTextareaBoldSelection(ta);
+              refreshQPreview(i);
+            }
+          });
+        });
+
         main.querySelectorAll('[data-qr-qdir]').forEach(sel => {
           sel.addEventListener('change', () => {
             const i = Number(sel.getAttribute('data-qr-qdir'));
             const ta = main.querySelector(`[data-qr-qtext="${i}"]`);
             if (ta) ta.setAttribute('dir', detectThanafusDir(ta.value, sel.value));
+            refreshQPreview(i);
           });
         });
 

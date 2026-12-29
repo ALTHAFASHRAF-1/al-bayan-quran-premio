@@ -7280,6 +7280,46 @@ img {
   margin-bottom: 8px;
 }
 
+.qr-bold-btn {
+  min-width: 34px;
+  height: 30px;
+  padding: 0 9px;
+  font-weight: 900;
+  font-family: Georgia, serif;
+  font-size: 0.96rem;
+  color: #1e1b4b;
+  border-color: #94a3b8;
+  background: #ffffff;
+}
+
+.qr-bold-btn:hover {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+.qr-q-live-preview {
+  margin-top: 7px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  font-size: 1rem;
+  font-weight: 400;
+  color: #1e293b;
+  line-height: 1.7;
+}
+
+.qr-q-live-preview.lang-ar {
+  font-family: 'Amiri', 'Cairo', serif;
+  font-size: 1.18rem;
+  line-height: 1.9;
+}
+
+.qr-q-live-preview.lang-ml {
+  font-family: 'Noto Sans Malayalam', 'Plus Jakarta Sans', sans-serif;
+}
+
 .qr-q-text-inp {
   width: 100%;
   font-size: 0.96rem;
@@ -7780,14 +7820,29 @@ img {
 
 .qr-slide-q-text {
   font-size: clamp(1.95rem, 4.7vw, 3.55rem);
-  font-weight: 800;
-  color: #0b1130;
+  font-weight: 400;
+  color: #1e293b;
   line-height: 1.68;
+}
+
+.qr-q-highlight {
+  font-weight: 900;
+  color: #9a3412;
+  background: rgba(254, 240, 138, 0.55);
+  border-radius: 5px;
 }
 
 .qr-slide-q-text.lang-ar {
   font-family: 'Amiri', 'Cairo', serif;
+  font-weight: 400;
   line-height: 1.85;
+}
+
+.qr-slide-q-text.lang-ar .qr-q-highlight,
+.qr-q-live-preview.lang-ar .qr-q-highlight {
+  font-weight: 700;
+  color: #9a3412;
+  background: transparent;
 }
 
 .qr-slide-q-text.lang-ml {
