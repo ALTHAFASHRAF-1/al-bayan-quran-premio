@@ -8225,6 +8225,18 @@ import * as fb from './firebase-service.js';
           activeNum = num;
           slides = built;
           slideIdx = 0;
+          try {
+            if (document.fullscreenElement === overlay) {
+              screen.orientation?.lock?.('landscape').catch(() => {});
+            } else {
+              const req = overlay.requestFullscreen?.();
+              if (req && typeof req.then === 'function') {
+                req.then(() => {
+                  screen.orientation?.lock?.('landscape').catch(() => {});
+                }).catch(() => {});
+              }
+            }
+          } catch {}
           if (!usedSet.has(num)) {
             usedSet.add(num);
             const arr = Array.from(usedSet);
@@ -8402,7 +8414,8 @@ import * as fb from './firebase-service.js';
           if (!stageEl || !textEl || !cardEl) return;
           const maxH = stageEl.clientHeight - 8;
           if (maxH <= 40) return;
-          let fs = Math.min(34, Math.max(20, Math.round(window.innerWidth * 0.025)));
+          const stageW = stageEl.clientWidth || window.innerWidth;
+          let fs = Math.min(34, Math.max(16, Math.round(stageW * 0.025)));
           textEl.style.fontSize = `${fs}px`;
           textEl.style.lineHeight = '1.85';
           let guard = 0;
@@ -8891,7 +8904,8 @@ import * as fb from './firebase-service.js';
           if (!stageEl || !textEl || !cardEl) return;
           const maxH = stageEl.clientHeight - 8;
           if (maxH <= 40) return;
-          let fs = Math.min(34, Math.max(20, Math.round(window.innerWidth * 0.025)));
+          const stageW = stageEl.clientWidth || window.innerWidth;
+          let fs = Math.min(34, Math.max(16, Math.round(stageW * 0.025)));
           textEl.style.fontSize = `${fs}px`;
           textEl.style.lineHeight = '1.85';
           let guard = 0;
