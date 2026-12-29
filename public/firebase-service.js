@@ -2582,7 +2582,7 @@ export async function markThanafusSpinFinished(spinId) {
   }
 }
 
-export async function acceptThanafusQuestion(spinId) {
+export async function acceptThanafusQuestion(spinId, acceptedBy = 'opponent') {
   const { db } = ensureFirebaseReady();
   const ref = doc(db, 'settings', 'thanafus');
   const snap = await getDoc(ref);
@@ -2593,13 +2593,15 @@ export async function acceptThanafusQuestion(spinId) {
     (!spinId || current.activeTurn.spinId === spinId) &&
     current.activeTurn.status === 'awaiting_accept'
   ) {
+    const by = acceptedBy === 'admin' ? 'admin' : 'opponent';
     await setDoc(
       ref,
       {
         activeTurn: {
           ...current.activeTurn,
           status: 'accepted',
-          acceptedAt: Date.now()
+          acceptedAt: Date.now(),
+          acceptedBy: by
         },
         updatedAt: new Date().toISOString()
       },

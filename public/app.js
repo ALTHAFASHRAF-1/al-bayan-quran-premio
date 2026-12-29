@@ -982,6 +982,8 @@ import * as fb from './firebase-service.js';
     if (thAsk) thAsk.remove();
     const thOpp = $('th-opponent-popup');
     if (thOpp) thOpp.remove();
+    const thAdmAcc = $('th-admin-accept-popup');
+    if (thAdmAcc) thAdmAcc.remove();
     const thConf = $('th-confirm-modal');
     if (thConf) thConf.remove();
     const qrOv = $('qr-present-overlay');
@@ -6150,6 +6152,8 @@ import * as fb from './firebase-service.js';
     if (!turn || turn.status === 'waiting_spin') {
       const prev = $('th-admin-stage-overlay');
       if (prev) prev.remove();
+      const prevAcc = $('th-admin-accept-popup');
+      if (prevAcc) prevAcc.remove();
       if (thanafusTimerInterval) {
         clearInterval(thanafusTimerInterval);
         thanafusTimerInterval = null;
@@ -6328,6 +6332,45 @@ import * as fb from './firebase-service.js';
       overlay.querySelector('#th-stage-live-badge'),
       turn
     );
+
+    // Synced Accept Popup for Admin (hides instantly if either Admin or Opponent clicks Accept)
+    const prevAdminAcc = $('th-admin-accept-popup');
+    if (turn.status === 'awaiting_accept') {
+      if (prevAdminAcc) prevAdminAcc.remove();
+      const accPopup = document.createElement('div');
+      accPopup.id = 'th-admin-accept-popup';
+      accPopup.className = 'th-opponent-popup th-admin-accept-popup';
+      accPopup.setAttribute('role', 'dialog');
+      accPopup.setAttribute('aria-modal', 'true');
+      accPopup.innerHTML = `
+        <div class="th-opp-dialog th-broadcast-reveal-card">
+          <div class="th-stage-show-kicker">Thanafus Challenge</div>
+          <div class="th-opp-match-row">
+            <span class="th-code-pill is-asker">${escapeHtml(turn.askerCode)}</span>
+            <span class="th-opp-arrow">&rarr;</span>
+            <span class="th-code-pill is-opponent">${escapeHtml(turn.opponentCode)}</span>
+          </div>
+          <h2 class="th-opp-title">Question for Team ${escapeHtml(turn.opponentCode)}!</h2>
+          <p class="th-opp-sub">Waiting for <strong>Team ${escapeHtml(turn.opponentCode)}</strong> to accept — or click <strong>Accept</strong> below to start the timer now (this will also hide the accept popup on their device).</p>
+          <button type="button" id="th-admin-accept-btn" class="btn th-accept-btn">Accept</button>
+        </div>
+      `;
+      document.body.appendChild(accPopup);
+      accPopup.querySelector('#th-admin-accept-btn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Starting...';
+        try {
+          await fb.acceptThanafusQuestion(turn.spinId, 'admin');
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = 'Accept';
+          toast(err.message, 'error');
+        }
+      });
+    } else if (prevAdminAcc) {
+      prevAdminAcc.remove();
+    }
   }
 
   function renderAskerThanafusSpinOverlay(turn, myCode) {
@@ -6444,6 +6487,11 @@ import * as fb from './firebase-service.js';
       if (prev) prev.remove();
       return;
     }
+    // If Admin clicked Accept on behalf of the opponent, immediately hide the popup on the opponent's screen
+    if (turn.status === 'accepted' && turn.acceptedBy === 'admin') {
+      if (prev) prev.remove();
+      return;
+    }
     const stateKey = `${turn.spinId}:${turn.status}`;
     if (prev && prev.getAttribute('data-state-key') === stateKey) return;
 
@@ -6478,7 +6526,7 @@ import * as fb from './firebase-service.js';
         btn.disabled = true;
         btn.textContent = 'Opening...';
         try {
-          await fb.acceptThanafusQuestion(turn.spinId);
+          await fb.acceptThanafusQuestion(turn.spinId, 'opponent');
         } catch (err) {
           btn.disabled = false;
           btn.textContent = 'Accept';

@@ -6904,6 +6904,11 @@ img {
   padding: 18px;
 }
 
+.th-admin-accept-popup {
+  z-index: 10001;
+  background: rgba(6, 9, 26, 0.78);
+}
+
 .th-opp-dialog {
   width: min(100%, 480px);
   background: linear-gradient(160deg, #1e1b4b 0%, #0f172a 100%);
