@@ -8474,20 +8474,29 @@ img {
 .qf-clues-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   text-align: right;
+}
+
+.qf-clues-list.is-ltr {
+  text-align: left;
 }
 
 .qf-clue-row {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   background: #f8fafc;
   border: 2px solid #cbd5e1;
   border-right: 6px solid #1e1b4b;
-  border-radius: 16px;
-  padding: 14px 20px;
+  border-radius: 14px;
+  padding: 11px 18px;
+}
+
+.qf-clue-row.is-ltr {
+  border-right: 2px solid #cbd5e1;
+  border-left: 6px solid #1e1b4b;
 }
 
 .qf-clue-row.is-new {
@@ -8498,21 +8507,26 @@ img {
   animation: qfClueSlideIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.qf-clue-row.is-ltr.is-new {
+  border-right-color: #f59e0b;
+  border-left-color: #b45309;
+}
+
 @keyframes qfClueSlideIn {
   0% { opacity: 0; transform: translateX(30px) scale(0.96); }
   100% { opacity: 1; transform: translateX(0) scale(1); }
 }
 
 .qf-clue-label {
-  min-width: 48px;
-  height: 48px;
-  padding: 0 12px;
-  border-radius: 12px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 11px;
+  border-radius: 11px;
   background: linear-gradient(145deg, #1e1b4b, #312e81);
   color: #fef08a;
   border: 2px solid #f59e0b;
   font-family: 'Cairo', 'Unbounded', sans-serif;
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -8522,10 +8536,22 @@ img {
 
 .qf-clue-text {
   font-family: 'Amiri', 'Cairo', serif;
-  font-size: clamp(1.35rem, 2.5vw, 2.05rem);
+  font-size: clamp(1.22rem, 2.25vw, 1.85rem);
   font-weight: 700;
   color: #0b1130;
-  line-height: 1.75;
+  line-height: 1.65;
+}
+
+.qf-clue-text.is-ltr {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: clamp(1.18rem, 2.1vw, 1.72rem);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.qf-ans-text.is-ltr {
+  font-family: 'Playfair Display', 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: 0.01em;
 }
 
 /* Round 3 Slides */

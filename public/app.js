@@ -7264,7 +7264,7 @@ import * as fb from './firebase-service.js';
     if (startRound === 1) {
       if (r1.length) addRound1();
       if (r2.length) {
-        deck.push({ kind: 'transition', nextRound: 2, heading: 'Next Round', title: `Round 2 — ${qfData.round2Title || 'Clues Round'}`, sub: `${r2.length} Clue Sets • 4 Clues per Slide` });
+        deck.push({ kind: 'transition', nextRound: 2, heading: 'Next Round', title: `Round 2 — ${qfData.round2Title || 'Who am I? / من أنا؟'}`, sub: `${r2.length} Clue Sets • Progressive Clues` });
         addRound2();
       }
       if (r3.length) {
@@ -7513,19 +7513,23 @@ import * as fb from './firebase-service.js';
         return;
       }
 
-      // ROUND 2: PROGRESSIVE CLUES (ANSWER REVEAL ON 4TH CLUE SLIDE!)
+      // ROUND 2: PROGRESSIVE CLUES (ANSWER REVEAL ON FINAL CLUE SLIDE!)
       if (sl.kind === 'r2_clue') {
         const visibleClues = (sl.item.clues || []).slice(0, sl.clueStep);
         const isFinalClue = sl.clueStep >= sl.clueTotal;
+        const setDir = sl.item.dir === 'ltr' || sl.item.dir === 'rtl'
+          ? sl.item.dir
+          : detectThanafusDir(visibleClues[0]?.text || sl.item.answer || '', 'auto');
+        const setLangCls = setDir === 'ltr' ? 'is-ltr' : 'is-rtl';
         overlay.innerHTML = `
-          ${buildHeaderHtml(`R2-${sl.setNum}`, `Round 2 • Clues`, `Set ${sl.setNum} of ${sl.setTotal} • Clue ${sl.clueStep} of ${sl.clueTotal}`, sl.timer)}
+          ${buildHeaderHtml(`R2-${sl.setNum}`, `Round 2 • ${qfData.round2Title || 'Who am I? / من أنا؟'}`, `Set ${sl.setNum} of ${sl.setTotal} • Clue ${sl.clueStep} of ${sl.clueTotal}`, sl.timer)}
           <div class="qr-slide-stage">
             <div class="qf-clues-stage-card">
-              <div class="qf-clues-list" dir="rtl">
+              <div class="qf-clues-list ${setLangCls}" dir="${setDir}">
                 ${visibleClues.map((c, idx) => `
-                  <div class="qf-clue-row ${idx === visibleClues.length - 1 ? 'is-new' : ''}">
+                  <div class="qf-clue-row ${setLangCls} ${idx === visibleClues.length - 1 ? 'is-new' : ''}">
                     <span class="qf-clue-label">${escapeHtml(c.label || String(idx + 1))}</span>
-                    <div class="qf-clue-text">${escapeHtml(c.text).replace(/\n/g, '<br/>')}</div>
+                    <div class="qf-clue-text ${setLangCls}">${escapeHtml(c.text).replace(/\n/g, '<br/>')}</div>
                   </div>
                 `).join('')}
               </div>
@@ -7550,15 +7554,16 @@ import * as fb from './firebase-service.js';
             render();
             return;
           }
-          // Reveal answer RIGHT ON this 4th clue slide with animation!
+          // Reveal answer RIGHT ON this final clue slide with animation!
           r2AnswerShown = true;
           stopTimer();
           const ansSlot = overlay.querySelector('#qf-r2-ans-slot');
           if (ansSlot) {
+            const ansDir = detectThanafusDir(sl.item.answer || '', setDir);
             ansSlot.innerHTML = `
               <div class="qf-ans-reveal-box is-inline-clue">
-                <div class="qf-ans-kicker">الإجابة الصحيحة &bull; Answer</div>
-                <div class="qf-ans-text" dir="rtl">${escapeHtml(sl.item.answer)}</div>
+                <div class="qf-ans-kicker">${ansDir === 'rtl' ? 'الإجابة الصحيحة &bull; Answer' : 'Answer'}</div>
+                <div class="qf-ans-text ${ansDir === 'ltr' ? 'is-ltr' : ''}" dir="${ansDir}">${escapeHtml(sl.item.answer)}</div>
               </div>
             `;
             ansSlot.classList.remove('hidden');

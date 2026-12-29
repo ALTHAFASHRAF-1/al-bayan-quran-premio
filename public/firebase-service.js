@@ -2861,6 +2861,7 @@ function normalizeQuizFDoc(raw) {
     ? data.round2.map((s, i) => ({
         id: String(s?.id || `qf_r2_${i + 1}`),
         answer: String(s?.answer || '').trim(),
+        dir: s?.dir === 'ltr' || s?.dir === 'rtl' ? s.dir : 'auto',
         timer: normalizeQuizFTimer(s?.timer, 20),
         clues: Array.isArray(s?.clues)
           ? s.clues.map((c, j) => ({
