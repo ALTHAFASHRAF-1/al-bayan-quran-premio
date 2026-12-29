@@ -177,8 +177,8 @@ import * as fb from './firebase-service.js';
 
   function getAllowedPages(role) {
     return role === 'admin'
-      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'thanafus_r', 'r_quiz', 'quiz_f', 'qirath', 'elimination', 'result']
-      : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'qirath', 'elimination'];
+      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'thanafus_r', 'r_quiz', 'quiz_f', 'qirath', 'verse', 'elimination', 'result']
+      : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'qirath', 'verse', 'elimination'];
   }
 
   function getInitialPageForRole(role, savedPage) {
@@ -846,6 +846,7 @@ import * as fb from './firebase-service.js';
     if (page === 'r_quiz') return 'R-Quiz';
     if (page === 'quiz_f') return 'Quiz-F';
     if (page === 'qirath') return "Qira'th";
+    if (page === 'verse') return 'Verse';
     if (page === 'elimination') return 'Elimination';
     if (page === 'result') return 'Result';
     return 'Home';
@@ -898,6 +899,9 @@ import * as fb from './firebase-service.js';
   let thDismissedAskerSpinId = '';
   let qirathTimerRaf = null;
   let qirathUnsub = null;
+  let verseUnsub = null;
+  let verseSpinRaf = null;
+  let verseTimerRaf = null;
   let thanafusScoresUnsub = null;
   let quizStageScoresUnsub = null;
 
@@ -966,6 +970,18 @@ import * as fb from './firebase-service.js';
       qirathUnsub();
       qirathUnsub = null;
     }
+    if (verseUnsub) {
+      verseUnsub();
+      verseUnsub = null;
+    }
+    if (verseSpinRaf) {
+      cancelAnimationFrame(verseSpinRaf);
+      verseSpinRaf = null;
+    }
+    if (verseTimerRaf) {
+      cancelAnimationFrame(verseTimerRaf);
+      verseTimerRaf = null;
+    }
     if (thanafusScoresUnsub) {
       thanafusScoresUnsub();
       thanafusScoresUnsub = null;
@@ -1000,6 +1016,12 @@ import * as fb from './firebase-service.js';
     if (qrAccModal) qrAccModal.remove();
     const qfOv = $('qf-present-overlay');
     if (qfOv) qfOv.remove();
+    const vrOv = $('verse-present-overlay');
+    if (vrOv) vrOv.remove();
+    const vrWin = $('verse-win-popup');
+    if (vrWin) vrWin.remove();
+    const vrReset = $('verse-reset-modal');
+    if (vrReset) vrReset.remove();
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -1221,6 +1243,7 @@ import * as fb from './firebase-service.js';
     if (id === 'r_quiz') return `<svg ${base}><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h4M15 11l2 2 3-4"/></svg>`;
     if (id === 'quiz_f') return `<svg ${base}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
     if (id === 'qirath') return `<svg ${base}><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v17H4.5A2.5 2.5 0 0 1 2 17.5z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v17h7.5a2.5 2.5 0 0 0 2.5-2.5z"/><path d="M6 7h3M6 11h3M15 7h3M15 11h3"/></svg>`;
+    if (id === 'verse') return `<svg ${base}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7M9 11h7M9 15h4"/></svg>`;
     if (id === 'elimination') return `<svg ${base}><path d="M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4z"/><path d="m9 12 2 2 4-4"/></svg>`;
     if (id === 'result') return `<svg ${base}><path d="M8 21h8M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/></svg>`;
     return `<svg ${base}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>`;
@@ -1241,6 +1264,7 @@ import * as fb from './firebase-service.js';
           { id: 'r_quiz', label: 'R-Quiz' },
           { id: 'quiz_f', label: 'Quiz-F' },
           { id: 'qirath', label: "Qira'th" },
+          { id: 'verse', label: 'Verse' },
           { id: 'elimination', label: 'Elimination' },
           { id: 'result', label: 'Result' }
         ]
@@ -1253,6 +1277,7 @@ import * as fb from './firebase-service.js';
           { id: 'registration', label: 'Registration' },
           { id: 'thanafus', label: 'Thanafus' },
           { id: 'qirath', label: "Qira'th" },
+          { id: 'verse', label: 'Verse' },
           { id: 'elimination', label: 'Elimination' }
         ];
 
@@ -1350,6 +1375,9 @@ import * as fb from './firebase-service.js';
     } else if (target === 'qirath') {
       if (state.role === 'admin') renderAdminQirathPage();
       else renderUserQirathPage();
+    } else if (target === 'verse') {
+      if (state.role === 'admin') renderAdminVersePage();
+      else renderUserVersePage();
     } else if (target === 'elimination') {
       if (state.role === 'admin') renderAdminResultPage();
       else renderUserResultPage();
@@ -8036,6 +8064,18 @@ import * as fb from './firebase-service.js';
       qirathUnsub();
       qirathUnsub = null;
     }
+    if (verseUnsub) {
+      verseUnsub();
+      verseUnsub = null;
+    }
+    if (verseSpinRaf) {
+      cancelAnimationFrame(verseSpinRaf);
+      verseSpinRaf = null;
+    }
+    if (verseTimerRaf) {
+      cancelAnimationFrame(verseTimerRaf);
+      verseTimerRaf = null;
+    }
     if (thanafusScoresUnsub) {
       thanafusScoresUnsub();
       thanafusScoresUnsub = null;
@@ -10368,6 +10408,702 @@ import * as fb from './firebase-service.js';
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }
+  }
+
+  // ==================== VERSE (CODE-LETTER SPIN & PRESENTATION) ====================
+
+  function openVersePresentationOverlay(entry, defaultTimerSeconds = 120, isUserView = false) {
+    const prev = $('verse-present-overlay');
+    if (prev) prev.remove();
+    if (verseTimerRaf) {
+      cancelAnimationFrame(verseTimerRaf);
+      verseTimerRaf = null;
+    }
+
+    const verseText = String(entry?.verse || '').trim();
+    const timerSec = Math.max(5, Math.min(600, Math.round(Number(entry?.timerSeconds) || Number(defaultTimerSeconds) || 120)));
+    const code = String(entry?.codeLetter || '?').trim().toUpperCase();
+    const regId = String(entry?.registerId || 'Unassigned').trim();
+    const teamLabel = entry?.teammateName ? `${entry.name} & ${entry.teammateName}` : (entry?.name || '');
+    const vDir = detectThanafusDir(verseText, 'auto');
+    const vLang = detectThanafusLangClass(verseText);
+    const ringCircum = (2 * Math.PI * 28).toFixed(2);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'verse-present-overlay';
+    overlay.className = 'qr-present-overlay is-slide-view verse-present-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.innerHTML = `
+      <div class="qr-ov-topbar is-slide verse-ov-topbar">
+        <div class="verse-ov-meta">
+          <span class="verse-ov-code-badge" aria-label="Code Letter">${escapeHtml(code)}</span>
+          <div class="verse-ov-meta-text">
+            <div class="verse-ov-id-row">
+              ${entry?.slNo ? `<span class="verse-ov-sl-pill">Sl. #${escapeHtml(String(entry.slNo))}</span>` : ''}
+              <span class="verse-ov-userid">ID: <strong>${escapeHtml(regId)}</strong></span>
+            </div>
+            ${teamLabel ? `<div class="verse-ov-team">${escapeHtml(teamLabel)}</div>` : ''}
+          </div>
+        </div>
+
+        <div class="qr-ov-right-group">
+          ${!isUserView ? `
+            <div id="verse-ring-wrap" class="qr-round-timer" aria-label="Presentation Timer">
+              <svg class="qr-ring-svg" viewBox="0 0 68 68" width="64" height="64" aria-hidden="true">
+                <circle class="qr-ring-track" cx="34" cy="34" r="28" fill="none" stroke-width="5.5"/>
+                <circle id="verse-timer-ring" class="qr-ring-progress" cx="34" cy="34" r="28" fill="none" stroke-width="5.5" stroke-dasharray="${ringCircum}" stroke-dashoffset="0"/>
+              </svg>
+              <span id="verse-timer-val" class="qr-ring-digits">${formatCountdownMmSs(timerSec)}</span>
+            </div>
+          ` : ''}
+          <button type="button" id="verse-ov-fs-btn" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
+          <button type="button" id="verse-ov-close-btn" class="qr-ov-close-icon" title="Close" aria-label="Close">&times;</button>
+        </div>
+      </div>
+
+      <div class="verse-slide-stage">
+        <div class="verse-ceremony-frame">
+          <div class="verse-frame-kicker">
+            <span class="verse-ornament" aria-hidden="true">&#10022;</span>
+            <span>Al-Bayan Qur'an Premio &bull; Verse</span>
+            <span class="verse-ornament" aria-hidden="true">&#10022;</span>
+          </div>
+          <div class="verse-stage-text-wrap">
+            <div id="verse-stage-text" class="verse-stage-text ${vLang}" dir="${vDir}">${verseText ? escapeHtml(verseText).replace(/\n/g, '<br/>') : '<span class="muted-text" style="font-size:1.1rem;">No verse added yet.</span>'}</div>
+          </div>
+          <div class="verse-frame-footer">
+            <span>Code <strong>${escapeHtml(code)}</strong></span>
+            <span class="verse-foot-dot">&bull;</span>
+            <span>User ID: <strong>${escapeHtml(regId)}</strong></span>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    const stopTimer = () => {
+      if (verseTimerRaf) {
+        cancelAnimationFrame(verseTimerRaf);
+        verseTimerRaf = null;
+      }
+    };
+
+    const closeAll = () => {
+      stopTimer();
+      if (document.fullscreenElement === overlay) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      if (overlay.isConnected) overlay.remove();
+      document.removeEventListener('keydown', onEsc);
+    };
+
+    const onEsc = (e) => {
+      if (e.key === 'Escape') closeAll();
+    };
+    document.addEventListener('keydown', onEsc);
+
+    overlay.querySelector('#verse-ov-close-btn')?.addEventListener('click', closeAll);
+    const fsBtn = overlay.querySelector('#verse-ov-fs-btn');
+    if (fsBtn) {
+      fsBtn.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          const req = overlay.requestFullscreen?.();
+          if (req && typeof req.then === 'function') {
+            req.then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+          }
+          fsBtn.innerHTML = SPIN_ICON_COMPRESS;
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+          fsBtn.innerHTML = SPIN_ICON_EXPAND;
+        }
+      });
+    }
+
+    // Attempt fullscreen + landscape on click
+    try {
+      const req = overlay.requestFullscreen?.();
+      if (req && typeof req.then === 'function') {
+        req.then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+      }
+    } catch {}
+
+    // Smooth circular countdown timer (Admin presentation)
+    if (!isUserView) {
+      const valEl = overlay.querySelector('#verse-timer-val');
+      const ringEl = overlay.querySelector('#verse-timer-ring');
+      const wrapEl = overlay.querySelector('#verse-ring-wrap');
+      const totalMs = timerSec * 1000;
+      const startMs = Date.now();
+      const circum = 2 * Math.PI * 28;
+      const tick = () => {
+        if (!valEl || !valEl.isConnected) {
+          verseTimerRaf = null;
+          return;
+        }
+        const remainMs = Math.max(0, totalMs - (Date.now() - startMs));
+        const pct = Math.max(0, Math.min(1, remainMs / totalMs));
+        valEl.textContent = formatCountdownMmSs(remainMs / 1000);
+        if (ringEl) ringEl.style.strokeDashoffset = (circum * (1 - pct)).toFixed(2);
+        const isWarn = remainMs > 0 && remainMs <= 10000;
+        const isEnd = remainMs <= 0;
+        wrapEl?.classList.toggle('is-warn', isWarn);
+        wrapEl?.classList.toggle('is-ended', isEnd);
+        valEl.classList.toggle('is-warn', isWarn);
+        valEl.classList.toggle('is-ended', isEnd);
+        if (remainMs <= 0) {
+          verseTimerRaf = null;
+          return;
+        }
+        verseTimerRaf = requestAnimationFrame(tick);
+      };
+      verseTimerRaf = requestAnimationFrame(tick);
+    }
+
+    // Auto-fit verse text dramatically in the ceremonial frame (zero scroll/clipping)
+    requestAnimationFrame(() => {
+      const wrap = overlay.querySelector('.verse-stage-text-wrap');
+      const txtEl = overlay.querySelector('#verse-stage-text');
+      if (!wrap || !txtEl || !verseText) return;
+      const maxH = wrap.clientHeight - 6;
+      const maxW = wrap.clientWidth - 6;
+      if (maxH <= 40 || maxW <= 40) return;
+      let fs = Math.min(72, Math.max(22, Math.round(Math.min(maxW * 0.068, maxH * 0.24))));
+      txtEl.style.fontSize = `${fs}px`;
+      txtEl.style.lineHeight = vDir === 'rtl' ? '1.85' : '1.45';
+      let guard = 0;
+      while ((txtEl.scrollHeight > maxH || txtEl.scrollWidth > maxW) && fs > 15 && guard < 60) {
+        fs -= 1;
+        txtEl.style.fontSize = `${fs}px`;
+        if (fs <= 28) txtEl.style.lineHeight = vDir === 'rtl' ? '1.68' : '1.38';
+        guard++;
+      }
+    });
+  }
+
+  async function renderAdminVersePage() {
+    if (state.role !== 'admin') {
+      navigateTo('home');
+      return;
+    }
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading Verse manager...</div>`;
+
+    try {
+      const [users, regData, initialVerse] = await Promise.all([
+        fb.getAllUsers(),
+        fb.getRegistrationData(),
+        fb.getVerseData()
+      ]);
+
+      let verseData = initialVerse;
+      let isSpinning = false;
+      let wheelRotationDeg = 0;
+
+      // Map assigned code letters A-F -> user object
+      const removedSet = new Set(regData.removedUserIds || []);
+      const letterMap = new Map();
+      for (const [uid, entry] of Object.entries(regData.entries || {})) {
+        if (removedSet.has(uid)) continue;
+        const letter = String(entry?.codeLetter || '').trim().toUpperCase();
+        if (!fb.REG_CODE_LETTERS.includes(letter)) continue;
+        const u = users.find((x) => x.id === uid);
+        if (u) letterMap.set(letter, u);
+      }
+      const allAssignedLetters = fb.REG_CODE_LETTERS.filter((l) => letterMap.has(l));
+
+      const getRemainingLetters = () => {
+        const picked = new Set((verseData.entries || []).map((e) => e.codeLetter));
+        return allAssignedLetters.filter((l) => !picked.has(l));
+      };
+
+      // Draft edits map so spinning / saving one row never wipes unsaved text in another row
+      const draftVerses = new Map();
+      const draftTimers = new Map();
+      (verseData.entries || []).forEach((e) => {
+        draftVerses.set(e.codeLetter, e.verse || '');
+        draftTimers.set(e.codeLetter, e.timerSeconds || verseData.timerSeconds || 120);
+      });
+
+      const syncDraftsFromDom = () => {
+        main.querySelectorAll('[data-verse-input]').forEach((ta) => {
+          draftVerses.set(ta.getAttribute('data-verse-input'), ta.value);
+        });
+        main.querySelectorAll('[data-verse-timer]').forEach((inp) => {
+          const val = Number(inp.value);
+          if (Number.isFinite(val) && val >= 5 && val <= 600) {
+            draftTimers.set(inp.getAttribute('data-verse-timer'), Math.round(val));
+          }
+        });
+      };
+
+      const showWinnerBannerPopup = (entry) => {
+        const prev = $('verse-win-popup');
+        if (prev) prev.remove();
+        const teamLabel = entry.teammateName ? `${entry.name} & ${entry.teammateName}` : entry.name;
+        const pop = document.createElement('div');
+        pop.id = 'verse-win-popup';
+        pop.className = 'reg-spin-popup';
+        pop.setAttribute('role', 'dialog');
+        pop.innerHTML = `
+          <canvas id="verse-win-confetti" class="spin-popup-confetti" aria-hidden="true"></canvas>
+          <div class="reg-spin-dialog" style="text-align:center;">
+            <div class="reg-result-kicker">Sl. No. ${entry.slNo} Selected</div>
+            <div class="reg-result-letter-orb">${escapeHtml(entry.codeLetter)}</div>
+            <h3 class="reg-spin-team-name" style="margin-top:8px;">${escapeHtml(teamLabel)}</h3>
+            <div class="reg-spin-regid">User ID: <strong>${escapeHtml(entry.registerId || 'Unassigned')}</strong></div>
+            <div class="spin-popup-timer-track" style="position:relative; margin-top:16px; border-radius:999px;">
+              <div class="spin-popup-timer-fill" style="animation-duration:2.4s;"></div>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(pop);
+        launchSpinConfetti(pop.querySelector('#verse-win-confetti'));
+        setTimeout(() => {
+          if (pop.isConnected) {
+            pop.classList.add('is-closing');
+            setTimeout(() => { if (pop.isConnected) pop.remove(); }, 280);
+          }
+        }, 2400);
+      };
+
+      const openResetConfirm = () => {
+        const prev = $('verse-reset-modal');
+        if (prev) prev.remove();
+        const modal = document.createElement('div');
+        modal.id = 'verse-reset-modal';
+        modal.className = 'qr-access-modal-overlay';
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.innerHTML = `
+          <div class="qr-access-modal-card" style="max-width:440px;">
+            <div class="qr-acc-modal-head">
+              <h3 class="qr-acc-modal-title">Reset Verse Spin?</h3>
+              <button type="button" id="verse-rst-x" class="qr-acc-close-x" aria-label="Close">&times;</button>
+            </div>
+            <p class="modal-sub" style="margin-bottom:18px;">This will clear the current selected order list and assigned verses so all registered code letters return to the spinner. Your presentation timer will be kept.</p>
+            <div style="display:flex; justify-content:flex-end; gap:10px;">
+              <button type="button" id="verse-rst-cancel" class="btn btn-outline btn-sm">Cancel</button>
+              <button type="button" id="verse-rst-confirm" class="btn btn-danger btn-sm">Confirm Reset</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        const closeM = () => { if (modal.isConnected) modal.remove(); };
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeM(); });
+        modal.querySelector('#verse-rst-x')?.addEventListener('click', closeM);
+        modal.querySelector('#verse-rst-cancel')?.addEventListener('click', closeM);
+        modal.querySelector('#verse-rst-confirm')?.addEventListener('click', async () => {
+          const btn = modal.querySelector('#verse-rst-confirm');
+          if (btn) btn.disabled = true;
+          try {
+            verseData = await fb.resetVerseEntries();
+            draftVerses.clear();
+            draftTimers.clear();
+            wheelRotationDeg = 0;
+            closeM();
+            toast('Verse spinner and list reset.', 'info');
+            render();
+          } catch (err) {
+            toast(err.message, 'error');
+            if (btn) btn.disabled = false;
+          }
+        });
+      };
+
+      const render = () => {
+        const remaining = getRemainingLetters();
+        const entries = verseData.entries || [];
+
+        main.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span>Verse &mdash; Code Letter Spinner</span>
+                  <span class="badge badge-indigo">Admin Control</span>
+                </h2>
+                <p class="modal-sub">Spin to pick one code letter at a time. Each selected team joins the list below in order (Sl. No. 1, 2, 3...) where you can add their verse and present it fullscreen with a timer.</p>
+              </div>
+              <span class="badge ${remaining.length > 0 ? 'badge-amber' : 'badge-green'}">${remaining.length} / ${allAssignedLetters.length} Remaining</span>
+            </div>
+
+            <!-- Global Presentation Timer -->
+            <div class="verse-timer-bar">
+              <label class="verse-timer-label" for="verse-global-timer-inp">
+                <span>Presentation Timer (seconds):</span>
+                <input type="number" id="verse-global-timer-inp" class="inline-input" min="5" max="600" value="${verseData.timerSeconds || 120}" />
+              </label>
+              <button type="button" id="verse-save-global-timer-btn" class="btn btn-outline btn-sm spin-icon-btn">
+                ${FR_ICON_SAVE}<span>Save Timer</span>
+              </button>
+            </div>
+
+            <!-- Code Letter Wheel Stage -->
+            <div class="verse-wheel-stage">
+              ${allAssignedLetters.length === 0 ? `
+                <div class="verse-empty-wheel-box">
+                  <p style="margin:0 0 6px; font-weight:800; color:#1e1b4b;">No Code Letters Assigned Yet</p>
+                  <p class="muted-text" style="margin:0; font-size:0.86rem;">Assign code letters (A&ndash;F) to teams in the <strong>Registration</strong> menu first, then return here to spin.</p>
+                </div>
+              ` : remaining.length === 0 ? `
+                <div class="verse-empty-wheel-box is-done">
+                  <p style="margin:0 0 6px; font-weight:800; color:#065f46;">All ${allAssignedLetters.length} Code Letters Selected!</p>
+                  <p class="muted-text" style="margin:0; font-size:0.86rem;">Add verses and click <strong>Present</strong> in the list below, or reset to spin again.</p>
+                </div>
+              ` : `
+                <div class="verse-wheel-wrap">
+                  <div id="verse-spin-pointer" class="spin-pointer" aria-hidden="true">
+                    <svg viewBox="0 0 54 62" width="46" height="52">
+                      <defs>
+                        <linearGradient id="versePtrGold" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0%" stop-color="#fef9c3"/><stop offset="45%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#92400e"/>
+                        </linearGradient>
+                        <linearGradient id="versePtrRuby" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stop-color="#fb7185"/><stop offset="55%" stop-color="#e11d48"/><stop offset="100%" stop-color="#881337"/>
+                        </linearGradient>
+                      </defs>
+                      <path d="M27 59 L6 16 Q27 -1 48 16 Z" fill="url(#versePtrGold)" stroke="#fffbeb" stroke-width="2.6" stroke-linejoin="round"/>
+                      <path d="M27 50 L12 19 Q27 7 42 19 Z" fill="url(#versePtrRuby)"/>
+                      <circle cx="27" cy="18" r="8" fill="#1e1b4b" stroke="#fde047" stroke-width="2.5"/>
+                      <circle cx="27" cy="18" r="3.4" fill="#fef08a"/>
+                    </svg>
+                  </div>
+                  <div class="verse-canvas-box">
+                    <canvas id="verse-wheel-canvas"></canvas>
+                  </div>
+                </div>
+                <div id="verse-spin-status" class="verse-spin-status">Ready &bull; ${remaining.map((l) => `<strong>${l}</strong>`).join(' &bull; ')}</div>
+              `}
+
+              <div class="verse-wheel-cta-row">
+                <button type="button" id="verse-spin-btn" class="btn btn-primary verse-spin-btn" ${remaining.length === 0 || isSpinning ? 'disabled' : ''}>
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l5 3"/></svg>
+                  <span>${isSpinning ? 'Spinning...' : 'Spin Code Letter'}</span>
+                </button>
+                ${entries.length > 0 ? `
+                  <button type="button" id="verse-reset-btn" class="btn btn-outline btn-sm spin-icon-btn" ${isSpinning ? 'disabled' : ''}>
+                    ${TH_ICON_RESET}<span>Reset Spin</span>
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Selected Order &amp; Verses (${entries.length})</h2>
+                <p class="modal-sub">Add a Qur'an verse for each selected team and click <strong>Save</strong> to send it live to their <strong>Verse</strong> menu. Click <strong>Present</strong> to display fullscreen with timer.</p>
+              </div>
+            </div>
+
+            ${entries.length === 0 ? `
+              <div class="muted-text" style="padding:18px; text-align:center; background:#f8fafc; border-radius:12px; border:1px dashed #cbd5e1;">
+                No teams selected yet. Click <strong>Spin Code Letter</strong> above to select Sl. No. 1.
+              </div>
+            ` : `
+              <div class="verse-entries-list">
+                ${entries.map((entry) => {
+                  const curVerse = draftVerses.has(entry.codeLetter) ? draftVerses.get(entry.codeLetter) : (entry.verse || '');
+                  const curTimer = draftTimers.has(entry.codeLetter) ? draftTimers.get(entry.codeLetter) : (entry.timerSeconds || verseData.timerSeconds || 120);
+                  const teamLabel = entry.teammateName ? `${entry.name} & ${entry.teammateName}` : entry.name;
+                  const savedHasVerse = Boolean((entry.verse || '').trim());
+                  return `
+                    <div class="verse-entry-card" data-verse-card="${escapeHtml(entry.codeLetter)}">
+                      <div class="verse-entry-head">
+                        <div class="verse-entry-id-block">
+                          <span class="verse-sl-badge">Sl. ${entry.slNo}</span>
+                          <span class="verse-code-badge">${escapeHtml(entry.codeLetter)}</span>
+                          <div>
+                            <div class="verse-entry-team">${escapeHtml(teamLabel || 'Unnamed Team')}</div>
+                            <div class="verse-entry-sub">
+                              User ID: <strong>${escapeHtml(entry.registerId || 'Unassigned')}</strong>
+                              ${entry.college ? ` &bull; ${escapeHtml(entry.college)}` : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <span class="badge ${savedHasVerse ? 'badge-green' : 'badge-amber'}">${savedHasVerse ? 'Verse Saved' : 'Pending Verse'}</span>
+                      </div>
+
+                      <div class="verse-entry-body">
+                        <textarea class="inline-input verse-textarea" data-verse-input="${escapeHtml(entry.codeLetter)}" dir="${detectThanafusDir(curVerse || 'ا', 'auto')}" rows="3" placeholder="اكتب الآية القرآنية هنا... / Enter verse here...">${escapeHtml(curVerse)}</textarea>
+                        <div class="verse-entry-actions">
+                          <label class="qr-timer-inline">
+                            <span>Timer (sec)</span>
+                            <input type="number" class="inline-input" data-verse-timer="${escapeHtml(entry.codeLetter)}" min="5" max="600" value="${curTimer}" style="width:78px;" />
+                          </label>
+                          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-success btn-sm spin-icon-btn" data-verse-save="${escapeHtml(entry.codeLetter)}">
+                              ${FR_ICON_SAVE}<span>Save Verse</span>
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm spin-icon-btn" data-verse-present="${escapeHtml(entry.codeLetter)}">
+                              ${FR_ICON_PRESENT}<span>Present</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        `;
+
+        // Draw wheel canvas
+        const canvas = $('verse-wheel-canvas');
+        if (canvas && remaining.length > 0) {
+          requestAnimationFrame(() => drawCodeLetterWheelCanvas(canvas, remaining, wheelRotationDeg, ''));
+        }
+
+        // Save global timer
+        $('verse-save-global-timer-btn')?.addEventListener('click', async () => {
+          syncDraftsFromDom();
+          const inp = $('verse-global-timer-inp');
+          const sec = Math.max(5, Math.min(600, Math.round(Number(inp?.value) || 120)));
+          const btn = $('verse-save-global-timer-btn');
+          if (btn) btn.disabled = true;
+          try {
+            const saved = await fb.saveVerseTimer(sec);
+            verseData.timerSeconds = saved;
+            if (inp) inp.value = String(saved);
+            toast(`Default Verse presentation timer set to ${saved}s.`, 'success');
+          } catch (err) {
+            toast(err.message, 'error');
+          } finally {
+            if (btn) btn.disabled = false;
+          }
+        });
+
+        // Reset Spin
+        $('verse-reset-btn')?.addEventListener('click', openResetConfirm);
+
+        // Spin Code Letter (5s for 2+, 2s for 1 remaining)
+        $('verse-spin-btn')?.addEventListener('click', () => {
+          if (isSpinning) return;
+          const pool = getRemainingLetters();
+          if (pool.length === 0) return;
+          syncDraftsFromDom();
+          isSpinning = true;
+          const spinBtn = $('verse-spin-btn');
+          const resetBtn = $('verse-reset-btn');
+          const statusEl = $('verse-spin-status');
+          const ptrEl = $('verse-spin-pointer');
+          if (spinBtn) { spinBtn.disabled = true; spinBtn.querySelector('span').textContent = 'Spinning...'; }
+          if (resetBtn) resetBtn.disabled = true;
+
+          const n = pool.length;
+          const sliceDeg = 360 / n;
+          const chosenIdx = Math.floor(Math.random() * n);
+          const chosenLetter = pool[chosenIdx];
+          const midAngle = chosenIdx * sliceDeg + sliceDeg / 2;
+          const targetMod = ((360 - midAngle) % 360 + 360) % 360;
+          const extraTurns = n === 1 ? 3 : 8;
+          const targetDeg = extraTurns * 360 + targetMod;
+
+          const fastMs = n === 1 ? 900 : 2800;
+          const slowMs = n === 1 ? 1100 : 2200;
+          const totalMs = fastMs + slowMs;
+          const startAt = performance.now();
+          let lastSliceIdx = -1;
+
+          const frame = (now) => {
+            const c = $('verse-wheel-canvas');
+            if (!c || !c.isConnected) {
+              verseSpinRaf = null;
+              isSpinning = false;
+              return;
+            }
+            const elapsed = now - startAt;
+            if (elapsed >= totalMs) {
+              wheelRotationDeg = targetDeg;
+              drawCodeLetterWheelCanvas(c, pool, targetDeg, chosenLetter);
+              verseSpinRaf = null;
+              const u = letterMap.get(chosenLetter);
+              const payload = {
+                codeLetter: chosenLetter,
+                userId: u?.id || '',
+                registerId: u?.registerId || '',
+                name: u?.name || '',
+                teammateName: u?.teammate?.name || '',
+                college: u?.college || u?.teammate?.college || '',
+                verse: '',
+                timerSeconds: verseData.timerSeconds || 120
+              };
+              fb.addVerseSpinEntry(payload)
+                .then((updated) => {
+                  verseData = updated;
+                  const added = updated.entries.find((x) => x.codeLetter === chosenLetter);
+                  if (added) {
+                    draftVerses.set(chosenLetter, added.verse || '');
+                    draftTimers.set(chosenLetter, added.timerSeconds || updated.timerSeconds || 120);
+                    showWinnerBannerPopup(added);
+                  }
+                  wheelRotationDeg = 0;
+                  isSpinning = false;
+                  render();
+                })
+                .catch((err) => {
+                  toast(err.message, 'error');
+                  isSpinning = false;
+                  render();
+                });
+              return;
+            }
+
+            const progress = evalSpinProgress(elapsed, fastMs, slowMs);
+            const curDeg = targetDeg * progress;
+            drawCodeLetterWheelCanvas(c, pool, curDeg, '');
+
+            const ptrAngle = ((360 - (curDeg % 360)) % 360 + 360) % 360;
+            const idxUnder = Math.floor(ptrAngle / sliceDeg) % n;
+            if (idxUnder !== lastSliceIdx) {
+              lastSliceIdx = idxUnder;
+              if (ptrEl) {
+                ptrEl.classList.remove('is-ticking');
+                void ptrEl.offsetWidth;
+                ptrEl.classList.add('is-ticking');
+              }
+            }
+            if (statusEl) {
+              statusEl.textContent = elapsed < fastMs
+                ? `Spinning fast... (${((totalMs - elapsed) / 1000).toFixed(1)}s)`
+                : `Slowing down... (${((totalMs - elapsed) / 1000).toFixed(1)}s)`;
+            }
+            verseSpinRaf = requestAnimationFrame(frame);
+          };
+
+          verseSpinRaf = requestAnimationFrame(frame);
+        });
+
+        // Auto-detect text direction while typing verse
+        main.querySelectorAll('[data-verse-input]').forEach((ta) => {
+          ta.addEventListener('input', () => {
+            ta.setAttribute('dir', detectThanafusDir(ta.value || 'ا', 'auto'));
+            draftVerses.set(ta.getAttribute('data-verse-input'), ta.value);
+          });
+        });
+
+        // Save verse for a specific code letter
+        main.querySelectorAll('[data-verse-save]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            syncDraftsFromDom();
+            const code = btn.getAttribute('data-verse-save');
+            const vText = draftVerses.get(code) ?? '';
+            const tSec = draftTimers.get(code) ?? verseData.timerSeconds ?? 120;
+            btn.disabled = true;
+            try {
+              verseData = await fb.saveVerseEntryText(code, vText, tSec);
+              toast(`Verse saved for Code ${code}! Visible live in user's Verse menu.`, 'success');
+              render();
+            } catch (err) {
+              toast(err.message, 'error');
+              btn.disabled = false;
+            }
+          });
+        });
+
+        // Present fullscreen for a specific code letter
+        main.querySelectorAll('[data-verse-present]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            syncDraftsFromDom();
+            const code = btn.getAttribute('data-verse-present');
+            const baseEntry = (verseData.entries || []).find((e) => e.codeLetter === code);
+            if (!baseEntry) return;
+            const liveVerse = draftVerses.has(code) ? draftVerses.get(code) : baseEntry.verse;
+            const liveTimer = draftTimers.has(code) ? draftTimers.get(code) : baseEntry.timerSeconds;
+            openVersePresentationOverlay(
+              { ...baseEntry, verse: liveVerse, timerSeconds: liveTimer },
+              verseData.timerSeconds || 120,
+              false
+            );
+          });
+        });
+      };
+
+      render();
+    } catch (err) {
+      main.innerHTML = `<div class="card"><p class="muted-text">Error loading Verse: ${escapeHtml(err.message)}</p></div>`;
+    }
+  }
+
+  async function renderUserVersePage() {
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading your verse...</div>`;
+    const myUserId = state.user?.id || '';
+
+    verseUnsub = fb.subscribeVerseData(
+      (docData) => {
+        const mine = (docData.entries || []).find((e) => e.userId && e.userId === myUserId);
+        if (!mine) {
+          main.innerHTML = `
+            <div class="card qr-user-wait-card">
+              <div class="qr-user-status-chip is-waiting">Waiting for Selection</div>
+              <h2 class="card-title" style="margin-top:12px;">Verse</h2>
+              <p class="modal-sub" style="max-width:500px; margin:8px auto 0;">
+                Your code letter has not been selected in the Verse spinner yet. Once the Admin selects your code letter and adds your verse, it will appear here automatically.
+              </p>
+            </div>
+          `;
+          return;
+        }
+
+        const teamLabel = mine.teammateName ? `${mine.name} & ${mine.teammateName}` : mine.name;
+        const hasVerse = Boolean((mine.verse || '').trim());
+
+        if (!hasVerse) {
+          main.innerHTML = `
+            <div class="card qr-user-wait-card is-granted">
+              <div class="qr-user-code-badge">${escapeHtml(mine.codeLetter)}</div>
+              <div class="qr-user-status-chip is-ready">Sl. No. ${mine.slNo} Selected</div>
+              <h2 class="card-title" style="margin-top:12px;">${escapeHtml(teamLabel || 'Your Team')}</h2>
+              <div class="muted-text" style="font-size:0.86rem; margin-top:2px;">User ID: <strong>${escapeHtml(mine.registerId || 'Unassigned')}</strong></div>
+              <p class="modal-sub" style="max-width:500px; margin:12px auto 0;">
+                Your code letter has been selected! Waiting for the Admin to add your verse...
+              </p>
+            </div>
+          `;
+          return;
+        }
+
+        const vDir = detectThanafusDir(mine.verse, 'auto');
+        const vLang = detectThanafusLangClass(mine.verse);
+        main.innerHTML = `
+          <div class="card verse-user-card">
+            <div class="verse-user-head">
+              <div class="verse-entry-id-block">
+                <span class="verse-sl-badge">Sl. ${mine.slNo}</span>
+                <span class="verse-code-badge">${escapeHtml(mine.codeLetter)}</span>
+                <div>
+                  <div class="verse-entry-team">${escapeHtml(teamLabel || 'Your Team')}</div>
+                  <div class="verse-entry-sub">User ID: <strong>${escapeHtml(mine.registerId || 'Unassigned')}</strong></div>
+                </div>
+              </div>
+              <button type="button" id="verse-user-fs-btn" class="btn btn-primary btn-sm spin-icon-btn">
+                ${FR_ICON_PRESENT}<span>Fullscreen</span>
+              </button>
+            </div>
+
+            <div class="verse-user-display-box">
+              <div class="verse-frame-kicker">
+                <span class="verse-ornament" aria-hidden="true">&#10022;</span>
+                <span>Assigned Verse</span>
+                <span class="verse-ornament" aria-hidden="true">&#10022;</span>
+              </div>
+              <div class="verse-user-text ${vLang}" dir="${vDir}">${escapeHtml(mine.verse).replace(/\n/g, '<br/>')}</div>
+            </div>
+          </div>
+        `;
+
+        $('verse-user-fs-btn')?.addEventListener('click', () => {
+          openVersePresentationOverlay(mine, docData.timerSeconds || 120, true);
+        });
+      },
+      (err) => {
+        main.innerHTML = `<div class="card"><p class="muted-text">${escapeHtml(err?.message || 'Unable to load Verse.')}</p></div>`;
+      }
+    );
   }
 
   init();

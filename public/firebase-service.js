@@ -3006,3 +3006,143 @@ export async function saveQuizFRound(roundKey, items, title) {
   await setDoc(doc(db, 'settings', 'quiz_f'), patch, { merge: true });
   return getQuizFData();
 }
+
+// ==================== VERSE (CODE-LETTER SPIN & LIVE VERSE DISPLAY) ====================
+
+function normalizeVerseTimer(val, fallback = 120) {
+  const n = Math.round(Number(val));
+  if (Number.isFinite(n) && n >= 5 && n <= 600) return n;
+  return fallback;
+}
+
+function normalizeVerseEntry(raw, fallbackTimer, index) {
+  const d = raw && typeof raw === 'object' ? raw : {};
+  const codeLetter = String(d.codeLetter || '').trim().toUpperCase();
+  if (!REG_CODE_LETTERS.includes(codeLetter)) return null;
+  const slNum = Number(d.slNo);
+  return {
+    slNo: Number.isInteger(slNum) && slNum > 0 ? slNum : index + 1,
+    codeLetter,
+    userId: String(d.userId || '').trim(),
+    registerId: String(d.registerId || '').trim(),
+    name: String(d.name || '').trim(),
+    teammateName: String(d.teammateName || '').trim(),
+    college: String(d.college || '').trim(),
+    verse: String(d.verse || '').trim(),
+    timerSeconds: normalizeVerseTimer(d.timerSeconds, fallbackTimer),
+    updatedAt: String(d.updatedAt || '')
+  };
+}
+
+function normalizeVerseDoc(raw) {
+  const data = raw && typeof raw === 'object' ? raw : {};
+  const timerSeconds = normalizeVerseTimer(data.timerSeconds, 120);
+  const rawEntries = Array.isArray(data.entries) ? data.entries : [];
+  const seen = new Set();
+  const entries = [];
+  rawEntries.forEach((e, i) => {
+    const clean = normalizeVerseEntry(e, timerSeconds, i);
+    if (!clean || seen.has(clean.codeLetter)) return;
+    seen.add(clean.codeLetter);
+    clean.slNo = entries.length + 1;
+    entries.push(clean);
+  });
+  return {
+    timerSeconds,
+    entries,
+    updatedAt: String(data.updatedAt || '')
+  };
+}
+
+export async function getVerseData() {
+  const { db } = ensureFirebaseReady();
+  const snap = await getDoc(doc(db, 'settings', 'verse'));
+  return normalizeVerseDoc(snap.exists() ? snap.data() : null);
+}
+
+export function subscribeVerseData(onChange, onError) {
+  const { db } = ensureFirebaseReady();
+  return onSnapshot(
+    doc(db, 'settings', 'verse'),
+    (snap) => {
+      onChange(normalizeVerseDoc(snap.exists() ? snap.data() : null));
+    },
+    (err) => {
+      if (typeof onError === 'function') onError(err);
+    }
+  );
+}
+
+export async function saveVerseTimer(seconds) {
+  const { db } = ensureFirebaseReady();
+  const clean = normalizeVerseTimer(seconds, 120);
+  const now = new Date().toISOString();
+  await setDoc(doc(db, 'settings', 'verse'), { timerSeconds: clean, updatedAt: now }, { merge: true });
+  return clean;
+}
+
+export async function addVerseSpinEntry(entry) {
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'verse');
+  const snap = await getDoc(ref);
+  const current = normalizeVerseDoc(snap.exists() ? snap.data() : null);
+  const code = String(entry?.codeLetter || '').trim().toUpperCase();
+  if (!REG_CODE_LETTERS.includes(code)) {
+    throw new Error('Invalid code letter.');
+  }
+  if (current.entries.some((e) => e.codeLetter === code)) {
+    return current;
+  }
+  const now = new Date().toISOString();
+  const nextEntry = {
+    slNo: current.entries.length + 1,
+    codeLetter: code,
+    userId: String(entry?.userId || '').trim(),
+    registerId: String(entry?.registerId || '').trim(),
+    name: String(entry?.name || '').trim(),
+    teammateName: String(entry?.teammateName || '').trim(),
+    college: String(entry?.college || '').trim(),
+    verse: String(entry?.verse || '').trim(),
+    timerSeconds: normalizeVerseTimer(entry?.timerSeconds, current.timerSeconds),
+    updatedAt: now
+  };
+  const nextEntries = [...current.entries, nextEntry];
+  await setDoc(
+    ref,
+    { timerSeconds: current.timerSeconds, entries: nextEntries, updatedAt: now },
+    { merge: true }
+  );
+  return { timerSeconds: current.timerSeconds, entries: nextEntries, updatedAt: now };
+}
+
+export async function saveVerseEntryText(codeLetter, verseText, timerSeconds) {
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'verse');
+  const snap = await getDoc(ref);
+  const current = normalizeVerseDoc(snap.exists() ? snap.data() : null);
+  const code = String(codeLetter || '').trim().toUpperCase();
+  const now = new Date().toISOString();
+  const nextEntries = current.entries.map((e) => {
+    if (e.codeLetter !== code) return e;
+    return {
+      ...e,
+      verse: String(verseText || '').trim(),
+      timerSeconds: timerSeconds !== undefined ? normalizeVerseTimer(timerSeconds, current.timerSeconds) : e.timerSeconds,
+      updatedAt: now
+    };
+  });
+  await setDoc(
+    ref,
+    { timerSeconds: current.timerSeconds, entries: nextEntries, updatedAt: now },
+    { merge: true }
+  );
+  return { timerSeconds: current.timerSeconds, entries: nextEntries, updatedAt: now };
+}
+
+export async function resetVerseEntries() {
+  const { db } = ensureFirebaseReady();
+  const ref = doc(db, 'settings', 'verse');
+  const now = new Date().toISOString();
+  await setDoc(ref, { entries: [], updatedAt: now }, { merge: true });
+  return getVerseData();
+}
