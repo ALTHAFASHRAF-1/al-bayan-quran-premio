@@ -177,7 +177,7 @@ import * as fb from './firebase-service.js';
 
   function getAllowedPages(role) {
     return role === 'admin'
-      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'thanafus_r', 'r_quiz', 'qirath', 'elimination', 'result']
+      ? ['home', 'users', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'thanafus_r', 'r_quiz', 'quiz_f', 'qirath', 'elimination', 'result']
       : ['home', 'video', 'files', 'quiz', 'spin', 'registration', 'thanafus', 'elimination'];
   }
 
@@ -844,6 +844,7 @@ import * as fb from './firebase-service.js';
     if (page === 'thanafus') return 'Thanafus';
     if (page === 'thanafus_r') return 'Thanafus-R';
     if (page === 'r_quiz') return 'R-Quiz';
+    if (page === 'quiz_f') return 'Quiz-F';
     if (page === 'qirath') return "Qira'th";
     if (page === 'elimination') return 'Elimination';
     if (page === 'result') return 'Result';
@@ -988,6 +989,8 @@ import * as fb from './firebase-service.js';
     if (thConf) thConf.remove();
     const qrOv = $('qr-present-overlay');
     if (qrOv) qrOv.remove();
+    const qfOv = $('qf-present-overlay');
+    if (qfOv) qfOv.remove();
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -1207,6 +1210,7 @@ import * as fb from './firebase-service.js';
     if (id === 'thanafus') return `<svg ${base}><path d="m14.5 17.5-10-10V4h3.5l10 10"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/><path d="m14.5 6.5 3-3H21v3.5l-3 3"/><path d="m5 14 4 4"/><path d="m7 17-3 3"/><path d="m3 19 2 2"/></svg>`;
     if (id === 'thanafus_r') return `<svg ${base}><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h3M14 11h2M8 15h3M14 15h2"/></svg>`;
     if (id === 'r_quiz') return `<svg ${base}><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h4M15 11l2 2 3-4"/></svg>`;
+    if (id === 'quiz_f') return `<svg ${base}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
     if (id === 'qirath') return `<svg ${base}><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v17H4.5A2.5 2.5 0 0 1 2 17.5z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v17h7.5a2.5 2.5 0 0 0 2.5-2.5z"/><path d="M6 7h3M6 11h3M15 7h3M15 11h3"/></svg>`;
     if (id === 'elimination') return `<svg ${base}><path d="M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4z"/><path d="m9 12 2 2 4-4"/></svg>`;
     if (id === 'result') return `<svg ${base}><path d="M8 21h8M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/></svg>`;
@@ -1226,6 +1230,7 @@ import * as fb from './firebase-service.js';
           { id: 'thanafus', label: 'Thanafus' },
           { id: 'thanafus_r', label: 'Thanafus-R' },
           { id: 'r_quiz', label: 'R-Quiz' },
+          { id: 'quiz_f', label: 'Quiz-F' },
           { id: 'qirath', label: "Qira'th" },
           { id: 'elimination', label: 'Elimination' },
           { id: 'result', label: 'Result' }
@@ -1330,6 +1335,8 @@ import * as fb from './firebase-service.js';
       renderAdminThanafusResultPage();
     } else if (target === 'r_quiz' && state.role === 'admin') {
       renderAdminRQuizPage();
+    } else if (target === 'quiz_f' && state.role === 'admin') {
+      renderAdminQuizFPage();
     } else if (target === 'qirath' && state.role === 'admin') {
       renderAdminQirathPage();
     } else if (target === 'elimination') {
@@ -7195,6 +7202,731 @@ import * as fb from './firebase-service.js';
         regData = liveReg;
         render();
       });
+    } catch (err) {
+      main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  // ==================== ADMIN: QUIZ-F (3-ROUND FINAL QUIZ STAGE, ADMIN ONLY) ====================
+  function openQuizFPresentationOverlay(qfData, startRound = 1) {
+    const prev = $('qf-present-overlay');
+    if (prev) prev.remove();
+    if (qirathTimerRaf) {
+      cancelAnimationFrame(qirathTimerRaf);
+      qirathTimerRaf = null;
+    }
+
+    // Build sequential slide deck across rounds 1 -> 2 -> 3 with transition interstitials
+    const deck = [];
+    const r1 = qfData.round1 || [];
+    const r2 = qfData.round2 || [];
+    const r3 = qfData.round3 || [];
+
+    const addRound1 = () => {
+      r1.forEach((q, idx) => {
+        deck.push({ kind: 'r1_q', round: 1, num: idx + 1, total: r1.length, item: q, timer: Number(q.timer) || 30 });
+        deck.push({ kind: 'r1_a', round: 1, num: idx + 1, total: r1.length, item: q, isLastInRound: idx === r1.length - 1 });
+      });
+    };
+    const addRound2 = () => {
+      r2.forEach((set, idx) => {
+        const clues = Array.isArray(set.clues) ? set.clues : [];
+        const steps = Math.max(1, clues.length);
+        for (let step = 1; step <= steps; step++) {
+          deck.push({
+            kind: 'r2_clue',
+            round: 2,
+            setNum: idx + 1,
+            setTotal: r2.length,
+            clueStep: step,
+            clueTotal: steps,
+            item: set,
+            timer: Number(set.timer) || 20,
+            isLastSet: idx === r2.length - 1
+          });
+        }
+      });
+    };
+    const addRound3 = () => {
+      r3.forEach((sl, idx) => {
+        deck.push({
+          kind: sl.type === 'define' ? 'r3_define' : 'r3_text',
+          round: 3,
+          num: idx + 1,
+          total: r3.length,
+          item: sl,
+          timer: Number(sl.timer) || (sl.type === 'define' ? 120 : 60),
+          isLast: idx === r3.length - 1
+        });
+      });
+    };
+
+    if (startRound === 1) {
+      if (r1.length) addRound1();
+      if (r2.length) {
+        deck.push({ kind: 'transition', nextRound: 2, heading: 'Next Round', title: `Round 2 — ${qfData.round2Title || 'Clues Round'}`, sub: `${r2.length} Clue Sets • 4 Clues per Slide` });
+        addRound2();
+      }
+      if (r3.length) {
+        deck.push({ kind: 'transition', nextRound: 3, heading: 'Next Round', title: `Round 3 — ${qfData.round3Title || 'Explanation & Concepts'}`, sub: `${r3.length} Slides` });
+        addRound3();
+      }
+    } else if (startRound === 2) {
+      if (r2.length) addRound2();
+      if (r3.length) {
+        deck.push({ kind: 'transition', nextRound: 3, heading: 'Next Round', title: `Round 3 — ${qfData.round3Title || 'Explanation & Concepts'}`, sub: `${r3.length} Slides` });
+        addRound3();
+      }
+    } else if (startRound === 3) {
+      if (r3.length) addRound3();
+    }
+
+    if (deck.length === 0) {
+      toast('No slides configured in this round yet.', 'warning');
+      return;
+    }
+
+    let pos = 0;
+    let r2AnswerShown = false;
+
+    const overlay = document.createElement('div');
+    overlay.id = 'qf-present-overlay';
+    overlay.className = 'qr-present-overlay qf-present-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    document.body.appendChild(overlay);
+
+    const stopTimer = () => {
+      if (qirathTimerRaf) {
+        cancelAnimationFrame(qirathTimerRaf);
+        qirathTimerRaf = null;
+      }
+    };
+
+    const closeAll = () => {
+      stopTimer();
+      if (document.fullscreenElement === overlay) document.exitFullscreen?.().catch(() => {});
+      if (overlay.isConnected) overlay.remove();
+      document.removeEventListener('keydown', onEsc);
+    };
+
+    const onEsc = (e) => {
+      if (e.key === 'Escape') closeAll();
+    };
+    document.addEventListener('keydown', onEsc);
+
+    const runRingTimer = (seconds, valEl, ringEl, wrapEl) => {
+      stopTimer();
+      const totalMs = Math.max(1000, (Number(seconds) || 30) * 1000);
+      const startMs = Date.now();
+      const circum = 2 * Math.PI * 28;
+      const tick = () => {
+        if (!valEl || !valEl.isConnected) {
+          qirathTimerRaf = null;
+          return;
+        }
+        const remainMs = Math.max(0, totalMs - (Date.now() - startMs));
+        const pct = Math.max(0, Math.min(1, remainMs / totalMs));
+        valEl.textContent = formatCountdownMmSs(remainMs / 1000);
+        if (ringEl) ringEl.style.strokeDashoffset = (circum * (1 - pct)).toFixed(2);
+        const isWarn = remainMs > 0 && remainMs <= 10000;
+        const isEnd = remainMs <= 0;
+        if (wrapEl) {
+          wrapEl.classList.toggle('is-warn', isWarn);
+          wrapEl.classList.toggle('is-ended', isEnd);
+        }
+        valEl.classList.toggle('is-warn', isWarn);
+        valEl.classList.toggle('is-ended', isEnd);
+        if (remainMs <= 0) {
+          qirathTimerRaf = null;
+          return;
+        }
+        qirathTimerRaf = requestAnimationFrame(tick);
+      };
+      qirathTimerRaf = requestAnimationFrame(tick);
+    };
+
+    const bindTopbar = () => {
+      const c = overlay.querySelector('#qf-ov-close');
+      if (c) c.addEventListener('click', closeAll);
+      const fs = overlay.querySelector('#qf-ov-fs');
+      if (fs) {
+        fs.innerHTML = document.fullscreenElement === overlay ? SPIN_ICON_COMPRESS : SPIN_ICON_EXPAND;
+        fs.addEventListener('click', () => {
+          if (!document.fullscreenElement) {
+            overlay.requestFullscreen?.().catch(() => {});
+            fs.innerHTML = SPIN_ICON_COMPRESS;
+          } else {
+            document.exitFullscreen?.().catch(() => {});
+            fs.innerHTML = SPIN_ICON_EXPAND;
+          }
+        });
+      }
+    };
+
+    const ringCircum = (2 * Math.PI * 28).toFixed(2);
+    const buildHeaderHtml = (badgeLabel, titleText, subText, timerSec) => `
+      <div class="qr-ov-topbar is-slide">
+        <div class="qr-ov-slide-meta">
+          <span class="qr-ov-num-chip qf-round-chip">${escapeHtml(badgeLabel)}</span>
+          <div>
+            <div class="qr-ov-slide-label">${escapeHtml(titleText)}</div>
+            <div class="qr-ov-step-sub">${escapeHtml(subText)}</div>
+          </div>
+        </div>
+        <div class="qr-ov-right-group">
+          ${timerSec ? `
+            <div id="qf-ring-wrap" class="qr-round-timer" aria-label="Timer">
+              <svg class="qr-ring-svg" viewBox="0 0 68 68" width="64" height="64" aria-hidden="true">
+                <circle class="qr-ring-track" cx="34" cy="34" r="28" fill="none" stroke-width="5.5"/>
+                <circle id="qf-timer-ring" class="qr-ring-progress" cx="34" cy="34" r="28" fill="none" stroke-width="5.5" stroke-dasharray="${ringCircum}" stroke-dashoffset="0"/>
+              </svg>
+              <span id="qf-timer-val" class="qr-ring-digits">${formatCountdownMmSs(timerSec)}</span>
+            </div>
+          ` : ''}
+          <button type="button" id="qf-ov-fs" class="spin-fs-icon-btn" title="Fullscreen" aria-label="Fullscreen">${SPIN_ICON_EXPAND}</button>
+          <button type="button" id="qf-ov-close" class="qr-ov-close-icon" title="Close" aria-label="Close">&times;</button>
+        </div>
+      </div>
+    `;
+
+    const render = () => {
+      stopTimer();
+      r2AnswerShown = false;
+
+      if (pos >= deck.length) {
+        overlay.classList.remove('is-slide-view');
+        overlay.innerHTML = `
+          <div class="qr-ov-topbar">
+            <div class="qr-ov-brand">
+              <span class="qr-ov-eyebrow">Al-Bayan Qur'an Premio</span>
+              <h1 class="qr-ov-title">Final Quiz Completed</h1>
+            </div>
+            <div class="qr-ov-controls">
+              <button type="button" id="qf-ov-fs" class="spin-fs-icon-btn" title="Fullscreen">${SPIN_ICON_EXPAND}</button>
+              <button type="button" id="qf-ov-close" class="qr-ov-close-icon" title="Close">&times;</button>
+            </div>
+          </div>
+          <div class="qr-exit-center">
+            <div class="qr-exit-card">
+              <div class="qr-exit-num-badge">&#10003;</div>
+              <h2 class="qr-exit-heading">All Rounds Completed!</h2>
+              <p class="qr-exit-sub">Al-Bayan Final Quiz Presentation Finished.</p>
+              <button type="button" id="qf-final-exit-btn" class="btn qr-exit-main-btn">Exit</button>
+            </div>
+          </div>
+        `;
+        bindTopbar();
+        overlay.querySelector('#qf-final-exit-btn').addEventListener('click', closeAll);
+        return;
+      }
+
+      const sl = deck[pos];
+
+      // Interstitial Round Transition Slide
+      if (sl.kind === 'transition') {
+        overlay.classList.remove('is-slide-view');
+        overlay.innerHTML = `
+          <div class="qr-ov-topbar">
+            <div class="qr-ov-brand">
+              <span class="qr-ov-eyebrow">Al-Bayan Qur'an Premio &bull; Quiz-F</span>
+              <h1 class="qr-ov-title">Round Completed</h1>
+            </div>
+            <div class="qr-ov-controls">
+              <button type="button" id="qf-ov-fs" class="spin-fs-icon-btn" title="Fullscreen">${SPIN_ICON_EXPAND}</button>
+              <button type="button" id="qf-ov-close" class="qr-ov-close-icon" title="Close">&times;</button>
+            </div>
+          </div>
+          <div class="qr-exit-center">
+            <div class="qf-transition-card">
+              <div class="th-stage-show-kicker">${escapeHtml(sl.heading)}</div>
+              <h2 class="qf-transition-title">${escapeHtml(sl.title)}</h2>
+              <p class="qf-transition-sub">${escapeHtml(sl.sub)}</p>
+              <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+                ${pos > 0 ? `<button type="button" id="qf-prev-btn" class="btn qr-prev-btn">&larr; Previous</button>` : ''}
+                <button type="button" id="qf-enter-round-btn" class="btn qr-exit-main-btn">Enter</button>
+              </div>
+            </div>
+          </div>
+        `;
+        bindTopbar();
+        const prevBtn = overlay.querySelector('#qf-prev-btn');
+        if (prevBtn) prevBtn.addEventListener('click', () => { pos = Math.max(0, pos - 1); render(); });
+        overlay.querySelector('#qf-enter-round-btn').addEventListener('click', () => { pos += 1; render(); });
+        return;
+      }
+
+      overlay.classList.add('is-slide-view');
+
+      // ROUND 1: QUESTION
+      if (sl.kind === 'r1_q') {
+        const opts = Array.isArray(sl.item.options) ? sl.item.options : [];
+        overlay.innerHTML = `
+          ${buildHeaderHtml(`Q${sl.num}`, `Round 1 • ${qfData.round1Title}`, `Question ${sl.num} of ${sl.total}`, sl.timer)}
+          <div class="qr-slide-stage">
+            <div class="qf-stage-card">
+              <div class="qf-q-badge">السؤال ${sl.num} / ${sl.total}</div>
+              <div class="qf-q-text" dir="${sl.item.dir || 'rtl'}">${escapeHtml(sl.item.question).replace(/\n/g, '<br/>')}</div>
+              ${opts.length > 0 ? `
+                <div class="qf-options-grid" dir="rtl">
+                  ${opts.map(o => `<div class="qf-option-chip">${escapeHtml(o)}</div>`).join('')}
+                </div>
+              ` : ''}
+            </div>
+          </div>
+          <div class="qr-ov-bottom-bar is-slim">
+            ${pos > 0 ? `<button type="button" id="qf-prev-btn" class="btn qr-prev-btn">&larr; Previous</button>` : `<span></span>`}
+            <button type="button" id="qf-next-btn" class="btn qr-next-btn"><span>Answer</span><span aria-hidden="true">&rarr;</span></button>
+          </div>
+        `;
+        bindTopbar();
+        runRingTimer(sl.timer, overlay.querySelector('#qf-timer-val'), overlay.querySelector('#qf-timer-ring'), overlay.querySelector('#qf-ring-wrap'));
+        const pBtn = overlay.querySelector('#qf-prev-btn');
+        if (pBtn) pBtn.addEventListener('click', () => { pos = Math.max(0, pos - 1); render(); });
+        overlay.querySelector('#qf-next-btn').addEventListener('click', () => { pos += 1; render(); });
+        return;
+      }
+
+      // ROUND 1: ANIMATED ANSWER REVEAL
+      if (sl.kind === 'r1_a') {
+        overlay.innerHTML = `
+          ${buildHeaderHtml(`A${sl.num}`, `Round 1 • Answer`, `Question ${sl.num} of ${sl.total}`, 0)}
+          <div class="qr-slide-stage">
+            <div class="qf-answer-stage-card">
+              <div class="qf-ans-q-ref" dir="${sl.item.dir || 'rtl'}">${escapeHtml(sl.item.question).replace(/\n/g, '<br/>')}</div>
+              <div class="qf-ans-reveal-box">
+                <div class="qf-ans-kicker">الإجابة الصحيحة &bull; Answer</div>
+                <div class="qf-ans-text" dir="${sl.item.dir || 'rtl'}">${escapeHtml(sl.item.answer).replace(/\n/g, '<br/>')}</div>
+              </div>
+            </div>
+          </div>
+          <div class="qr-ov-bottom-bar is-slim">
+            <button type="button" id="qf-prev-btn" class="btn qr-prev-btn">&larr; Previous</button>
+            <button type="button" id="qf-next-btn" class="btn qr-next-btn">
+              <span>${sl.isLastInRound ? 'Finish Round 1' : 'Next Question'}</span><span aria-hidden="true">&rarr;</span>
+            </button>
+          </div>
+        `;
+        bindTopbar();
+        overlay.querySelector('#qf-prev-btn').addEventListener('click', () => { pos = Math.max(0, pos - 1); render(); });
+        overlay.querySelector('#qf-next-btn').addEventListener('click', () => { pos += 1; render(); });
+        return;
+      }
+
+      // ROUND 2: PROGRESSIVE CLUES (ANSWER REVEAL ON 4TH CLUE SLIDE!)
+      if (sl.kind === 'r2_clue') {
+        const visibleClues = (sl.item.clues || []).slice(0, sl.clueStep);
+        const isFinalClue = sl.clueStep >= sl.clueTotal;
+        overlay.innerHTML = `
+          ${buildHeaderHtml(`R2-${sl.setNum}`, `Round 2 • Clues`, `Set ${sl.setNum} of ${sl.setTotal} • Clue ${sl.clueStep} of ${sl.clueTotal}`, sl.timer)}
+          <div class="qr-slide-stage">
+            <div class="qf-clues-stage-card">
+              <div class="qf-clues-list" dir="rtl">
+                ${visibleClues.map((c, idx) => `
+                  <div class="qf-clue-row ${idx === visibleClues.length - 1 ? 'is-new' : ''}">
+                    <span class="qf-clue-label">${escapeHtml(c.label || String(idx + 1))}</span>
+                    <div class="qf-clue-text">${escapeHtml(c.text).replace(/\n/g, '<br/>')}</div>
+                  </div>
+                `).join('')}
+              </div>
+              <div id="qf-r2-ans-slot" class="hidden"></div>
+            </div>
+          </div>
+          <div class="qr-ov-bottom-bar is-slim">
+            ${pos > 0 ? `<button type="button" id="qf-prev-btn" class="btn qr-prev-btn">&larr; Previous</button>` : `<span></span>`}
+            <button type="button" id="qf-r2-action-btn" class="btn qr-next-btn">
+              <span>${isFinalClue ? 'Answer' : 'Next Clue'}</span><span aria-hidden="true">&rarr;</span>
+            </button>
+          </div>
+        `;
+        bindTopbar();
+        runRingTimer(sl.timer, overlay.querySelector('#qf-timer-val'), overlay.querySelector('#qf-timer-ring'), overlay.querySelector('#qf-ring-wrap'));
+        const pBtn = overlay.querySelector('#qf-prev-btn');
+        if (pBtn) pBtn.addEventListener('click', () => { pos = Math.max(0, pos - 1); render(); });
+        const actBtn = overlay.querySelector('#qf-r2-action-btn');
+        actBtn.addEventListener('click', () => {
+          if (!isFinalClue || r2AnswerShown) {
+            pos += 1;
+            render();
+            return;
+          }
+          // Reveal answer RIGHT ON this 4th clue slide with animation!
+          r2AnswerShown = true;
+          stopTimer();
+          const ansSlot = overlay.querySelector('#qf-r2-ans-slot');
+          if (ansSlot) {
+            ansSlot.innerHTML = `
+              <div class="qf-ans-reveal-box is-inline-clue">
+                <div class="qf-ans-kicker">الإجابة الصحيحة &bull; Answer</div>
+                <div class="qf-ans-text" dir="rtl">${escapeHtml(sl.item.answer)}</div>
+              </div>
+            `;
+            ansSlot.classList.remove('hidden');
+          }
+          actBtn.innerHTML = `<span>${sl.isLastSet ? 'Finish Round 2' : 'Next Clues'}</span><span aria-hidden="true">&rarr;</span>`;
+        });
+        return;
+      }
+
+      // ROUND 3: TEXT QUESTION SLIDE (NO ANSWER)
+      if (sl.kind === 'r3_text') {
+        overlay.innerHTML = `
+          ${buildHeaderHtml(`R3-${sl.num}`, `Round 3 • ${qfData.round3Title || 'Explanation'}`, `Slide ${sl.num} of ${sl.total}`, sl.timer)}
+          <div class="qr-slide-stage">
+            <div class="qf-stage-card is-r3">
+              ${sl.item.heading ? `<div class="qf-q-badge">${escapeHtml(sl.item.heading)}</div>` : ''}
+              <div class="qf-r3-text" dir="${sl.item.dir || 'rtl'}">${escapeHtml(sl.item.text).replace(/\n/g, '<br/>')}</div>
+            </div>
+          </div>
+          <div class="qr-ov-bottom-bar is-slim">
+            ${pos > 0 ? `<button type="button" id="qf-prev-btn" class="btn qr-prev-btn">&larr; Previous</button>` : `<span></span>`}
+            <button type="button" id="qf-next-btn" class="btn qr-next-btn"><span>${sl.isLast ? 'Finish' : 'Next'}</span><span aria-hidden="true">&rarr;</span></button>
+          </div>
+        `;
+        bindTopbar();
+        runRingTimer(sl.timer, overlay.querySelector('#qf-timer-val'), overlay.querySelector('#qf-timer-ring'), overlay.querySelector('#qf-ring-wrap'));
+        const pBtn = overlay.querySelector('#qf-prev-btn');
+        if (pBtn) pBtn.addEventListener('click', () => { pos = Math.max(0, pos - 1); render(); });
+        overlay.querySelector('#qf-next-btn').addEventListener('click', () => { pos += 1; render(); });
+        return;
+      }
+
+      // ROUND 3: DEFINING / EXPLANATION SLIDE (4 items aligned in one gorgeous slide!)
+      const items = Array.isArray(sl.item.items) ? sl.item.items : [];
+      overlay.innerHTML = `
+        ${buildHeaderHtml(`R3-${sl.num}`, `Round 3 • Define & Explain`, `Slide ${sl.num} of ${sl.total}`, sl.timer)}
+        <div class="qr-slide-stage">
+          <div class="qf-define-stage-card">
+            <h2 class="qf-define-heading" dir="rtl">${escapeHtml(sl.item.heading || sl.item.text || 'اِشْرَحْ مَعَ الأَمْثِلَةِ')}</h2>
+            <div class="qf-define-grid">
+              ${items.map((it, idx) => `
+                <div class="qf-define-item">
+                  <span class="qf-define-num">${idx + 1}</span>
+                  <div class="qf-define-ar" dir="rtl">${escapeHtml(it.ar)}</div>
+                  ${it.en ? `<div class="qf-define-en">${escapeHtml(it.en)}</div>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+        <div class="qr-ov-bottom-bar is-slim">
+          ${pos > 0 ? `<button type="button" id="qf-prev-btn" class="btn qr-prev-btn">&larr; Previous</button>` : `<span></span>`}
+          <button type="button" id="qf-next-btn" class="btn qr-next-btn"><span>${sl.isLast ? 'Finish' : 'Next'}</span><span aria-hidden="true">&rarr;</span></button>
+        </div>
+      `;
+      bindTopbar();
+      runRingTimer(sl.timer, overlay.querySelector('#qf-timer-val'), overlay.querySelector('#qf-timer-ring'), overlay.querySelector('#qf-ring-wrap'));
+      const pBtn = overlay.querySelector('#qf-prev-btn');
+      if (pBtn) pBtn.addEventListener('click', () => { pos = Math.max(0, pos - 1); render(); });
+      overlay.querySelector('#qf-next-btn').addEventListener('click', () => { pos += 1; render(); });
+    };
+
+    render();
+    overlay.requestFullscreen?.().catch(() => {});
+  }
+
+  async function renderAdminQuizFPage() {
+    if (state.role !== 'admin') {
+      navigateTo('home');
+      return;
+    }
+    const main = $('main-content');
+    main.innerHTML = `<div class="card">Loading Quiz-F final quiz manager...</div>`;
+    try {
+      const qfData = await fb.getQuizFData();
+      let activeTab = 'r1';
+
+      const render = () => {
+        main.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span>Quiz-F &mdash; Final Quiz Stage Manager</span>
+                  <span class="badge badge-indigo">Admin Only</span>
+                </h2>
+                <p class="modal-sub">Manage all 3 rounds (Questions &amp; Answers, Clues with custom names, and Explanation slides). Launch any round individually or run the full show with transition slides.</p>
+              </div>
+              <button type="button" id="qf-present-all-btn" class="btn btn-primary spin-icon-btn" style="background:linear-gradient(135deg,#1e1b4b,#4338ca); border:2px solid #f59e0b;">
+                ${FR_ICON_PRESENT}<span>Start Full Quiz (R1 &rarr; R2 &rarr; R3)</span>
+              </button>
+            </div>
+
+            <div class="qf-round-summary-grid">
+              <div class="qf-round-stat-card ${activeTab === 'r1' ? 'is-active' : ''}" data-qf-tab="r1">
+                <div class="qf-rs-kicker">Round 1</div>
+                <div class="qf-rs-title">${escapeHtml(qfData.round1Title)}</div>
+                <div class="qf-rs-meta">${qfData.round1.length} Questions &bull; Animated Answer Reveal</div>
+                <button type="button" class="btn btn-primary btn-sm spin-icon-btn" data-qf-present="1">${FR_ICON_PRESENT}<span>Present R1</span></button>
+              </div>
+              <div class="qf-round-stat-card ${activeTab === 'r2' ? 'is-active' : ''}" data-qf-tab="r2">
+                <div class="qf-rs-kicker">Round 2</div>
+                <div class="qf-rs-title">${escapeHtml(qfData.round2Title)}</div>
+                <div class="qf-rs-meta">${qfData.round2.length} Clue Sets &bull; Editable Clue Names</div>
+                <button type="button" class="btn btn-primary btn-sm spin-icon-btn" data-qf-present="2">${FR_ICON_PRESENT}<span>Present R2</span></button>
+              </div>
+              <div class="qf-round-stat-card ${activeTab === 'r3' ? 'is-active' : ''}" data-qf-tab="r3">
+                <div class="qf-rs-kicker">Round 3</div>
+                <div class="qf-rs-title">${escapeHtml(qfData.round3Title)}</div>
+                <div class="qf-rs-meta">${qfData.round3.length} Slides &bull; Questions &amp; Explain</div>
+                <button type="button" class="btn btn-primary btn-sm spin-icon-btn" data-qf-present="3">${FR_ICON_PRESENT}<span>Present R3</span></button>
+              </div>
+            </div>
+          </div>
+
+          ${activeTab === 'r1' ? `
+            <section class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Round 1 &mdash; Questions &amp; Answers (${qfData.round1.length})</h2>
+                  <p class="modal-sub">Each question shows with timer and an Answer button that reveals the answer with animation on the next slide.</p>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" id="qf-r1-add-btn" class="btn btn-outline btn-sm">+ Add Question</button>
+                  <button type="button" id="qf-r1-save-btn" class="btn btn-success btn-sm spin-icon-btn">${FR_ICON_SAVE}<span>Save Round 1</span></button>
+                  <button type="button" class="btn btn-primary btn-sm spin-icon-btn" data-qf-present="1">${FR_ICON_PRESENT}<span>Present</span></button>
+                </div>
+              </div>
+              <div style="margin-bottom:12px;">
+                <label class="th-ask-label">Round 1 Heading</label>
+                <input type="text" id="qf-r1-title" class="inline-input" dir="rtl" value="${escapeHtml(qfData.round1Title)}" style="width:100%;" />
+              </div>
+              <div class="qf-editor-list">
+                ${qfData.round1.map((q, idx) => `
+                  <div class="qf-editor-card" data-qf-r1-row="${idx}">
+                    <div class="qr-q-editor-top">
+                      <span class="badge badge-indigo">Question ${idx + 1}</span>
+                      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                        <label class="qr-timer-inline"><span>Timer</span><input type="number" class="inline-input" data-qf-r1-timer="${idx}" min="5" max="600" value="${q.timer || 30}" style="width:74px;" /></label>
+                        <button type="button" class="btn btn-danger btn-sm" data-qf-r1-del="${idx}">Remove</button>
+                      </div>
+                    </div>
+                    <textarea class="inline-input qf-rtl-inp" data-qf-r1-q="${idx}" rows="2" dir="rtl" placeholder="Question text...">${escapeHtml(q.question)}</textarea>
+                    <input type="text" class="inline-input qf-rtl-inp" data-qf-r1-opts="${idx}" dir="rtl" placeholder="Optional MCQ options separated by | (e.g. أ. ... | ب. ...)" value="${escapeHtml((q.options || []).join(' | '))}" style="margin-top:6px; width:100%;" />
+                    <textarea class="inline-input qf-rtl-inp" data-qf-r1-a="${idx}" rows="2" dir="rtl" placeholder="Answer..." style="margin-top:6px; border-color:#86efac; background:#f0fdf4;">${escapeHtml(q.answer)}</textarea>
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          ` : ''}
+
+          ${activeTab === 'r2' ? `
+            <section class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Round 2 &mdash; Clues (${qfData.round2.length} Sets)</h2>
+                  <p class="modal-sub">Set any custom <strong>clue name/label</strong> (e.g. ١, ١, ٢, ١ or anything you like). On the final clue slide, clicking Answer reveals the answer on the same slide.</p>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" id="qf-r2-add-btn" class="btn btn-outline btn-sm">+ Add Clue Set</button>
+                  <button type="button" id="qf-r2-save-btn" class="btn btn-success btn-sm spin-icon-btn">${FR_ICON_SAVE}<span>Save Round 2</span></button>
+                  <button type="button" class="btn btn-primary btn-sm spin-icon-btn" data-qf-present="2">${FR_ICON_PRESENT}<span>Present</span></button>
+                </div>
+              </div>
+              <div class="qf-editor-list">
+                ${qfData.round2.map((s, sIdx) => `
+                  <div class="qf-editor-card">
+                    <div class="qr-q-editor-top">
+                      <span class="badge badge-amber">Clue Set ${sIdx + 1}</span>
+                      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                        <label class="qr-timer-inline"><span>Timer / Clue</span><input type="number" class="inline-input" data-qf-r2-timer="${sIdx}" min="5" max="600" value="${s.timer || 20}" style="width:74px;" /></label>
+                        <button type="button" class="btn btn-outline btn-sm" data-qf-r2-addclue="${sIdx}">+ Clue</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-qf-r2-del="${sIdx}">Remove Set</button>
+                      </div>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;">
+                      ${(s.clues || []).map((c, cIdx) => `
+                        <div style="display:grid; grid-template-columns:82px 1fr auto; gap:6px; align-items:start;">
+                          <input type="text" class="inline-input" data-qf-r2-clabel="${sIdx}:${cIdx}" value="${escapeHtml(c.label)}" placeholder="Label" style="text-align:center; font-weight:800;" />
+                          <textarea class="inline-input qf-rtl-inp" data-qf-r2-ctext="${sIdx}:${cIdx}" rows="1" dir="rtl" placeholder="Clue text...">${escapeHtml(c.text)}</textarea>
+                          <button type="button" class="btn btn-danger btn-sm" data-qf-r2-delclue="${sIdx}:${cIdx}">&times;</button>
+                        </div>
+                      `).join('')}
+                    </div>
+                    <input type="text" class="inline-input qf-rtl-inp" data-qf-r2-ans="${sIdx}" dir="rtl" value="${escapeHtml(s.answer)}" placeholder="Answer..." style="width:100%; border-color:#86efac; background:#f0fdf4;" />
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          ` : ''}
+
+          ${activeTab === 'r3' ? `
+            <section class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Round 3 &mdash; Text / Defining Slides (${qfData.round3.length})</h2>
+                  <p class="modal-sub">No answer revealed on screen. Each slide displays its own timer.</p>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" id="qf-r3-add-btn" class="btn btn-outline btn-sm">+ Add Slide</button>
+                  <button type="button" id="qf-r3-save-btn" class="btn btn-success btn-sm spin-icon-btn">${FR_ICON_SAVE}<span>Save Round 3</span></button>
+                  <button type="button" class="btn btn-primary btn-sm spin-icon-btn" data-qf-present="3">${FR_ICON_PRESENT}<span>Present</span></button>
+                </div>
+              </div>
+              <div class="qf-editor-list">
+                ${qfData.round3.map((sl, idx) => `
+                  <div class="qf-editor-card">
+                    <div class="qr-q-editor-top">
+                      <span class="badge badge-indigo">Slide ${idx + 1} (${sl.type === 'define' ? 'Defining Slide' : 'Text Question'})</span>
+                      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                        <label class="qr-timer-inline"><span>Timer</span><input type="number" class="inline-input" data-qf-r3-timer="${idx}" min="5" max="600" value="${sl.timer || 60}" style="width:74px;" /></label>
+                        <button type="button" class="btn btn-danger btn-sm" data-qf-r3-del="${idx}">Remove</button>
+                      </div>
+                    </div>
+                    <input type="text" class="inline-input qf-rtl-inp" data-qf-r3-head="${idx}" dir="rtl" value="${escapeHtml(sl.heading || '')}" placeholder="Slide heading..." style="width:100%; margin-bottom:6px;" />
+                    ${sl.type === 'define' ? `
+                      <div style="display:flex; flex-direction:column; gap:6px;">
+                        ${(sl.items || []).map((it, iIdx) => `
+                          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                            <input type="text" class="inline-input qf-rtl-inp" data-qf-r3-itar="${idx}:${iIdx}" dir="rtl" value="${escapeHtml(it.ar)}" placeholder="Arabic term" />
+                            <input type="text" class="inline-input" data-qf-r3-iten="${idx}:${iIdx}" value="${escapeHtml(it.en)}" placeholder="English term" />
+                          </div>
+                        `).join('')}
+                      </div>
+                    ` : `
+                      <textarea class="inline-input qf-rtl-inp" data-qf-r3-text="${idx}" rows="2" dir="rtl" placeholder="Slide text...">${escapeHtml(sl.text)}</textarea>
+                    `}
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          ` : ''}
+        `;
+
+        // Tab & present handlers
+        main.querySelectorAll('[data-qf-tab]').forEach(el => {
+          el.addEventListener('click', (e) => {
+            if (e.target.closest('[data-qf-present]')) return;
+            activeTab = el.getAttribute('data-qf-tab');
+            render();
+          });
+        });
+        main.querySelectorAll('[data-qf-present]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const r = Number(btn.getAttribute('data-qf-present')) || 1;
+            openQuizFPresentationOverlay(qfData, r);
+          });
+        });
+        $('qf-present-all-btn').addEventListener('click', () => openQuizFPresentationOverlay(qfData, 1));
+
+        // Round 1 handlers
+        const syncR1 = () => {
+          const tEl = $('qf-r1-title');
+          if (tEl) qfData.round1Title = tEl.value.trim() || qfData.round1Title;
+          qfData.round1.forEach((q, idx) => {
+            const qe = main.querySelector(`[data-qf-r1-q="${idx}"]`);
+            const ae = main.querySelector(`[data-qf-r1-a="${idx}"]`);
+            const oe = main.querySelector(`[data-qf-r1-opts="${idx}"]`);
+            const te = main.querySelector(`[data-qf-r1-timer="${idx}"]`);
+            if (qe) q.question = qe.value;
+            if (ae) q.answer = ae.value;
+            if (oe) q.options = oe.value.split('|').map(x => x.trim()).filter(Boolean);
+            if (te) q.timer = Number(te.value) || 30;
+          });
+        };
+        const r1Add = $('qf-r1-add-btn');
+        if (r1Add) r1Add.addEventListener('click', () => { syncR1(); qfData.round1.push({ id: `qf_r1_${Date.now()}`, question: '', options: [], answer: '', timer: 30, dir: 'rtl' }); render(); });
+        main.querySelectorAll('[data-qf-r1-del]').forEach(btn => btn.addEventListener('click', () => { syncR1(); qfData.round1.splice(Number(btn.getAttribute('data-qf-r1-del')), 1); render(); }));
+        const r1Save = $('qf-r1-save-btn');
+        if (r1Save) r1Save.addEventListener('click', async () => {
+          syncR1();
+          r1Save.disabled = true; r1Save.textContent = 'Saving...';
+          try {
+            const fresh = await fb.saveQuizFRound('round1', qfData.round1, qfData.round1Title);
+            qfData.round1 = fresh.round1; qfData.round1Title = fresh.round1Title;
+            toast('Round 1 saved!', 'success');
+            render();
+          } catch (err) { toast(err.message, 'error'); r1Save.disabled = false; }
+        });
+
+        // Round 2 handlers
+        const syncR2 = () => {
+          qfData.round2.forEach((s, sIdx) => {
+            const te = main.querySelector(`[data-qf-r2-timer="${sIdx}"]`);
+            const ae = main.querySelector(`[data-qf-r2-ans="${sIdx}"]`);
+            if (te) s.timer = Number(te.value) || 20;
+            if (ae) s.answer = ae.value;
+            (s.clues || []).forEach((c, cIdx) => {
+              const le = main.querySelector(`[data-qf-r2-clabel="${sIdx}:${cIdx}"]`);
+              const xe = main.querySelector(`[data-qf-r2-ctext="${sIdx}:${cIdx}"]`);
+              if (le) c.label = le.value;
+              if (xe) c.text = xe.value;
+            });
+          });
+        };
+        const r2Add = $('qf-r2-add-btn');
+        if (r2Add) r2Add.addEventListener('click', () => {
+          syncR2();
+          qfData.round2.push({
+            id: `qf_r2_${Date.now()}`, answer: '', timer: 20,
+            clues: [{ label: '١', text: '' }, { label: '٢', text: '' }, { label: '٣', text: '' }, { label: '٤', text: '' }]
+          });
+          render();
+        });
+        main.querySelectorAll('[data-qf-r2-del]').forEach(btn => btn.addEventListener('click', () => { syncR2(); qfData.round2.splice(Number(btn.getAttribute('data-qf-r2-del')), 1); render(); }));
+        main.querySelectorAll('[data-qf-r2-addclue]').forEach(btn => btn.addEventListener('click', () => {
+          syncR2();
+          const si = Number(btn.getAttribute('data-qf-r2-addclue'));
+          qfData.round2[si].clues.push({ label: '١', text: '' });
+          render();
+        }));
+        main.querySelectorAll('[data-qf-r2-delclue]').forEach(btn => btn.addEventListener('click', () => {
+          syncR2();
+          const [si, ci] = btn.getAttribute('data-qf-r2-delclue').split(':').map(Number);
+          qfData.round2[si].clues.splice(ci, 1);
+          render();
+        }));
+        const r2Save = $('qf-r2-save-btn');
+        if (r2Save) r2Save.addEventListener('click', async () => {
+          syncR2();
+          r2Save.disabled = true; r2Save.textContent = 'Saving...';
+          try {
+            const fresh = await fb.saveQuizFRound('round2', qfData.round2, qfData.round2Title);
+            qfData.round2 = fresh.round2;
+            toast('Round 2 clues saved!', 'success');
+            render();
+          } catch (err) { toast(err.message, 'error'); r2Save.disabled = false; }
+        });
+
+        // Round 3 handlers
+        const syncR3 = () => {
+          qfData.round3.forEach((sl, idx) => {
+            const he = main.querySelector(`[data-qf-r3-head="${idx}"]`);
+            const te = main.querySelector(`[data-qf-r3-timer="${idx}"]`);
+            const xe = main.querySelector(`[data-qf-r3-text="${idx}"]`);
+            if (he) sl.heading = he.value;
+            if (te) sl.timer = Number(te.value) || 60;
+            if (xe) sl.text = xe.value;
+            (sl.items || []).forEach((it, ii) => {
+              const ar = main.querySelector(`[data-qf-r3-itar="${idx}:${ii}"]`);
+              const en = main.querySelector(`[data-qf-r3-iten="${idx}:${ii}"]`);
+              if (ar) it.ar = ar.value;
+              if (en) it.en = en.value;
+            });
+          });
+        };
+        const r3Add = $('qf-r3-add-btn');
+        if (r3Add) r3Add.addEventListener('click', () => {
+          syncR3();
+          qfData.round3.push({ id: `qf_r3_${Date.now()}`, type: 'text', heading: `السؤال ${qfData.round3.length + 1}`, text: '', items: [], timer: 60, dir: 'rtl' });
+          render();
+        });
+        main.querySelectorAll('[data-qf-r3-del]').forEach(btn => btn.addEventListener('click', () => { syncR3(); qfData.round3.splice(Number(btn.getAttribute('data-qf-r3-del')), 1); render(); }));
+        const r3Save = $('qf-r3-save-btn');
+        if (r3Save) r3Save.addEventListener('click', async () => {
+          syncR3();
+          r3Save.disabled = true; r3Save.textContent = 'Saving...';
+          try {
+            const fresh = await fb.saveQuizFRound('round3', qfData.round3, qfData.round3Title);
+            qfData.round3 = fresh.round3;
+            toast('Round 3 saved!', 'success');
+            render();
+          } catch (err) { toast(err.message, 'error'); r3Save.disabled = false; }
+        });
+      };
+
+      render();
     } catch (err) {
       main.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }

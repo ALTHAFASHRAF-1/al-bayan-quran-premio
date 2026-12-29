@@ -2835,3 +2835,88 @@ export async function uploadQirathImage(slotNumber, file, onProgress) {
   const up = await uploadToFreeStorage(`qirath/slot_${slotNumber}`, file, onProgress);
   return up.url;
 }
+
+// ==================== QUIZ-F (ADMIN-ONLY 3-ROUND FINAL QUIZ) ====================
+
+function normalizeQuizFTimer(val, fallback = 30) {
+  const n = Math.round(Number(val));
+  if (Number.isFinite(n) && n >= 5 && n <= 600) return n;
+  return fallback;
+}
+
+function normalizeQuizFDoc(raw) {
+  const data = raw && typeof raw === 'object' ? raw : {};
+  const round1 = Array.isArray(data.round1)
+    ? data.round1.map((q, i) => ({
+        id: String(q?.id || `qf_r1_${i + 1}`),
+        question: String(q?.question || '').trim(),
+        options: Array.isArray(q?.options) ? q.options.map((o) => String(o || '').trim()).filter(Boolean) : [],
+        answer: String(q?.answer || '').trim(),
+        timer: normalizeQuizFTimer(q?.timer, 30),
+        dir: q?.dir === 'ltr' || q?.dir === 'rtl' ? q.dir : 'rtl'
+      })).filter((q) => q.question)
+    : [];
+
+  const round2 = Array.isArray(data.round2)
+    ? data.round2.map((s, i) => ({
+        id: String(s?.id || `qf_r2_${i + 1}`),
+        answer: String(s?.answer || '').trim(),
+        timer: normalizeQuizFTimer(s?.timer, 20),
+        clues: Array.isArray(s?.clues)
+          ? s.clues.map((c, j) => ({
+              label: String(c?.label !== undefined ? c.label : String(j + 1)),
+              text: String(c?.text || '').trim()
+            })).filter((c) => c.text)
+          : []
+      })).filter((s) => s.clues.length > 0 || s.answer)
+    : [];
+
+  const round3 = Array.isArray(data.round3)
+    ? data.round3.map((sl, i) => ({
+        id: String(sl?.id || `qf_r3_${i + 1}`),
+        type: sl?.type === 'define' ? 'define' : 'text',
+        heading: String(sl?.heading || '').trim(),
+        text: String(sl?.text || '').trim(),
+        items: Array.isArray(sl?.items)
+          ? sl.items.map((it) => ({
+              ar: String(it?.ar || '').trim(),
+              en: String(it?.en || '').trim()
+            })).filter((it) => it.ar || it.en)
+          : [],
+        timer: normalizeQuizFTimer(sl?.timer, sl?.type === 'define' ? 120 : 60),
+        dir: sl?.dir === 'ltr' || sl?.dir === 'rtl' ? sl.dir : 'rtl'
+      })).filter((sl) => sl.text || sl.items.length > 0)
+    : [];
+
+  return {
+    round1Title: String(data.round1Title || 'علم المناسبات في القرآن الكريم'),
+    round2Title: String(data.round2Title || 'Clues Round'),
+    round3Title: String(data.round3Title || 'Explanation & Concepts'),
+    round1,
+    round2,
+    round3,
+    updatedAt: data.updatedAt || ''
+  };
+}
+
+export async function getQuizFData() {
+  const { db } = ensureFirebaseReady();
+  const snap = await getDoc(doc(db, 'settings', 'quiz_f'));
+  return normalizeQuizFDoc(snap.exists() ? snap.data() : null);
+}
+
+export async function saveQuizFRound(roundKey, items, title) {
+  if (!['round1', 'round2', 'round3'].includes(roundKey)) {
+    throw new Error('Invalid round key.');
+  }
+  const { db } = ensureFirebaseReady();
+  const patch = {
+    [roundKey]: Array.isArray(items) ? items : [],
+    updatedAt: new Date().toISOString()
+  };
+  if (typeof title === 'string' && title.trim()) {
+    patch[`${roundKey}Title`] = title.trim();
+  }
+  await setDoc(doc(db, 'settings', 'quiz_f'), patch, { merge: true });
+  return getQuizFData();
+}

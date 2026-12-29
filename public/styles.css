@@ -8293,3 +8293,340 @@ img {
     font-size: 0.92rem;
   }
 }
+
+/* ==================== QUIZ-F (3-ROUND FINAL QUIZ STAGE) ==================== */
+.qf-round-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.qf-round-stat-card {
+  border: 2px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 14px 16px;
+  background: #f8fafc;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.qf-round-stat-card.is-active {
+  border-color: #4f46e5;
+  background: linear-gradient(180deg, #eef2ff 0%, #ffffff 100%);
+  box-shadow: 0 8px 20px rgba(79, 70, 229, 0.14);
+}
+
+.qf-rs-kicker {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #b45309;
+}
+
+.qf-rs-title {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #0b1130;
+}
+
+.qf-rs-meta {
+  font-size: 0.78rem;
+  color: #475569;
+  margin-bottom: 4px;
+}
+
+.qf-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.qf-editor-card {
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.qf-rtl-inp {
+  font-family: 'Amiri', 'Cairo', serif;
+  font-size: 1.15rem;
+  line-height: 1.75;
+  width: 100%;
+}
+
+/* Fullscreen Broadcast Presentation Slides */
+.qf-round-chip {
+  min-width: 58px;
+  font-size: 0.96rem;
+}
+
+.qf-stage-card,
+.qf-answer-stage-card,
+.qf-clues-stage-card,
+.qf-define-stage-card {
+  width: 92%;
+  max-width: 1120px;
+  max-height: 100%;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 24px;
+  padding: clamp(22px, 3.8vh, 46px) clamp(22px, 4vw, 52px);
+  text-align: center;
+}
+
+.qf-q-badge {
+  display: inline-block;
+  font-family: 'Cairo', 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #312e81;
+  background: #eef2ff;
+  border: 1.5px solid #a5b4fc;
+  padding: 5px 18px;
+  border-radius: 999px;
+  margin-bottom: 20px;
+}
+
+.qf-q-text {
+  font-family: 'Amiri', 'Cairo', serif;
+  font-size: clamp(2rem, 4.4vw, 3.35rem);
+  font-weight: 700;
+  color: #0b1130;
+  line-height: 1.85;
+}
+
+.qf-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 26px;
+}
+
+.qf-option-chip {
+  font-family: 'Amiri', 'Cairo', serif;
+  font-size: clamp(1.5rem, 2.8vw, 2.15rem);
+  font-weight: 700;
+  color: #1e1b4b;
+  background: #f8fafc;
+  border: 2px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 14px 20px;
+}
+
+/* Answer Reveal Celebration Animation */
+.qf-ans-q-ref {
+  font-family: 'Amiri', 'Cairo', serif;
+  font-size: clamp(1.2rem, 2.1vw, 1.65rem);
+  color: #64748b;
+  line-height: 1.75;
+  margin-bottom: 22px;
+}
+
+.qf-ans-reveal-box {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  border: 3px solid #10b981;
+  border-radius: 24px;
+  padding: clamp(22px, 3.5vh, 42px) clamp(20px, 3.5vw, 44px);
+  box-shadow: 0 18px 46px rgba(16, 185, 129, 0.25);
+  animation: qfAnswerPop 0.55s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+
+.qf-ans-reveal-box.is-inline-clue {
+  margin-top: 18px;
+  padding: 18px 28px;
+}
+
+@keyframes qfAnswerPop {
+  0% { opacity: 0; transform: scale(0.76) translateY(18px); filter: blur(4px); }
+  70% { opacity: 1; transform: scale(1.03) translateY(-2px); filter: blur(0); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.qf-ans-kicker {
+  font-family: 'Cairo', 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #065f46;
+  margin-bottom: 8px;
+}
+
+.qf-ans-text {
+  font-family: 'Amiri', 'Cairo', serif;
+  font-size: clamp(1.9rem, 4vw, 3.1rem);
+  font-weight: 700;
+  color: #064e3b;
+  line-height: 1.85;
+}
+
+/* Round 2 Clues Stack */
+.qf-clues-stage-card {
+  padding: clamp(14px, 2.2vh, 26px) clamp(18px, 3vw, 38px);
+}
+
+.qf-clues-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: right;
+}
+
+.qf-clue-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 16px;
+  background: #f8fafc;
+  border: 2px solid #cbd5e1;
+  border-right: 6px solid #1e1b4b;
+  border-radius: 16px;
+  padding: 14px 20px;
+}
+
+.qf-clue-row.is-new {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef9c3 100%);
+  border-color: #f59e0b;
+  border-right-color: #b45309;
+  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.22);
+  animation: qfClueSlideIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes qfClueSlideIn {
+  0% { opacity: 0; transform: translateX(30px) scale(0.96); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+.qf-clue-label {
+  min-width: 48px;
+  height: 48px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #1e1b4b, #312e81);
+  color: #fef08a;
+  border: 2px solid #f59e0b;
+  font-family: 'Cairo', 'Unbounded', sans-serif;
+  font-size: 1.35rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.qf-clue-text {
+  font-family: 'Amiri', 'Cairo', serif;
+  font-size: clamp(1.35rem, 2.5vw, 2.05rem);
+  font-weight: 700;
+  color: #0b1130;
+  line-height: 1.75;
+}
+
+/* Round 3 Slides */
+.qf-r3-text {
+  font-family: 'Amiri', 'Cairo', serif;
+  font-size: clamp(2.1rem, 4.6vw, 3.6rem);
+  font-weight: 700;
+  color: #0b1130;
+  line-height: 2;
+}
+
+.qf-define-heading {
+  margin: 0 0 26px;
+  font-family: 'Amiri', 'Cairo', serif;
+  font-size: clamp(2.3rem, 5vw, 3.8rem);
+  font-weight: 700;
+  color: #9a3412;
+  letter-spacing: 0.01em;
+}
+
+.qf-define-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.qf-define-item {
+  background: linear-gradient(180deg, #fffdf5 0%, #fef3c7 100%);
+  border: 2.5px solid #f59e0b;
+  border-radius: 20px;
+  padding: 26px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-shadow: 0 12px 28px rgba(245, 158, 11, 0.16);
+}
+
+.qf-define-num {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #1e1b4b;
+  color: #fef08a;
+  font-family: 'Unbounded', sans-serif;
+  font-size: 1rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qf-define-ar {
+  font-family: 'Amiri', 'Cairo', serif;
+  font-size: clamp(1.6rem, 2.8vw, 2.25rem);
+  font-weight: 700;
+  color: #0b1130;
+  line-height: 1.6;
+}
+
+.qf-define-en {
+  font-size: clamp(0.95rem, 1.5vw, 1.2rem);
+  font-weight: 800;
+  color: #312e81;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Round Transition Interstitial */
+.qf-transition-card {
+  width: min(100%, 620px);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(250, 204, 21, 0.25), transparent 55%),
+    linear-gradient(160deg, #0f172a 0%, #1e1b4b 60%, #090d16 100%);
+  border: 3px solid #e5c158;
+  border-radius: 28px;
+  padding: 44px 32px;
+  text-align: center;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.62);
+}
+
+.qf-transition-title {
+  margin: 12px 0 8px;
+  font-family: 'Playfair Display', 'Amiri', serif;
+  font-size: clamp(1.8rem, 4vw, 2.8rem);
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.qf-transition-sub {
+  margin: 0 0 26px;
+  font-size: 1rem;
+  color: #fde68a;
+  font-weight: 700;
+}
+
+@media (max-width: 820px) {
+  .qf-round-summary-grid,
+  .qf-define-grid,
+  .qf-options-grid {
+    grid-template-columns: 1fr;
+  }
+}
