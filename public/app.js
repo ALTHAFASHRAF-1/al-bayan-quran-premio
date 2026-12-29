@@ -6351,7 +6351,7 @@ import * as fb from './firebase-service.js';
             <span class="th-code-pill is-opponent">${escapeHtml(turn.opponentCode)}</span>
           </div>
           <h2 class="th-opp-title">Question for Team ${escapeHtml(turn.opponentCode)}!</h2>
-          <p class="th-opp-sub">Waiting for <strong>Team ${escapeHtml(turn.opponentCode)}</strong> to accept — or click <strong>Accept</strong> below to start the timer now (this will also hide the accept popup on their device).</p>
+          <p class="th-opp-sub">Waiting for <strong>Team ${escapeHtml(turn.opponentCode)}</strong> to accept — or click <strong>Accept</strong> below to start the timer and show the question on their device now.</p>
           <button type="button" id="th-admin-accept-btn" class="btn th-accept-btn">Accept</button>
         </div>
       `;
@@ -6484,11 +6484,6 @@ import * as fb from './firebase-service.js';
       return;
     }
     if (turn.status === 'accepted' && turn.spinId && thDismissedOppSpinId === turn.spinId) {
-      if (prev) prev.remove();
-      return;
-    }
-    // If Admin clicked Accept on behalf of the opponent, immediately hide the popup on the opponent's screen
-    if (turn.status === 'accepted' && turn.acceptedBy === 'admin') {
       if (prev) prev.remove();
       return;
     }
