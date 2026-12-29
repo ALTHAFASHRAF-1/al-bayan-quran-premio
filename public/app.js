@@ -10510,18 +10510,18 @@ import * as fb from './firebase-service.js';
       const wrap = overlay.querySelector('.verse-stage-text-wrap');
       const txtEl = overlay.querySelector('#verse-stage-text');
       if (!wrap || !txtEl || !verseBody) return;
-      const maxH = wrap.clientHeight - 8;
-      const maxW = wrap.clientWidth - 10;
+      const maxH = wrap.clientHeight - 2;
+      const maxW = wrap.clientWidth - 4;
       if (maxH <= 40 || maxW <= 40) return;
 
       const isRtl = vDir === 'rtl';
-      let lo = 16;
-      let hi = Math.min(82, Math.max(24, Math.round(maxH * 0.34)));
+      let lo = 18;
+      let hi = Math.min(120, Math.max(30, Math.round(maxH * 0.5)));
       let best = lo;
       while (lo <= hi) {
         const mid = Math.floor((lo + hi) / 2);
         txtEl.style.fontSize = `${mid}px`;
-        txtEl.style.lineHeight = isRtl ? (mid >= 40 ? '1.96' : '1.82') : '1.45';
+        txtEl.style.lineHeight = isRtl ? (mid >= 44 ? '1.62' : '1.54') : '1.36';
         if (txtEl.scrollHeight <= maxH && txtEl.scrollWidth <= maxW) {
           best = mid;
           lo = mid + 1;
@@ -10530,7 +10530,7 @@ import * as fb from './firebase-service.js';
         }
       }
       txtEl.style.fontSize = `${best}px`;
-      txtEl.style.lineHeight = isRtl ? (best >= 40 ? '1.96' : '1.82') : '1.45';
+      txtEl.style.lineHeight = isRtl ? (best >= 44 ? '1.62' : '1.54') : '1.36';
     };
 
     const onResizeFit = () => requestAnimationFrame(fitVerseText);
