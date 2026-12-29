@@ -7268,13 +7268,13 @@ import * as fb from './firebase-service.js';
         addRound2();
       }
       if (r3.length) {
-        deck.push({ kind: 'transition', nextRound: 3, heading: 'Next Round', title: `Round 3 — ${qfData.round3Title || 'Explanation & Concepts'}`, sub: `${r3.length} Slides` });
+        deck.push({ kind: 'transition', nextRound: 3, heading: 'Next Round', title: `Round 3 — ${qfData.round3Title || 'المناسبات'}`, sub: `${r3.length} Slides` });
         addRound3();
       }
     } else if (startRound === 2) {
       if (r2.length) addRound2();
       if (r3.length) {
-        deck.push({ kind: 'transition', nextRound: 3, heading: 'Next Round', title: `Round 3 — ${qfData.round3Title || 'Explanation & Concepts'}`, sub: `${r3.length} Slides` });
+        deck.push({ kind: 'transition', nextRound: 3, heading: 'Next Round', title: `Round 3 — ${qfData.round3Title || 'المناسبات'}`, sub: `${r3.length} Slides` });
         addRound3();
       }
     } else if (startRound === 3) {
@@ -7576,7 +7576,7 @@ import * as fb from './firebase-service.js';
       // ROUND 3: TEXT QUESTION SLIDE (NO ANSWER)
       if (sl.kind === 'r3_text') {
         overlay.innerHTML = `
-          ${buildHeaderHtml(`R3-${sl.num}`, `Round 3 • ${qfData.round3Title || 'Explanation'}`, `Slide ${sl.num} of ${sl.total}`, sl.timer)}
+          ${buildHeaderHtml(`R3-${sl.num}`, `Round 3 • ${qfData.round3Title || 'المناسبات'}`, `Slide ${sl.num} of ${sl.total}`, sl.timer)}
           <div class="qr-slide-stage">
             <div class="qf-stage-card is-r3">
               ${sl.item.heading ? `<div class="qf-q-badge">${escapeHtml(sl.item.heading)}</div>` : ''}
@@ -7599,7 +7599,7 @@ import * as fb from './firebase-service.js';
       // ROUND 3: DEFINING / EXPLANATION SLIDE (4 items aligned in one gorgeous slide!)
       const items = Array.isArray(sl.item.items) ? sl.item.items : [];
       overlay.innerHTML = `
-        ${buildHeaderHtml(`R3-${sl.num}`, `Round 3 • Define & Explain`, `Slide ${sl.num} of ${sl.total}`, sl.timer)}
+        ${buildHeaderHtml(`R3-${sl.num}`, `Round 3 • ${qfData.round3Title || 'المناسبات'}`, `Slide ${sl.num} of ${sl.total}`, sl.timer)}
         <div class="qr-slide-stage">
           <div class="qf-define-stage-card">
             <h2 class="qf-define-heading" dir="rtl">${escapeHtml(sl.item.heading || sl.item.text || 'اِشْرَحْ مَعَ الأَمْثِلَةِ')}</h2>

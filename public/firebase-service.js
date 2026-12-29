@@ -2890,9 +2890,9 @@ function normalizeQuizFDoc(raw) {
     : [];
 
   return {
-    round1Title: String(data.round1Title || 'علم المناسبات في القرآن الكريم'),
-    round2Title: String(data.round2Title || 'Clues Round'),
-    round3Title: String(data.round3Title || 'Explanation & Concepts'),
+    round1Title: String(data.round1Title || 'مقدمة في علم المناسبة'),
+    round2Title: String(data.round2Title || 'Who am I? / من أنا؟'),
+    round3Title: String(data.round3Title || 'المناسبات'),
     round1,
     round2,
     round3,
